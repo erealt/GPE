@@ -117,18 +117,23 @@ app.MapGet("/almacen/archivo/{id:int}", (int id, HttpContext http) =>
 
 // Para la app de Android (26/11): sus acciones pendientes, para avisar de las nuevas con el móvil
 // bloqueado. La app pregunta cada poco con la misma sesión (cookie) con la que se entró en la web.
-// Sin sesión: 401 (la app espera a que entre). Con sesión pero sin "Mis acciones" (solo Calidad,
-// solo Almacén): 403 (la app deja de preguntar).
+// A Calidad (30/11) también las acciones que los responsables han marcado hechas y que no ha visto
+// en el escritorio, como el recuadro de la esquina.
+// Sin sesión: 401 (la app espera a que entre). Con sesión pero sin nada que avisar (solo Almacén,
+// solo Limpieza): 403 (la app deja de preguntar).
 app.MapGet("/acciones/avisos", (HttpContext http) =>
 {
     if (!TrabajadorActual.HaEntrado(http.User))
         return Results.Unauthorized();
-    if (!TrabajadorActual.VeAcciones(http.User))
+    bool veAcciones = TrabajadorActual.VeAcciones(http.User);
+    bool veHechas = http.User.IsInRole(Rol.Calidad);
+    if (!veAcciones && !veHechas)
         return Results.StatusCode(StatusCodes.Status403Forbidden);
     try
     {
         string persona = TrabajadorActual.Nombre(http.User)!;
-        var pendientes = new TrabajadorWebServicio().ObtenerPendientes(persona);
+        var pendientes = veAcciones ? new TrabajadorWebServicio().ObtenerPendientes(persona) : [];
+        var hechas = veHechas ? new AccionHechaWebServicio().ObtenerSinVer(TrabajadorActual.Usuario(http.User)!.Id) : [];
         return Results.Json(new
         {
             usuario = persona,
@@ -138,6 +143,13 @@ app.MapGet("/acciones/avisos", (HttpContext http) =>
                 titulo = $"{TipoRegistro.Nombre(a.TipoRegistro)} {a.NumeroNc}".Trim()
                          + (a.Prioridad == null ? "" : $" · Prioridad {a.Prioridad.ToLowerInvariant()}"),
                 texto = a.Accion
+            }),
+            hechas = hechas.Select(h => new
+            {
+                id = h.Id,
+                titulo = h.Registro,
+                texto = $"{h.Persona} ha hecho su {h.NombreClase}: {h.Accion}"
+                        + (string.IsNullOrWhiteSpace(h.Comentario) ? "" : $"\nComentario: {h.Comentario}")
             })
         });
     }
