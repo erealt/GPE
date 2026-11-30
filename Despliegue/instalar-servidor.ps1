@@ -286,6 +286,11 @@ foreach ($parte in "Web", "Avisos", "Escritorio") {
 $carpetaDeca = Join-Path $Carpeta "DeCA"
 New-Item -ItemType Directory $carpetaDeca -Force | Out-Null
 
+# Claves de las sesiones de la web (30/11): fuera de la carpeta Web, para que al actualizar sigan las mismas
+# y nadie tenga que volver a entrar en el móvil
+$carpetaClaves = Join-Path $Carpeta "ClavesWeb"
+New-Item -ItemType Directory $carpetaClaves -Force | Out-Null
+
 # Usuario a cuyo nombre se guardan los DeCA de la web
 $rutaAjustes = Join-Path $Carpeta "Web\appsettings.json"
 $ajustes = Get-Content $rutaAjustes -Raw | ConvertFrom-Json
@@ -317,6 +322,7 @@ if ($conEscritorio) {
 Paso "7. Variables"
 Poner "GPE_CONEXION" "Server=$sql;Database=$base;Integrated Security=True;TrustServerCertificate=True;"
 Poner "GPE_DECA_CARPETA" $carpetaDeca
+Poner "GPE_CLAVES_WEB" $carpetaClaves
 
 $usuarioWp = Actual "GPE_WP_USUARIO"
 $texto = if ($usuarioWp) { "Usuario de WordPress (Intro = $usuarioWp)" } else { "Usuario de WordPress" }
@@ -367,6 +373,8 @@ if (Test-Path "IIS:\Sites\$sitio") {
 
 # La web guarda la copia de los PDF del DeCA en su carpeta
 icacls $carpetaDeca /grant "$($cuentaWeb):(OI)(CI)M" /Q | Out-Null
+# y las claves de las sesiones en la suya
+icacls $carpetaClaves /grant "$($cuentaWeb):(OI)(CI)M" /Q | Out-Null
 
 # Entrar desde otros ordenadores de la red
 $regla = "GPE Web (puerto $Puerto)"

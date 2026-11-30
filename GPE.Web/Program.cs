@@ -4,6 +4,7 @@ using GPE.Web.Components;
 using GPE.Datos;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 using System.Data.Common;
 using System.Globalization;
 using System.Security.Claims;
@@ -33,6 +34,18 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         opciones.SlidingExpiration = true;
     });
 builder.Services.AddCascadingAuthenticationState();
+
+// La cookie de la sesión va cifrada con unas claves. Si no se guardan en un sitio fijo, al actualizar la web
+// (se para el grupo de IIS) salen otras y todos los móviles tienen que volver a entrar (30/11).
+// En el servidor, instalar-servidor.ps1 pone GPE_CLAVES_WEB (C:\GPE\ClavesWeb); en desarrollo no hace falta.
+var carpetaClaves = Environment.GetEnvironmentVariable("GPE_CLAVES_WEB");
+if (!string.IsNullOrWhiteSpace(carpetaClaves))
+{
+    builder.Services.AddDataProtection()
+        .SetApplicationName("GPE.Web")
+        .PersistKeysToFileSystem(new DirectoryInfo(carpetaClaves))
+        .ProtectKeysWithDpapi(protectToLocalMachine: true);
+}
 
 var app = builder.Build();
 
