@@ -80,7 +80,8 @@ public record NoConformidad(
     byte[]? Version = null,
     int? ProveedorId = null,
     bool? SeguridadAlimentaria = null,
-    string? CausaRaizSubgrupo = null)
+    string? CausaRaizSubgrupo = null,
+    string? Lote = null)
 {
     public const int NumeroPorQues = 5;
 }

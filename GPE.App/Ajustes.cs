@@ -25,12 +25,13 @@ public static class Ajustes
     // La sesión de la web (cookie), para que el servicio pregunte como la persona que ha entrado
     public static string? Cookie(Context contexto) => CookieManager.Instance?.GetCookie(Servidor(contexto));
 
-    // Acciones ya avisadas y de quién son. Si entra otra persona se empieza de nuevo.
-    public static (string? Usuario, HashSet<int> Avisadas) Avisadas(Context contexto)
+    // Qué se ha avisado ya y a quién. Si entra otra persona se empieza de nuevo.
+    // clave "avisadas": acciones nuevas del responsable; "hechas": acciones hechas, para Calidad.
+    public static (string? Usuario, HashSet<int> Avisadas) Avisadas(Context contexto, string clave = "avisadas")
     {
         var preferencias = Preferencias(contexto);
-        string? usuario = preferencias.GetString("avisadas_usuario", null);
-        var ids = (preferencias.GetString("avisadas", "") ?? "")
+        string? usuario = preferencias.GetString(clave + "_usuario", null);
+        var ids = (preferencias.GetString(clave, "") ?? "")
             .Split(',', StringSplitOptions.RemoveEmptyEntries)
             .Select(t => int.TryParse(t, out int id) ? id : 0)
             .Where(id => id > 0)
@@ -38,9 +39,9 @@ public static class Ajustes
         return (usuario, ids);
     }
 
-    public static void GuardarAvisadas(Context contexto, string usuario, IEnumerable<int> ids) =>
+    public static void GuardarAvisadas(Context contexto, string usuario, IEnumerable<int> ids, string clave = "avisadas") =>
         Preferencias(contexto).Edit()!
-            .PutString("avisadas_usuario", usuario)!
-            .PutString("avisadas", string.Join(",", ids))!
+            .PutString(clave + "_usuario", usuario)!
+            .PutString(clave, string.Join(",", ids))!
             .Apply();
 }

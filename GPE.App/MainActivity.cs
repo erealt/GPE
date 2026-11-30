@@ -129,7 +129,7 @@ public class MainActivity : Activity
     }
 
     // Cada vez que se carga una página con la sesión abierta, que el servicio esté en marcha
-    // (si quien ha entrado no tiene acciones, el servicio se para solo)
+    // (si quien ha entrado no tiene nada que avisar, el servicio se para solo)
     private void PaginaCargada()
     {
         CookieManager.Instance!.Flush();

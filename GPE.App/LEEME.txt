@@ -5,12 +5,14 @@ Qué es
 ------
 La app enseña por dentro la web de GPE (http://192.168.2.249): lo mismo que en el navegador
 según el usuario (Mis acciones, control diario, agua, almacén...). Además avisa en el móvil,
-aunque esté bloqueado, cuando calidad le asigna una acción nueva a quien ha entrado.
+aunque esté bloqueado, cuando calidad le asigna una acción nueva a quien ha entrado. A quien
+tiene el rol Calidad le avisa también cuando un responsable marca hecha una acción (desde la 1.2);
+esa notificación se quita sola cuando la da por vista en el escritorio ("Ver" o la ✕ del recuadro).
 
 - Los avisos solo llegan con el móvil en la wifi de la empresa (el servidor no se ve desde fuera).
 - La app pregunta cada 30 segundos a http://servidor/acciones/avisos con la sesión de la web.
-- Quien no tiene "Mis acciones" (solo Calidad, solo Almacén) usa la app igual, pero sin avisos.
-- La primera vez que alguien entra en un móvil no se avisan las acciones que ya tenía: solo las nuevas.
+- Quien no tiene nada que avisar (solo Almacén, solo Limpieza) usa la app igual, pero sin avisos.
+- La primera vez que alguien entra en un móvil no se avisa lo que ya había: solo lo nuevo.
 
 
 Compilar el APK

@@ -36,6 +36,7 @@ public class FormNoConformidad : Form
     private readonly Label lblNumero = new();
     private readonly ComboBox cmbOrigen = new();
     private readonly TextBox txtCliente = new();
+    private readonly TextBox txtLote = new() { MaxLength = NoConformidadServicio.LargoLote };
     private readonly ComboBox cmbProveedor = new();
     // Solo NC de un proveedor de la lista: cuenta para su nota de reclamaciones
     private readonly ComboBox cmbSeguridad = new() { DropDownStyle = ComboBoxStyle.DropDownList };
@@ -51,7 +52,7 @@ public class FormNoConformidad : Form
     // Solo incidencias
     // Parámetro (De almacén, De obrador...) y, debajo, una de sus opciones (26/11)
     private readonly SelectorOpciones selectorParametro = new();
-    private readonly SelectorOpciones selectorMcPccBpm = new();
+    private readonly SelectorOpciones selectorMcPccBpm = new() { Varios = true };
     private Control campoMcPccBpm = null!;   // solo con un parámetro elegido
     private readonly Label lblMcPccBpm = new();
     // Puede haber varios operarios (25/11): se eligen en un panel y se guardan separados por comas
@@ -63,7 +64,7 @@ public class FormNoConformidad : Form
     private readonly TextBox[] txtRespuestas = NuevasCajas();
     // Causa raíz: grupo y subgrupo como botones a la vista (26/11)
     private readonly SelectorOpciones selectorCausaRaiz = new();
-    private readonly SelectorOpciones selectorSubgrupo = new();   // subgrupo de la causa raíz (25/11)
+    private readonly SelectorOpciones selectorSubgrupo = new() { Varios = true };   // subgrupos de la causa raíz (25/11; varios desde el 30/11)
     private Control campoSubgrupo = null!;   // solo con un grupo elegido
     private Label lblSubgrupo = null!;
     private readonly ComboBox cmbCapitulo = new();
@@ -419,7 +420,7 @@ public class FormNoConformidad : Form
     {
         string? grupo = selectorCausaRaiz.Valor;
         var subgrupos = CausasRaiz.Subgrupos(grupo).ToList();
-        if (subgrupo != null && !subgrupos.Contains(subgrupo)) subgrupos.Add(subgrupo);
+        subgrupos.AddRange(VariasOpciones.Separar(subgrupo).Where(s => !subgrupos.Contains(s)));
         selectorSubgrupo.Mostrar(subgrupos, subgrupo);
         lblSubgrupo.Text = $"Subgrupo de {grupo}";
         campoSubgrupo.Visible = grupo != null;
@@ -438,7 +439,7 @@ public class FormNoConformidad : Form
     {
         string? parametro = selectorParametro.Valor;
         var opciones = ParametrosIncidencia.Opciones(parametro).ToList();
-        if (opcion != null && !opciones.Contains(opcion)) opciones.Add(opcion);
+        opciones.AddRange(VariasOpciones.Separar(opcion).Where(o => !opciones.Contains(o)));
         selectorMcPccBpm.Mostrar(opciones, opcion);
         lblMcPccBpm.Text = parametro == null ? "MC / PCC / BPM" : $"MC / PCC / BPM · {parametro}";
         campoMcPccBpm.Visible = parametro != null || opcion != null;
@@ -580,7 +581,9 @@ public class FormNoConformidad : Form
         rejilla.SetColumnSpan(campoTipoRegistro, 2);
         rejilla.Controls.Add(campos.Campo("Nº", txtNumero, lblNumero), 2, 0);
         rejilla.Controls.Add(campos.Campo("Fecha detectado", dtpDetectado), 0, 1);
-        rejilla.Controls.Add(campoOrigen = campos.Campo("Origen", cmbOrigen), 1, 1);
+        // El lote (30/11) antes que el origen: las incidencias no llevan origen y así no queda hueco en medio
+        rejilla.Controls.Add(campos.Campo("Lote", txtLote), 1, 1);
+        rejilla.Controls.Add(campoOrigen = campos.Campo("Origen", cmbOrigen), 2, 1);
         // La sección y el tipo de no conformidad ya no se piden (26/11): se guardan los que ya tuvieran
         // las antiguas. La fecha prevista tampoco (25/11): dtpPrevista no se pone en la ficha.
         rejilla.Controls.Add(campos.Campo("Cliente", txtCliente), 0, 2);
@@ -885,6 +888,7 @@ public class FormNoConformidad : Form
         LlenarLista(cmbCapitulo, ListaCalidad.CapituloNorma, nc?.CapituloNorma);
 
         txtCliente.Text = nc?.Cliente ?? "";
+        txtLote.Text = nc?.Lote ?? "";
         LlenarProveedores(nc?.ProveedorId, nc?.Proveedor);
         cmbSeguridad.Items.Clear();
         cmbSeguridad.Items.AddRange(new object[] { SinIndicar.ToString()!, SeguridadSi, SeguridadNo });
@@ -951,9 +955,9 @@ public class FormNoConformidad : Form
         ActualizarCampoSeguridad();
         ActualizarNumero();
         ActualizarFases();
-        // Parámetro y MC en incidencias y NC (26/11); los operarios, solo en incidencias
+        // Parámetro, MC y operarios en incidencias y NC (operarios en NC desde el 30/11)
         tarjetaIncidencia.Visible = esIncidencia || esNc;
-        campoOperarios.Visible = esIncidencia;
+        campoOperarios.Visible = esIncidencia || esNc;
         campoOrigen.Visible = !esIncidencia;
     }
 
@@ -1126,7 +1130,8 @@ public class FormNoConformidad : Form
             PorQues: LeerPorQues(),
             CausaRaiz: selectorCausaRaiz.Valor,
             CausaRaizSubgrupo: selectorSubgrupo.Valor,
-            Version: original?.Version);
+            Version: original?.Version,
+            Lote: txtLote.Text);
     }
 
     // Guardado
@@ -1145,10 +1150,13 @@ public class FormNoConformidad : Form
                 [nameof(NoConformidad.FechaDetectado)] = dtpDetectado,
                 [nameof(NoConformidad.Origen)] = cmbOrigen,
                 [nameof(NoConformidad.Cliente)] = txtCliente,
+                [nameof(NoConformidad.Lote)] = txtLote,
                 [nameof(NoConformidad.Proveedor)] = cmbProveedor,
                 [nameof(NoConformidad.SeguridadAlimentaria)] = cmbSeguridad,
                 [nameof(NoConformidad.Problema)] = txtProblema,
                 [nameof(NoConformidad.Operario)] = btnOperarios,
+                [nameof(NoConformidad.McPccBpm)] = selectorMcPccBpm,
+                [nameof(NoConformidad.CausaRaizSubgrupo)] = selectorSubgrupo,
                 [nameof(NoConformidad.FechaPrevista)] = dtpPrevista,
                 [nameof(NoConformidad.FechaFin)] = dtpFin,
                 [nameof(NoConformidad.CosteEconomico)] = txtCoste,

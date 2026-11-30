@@ -152,10 +152,12 @@ public class NoConformidadServicio
             DescripcionCausa = Limpio(nc.DescripcionCausa),
             Cliente = Limpio(nc.Cliente),
             Proveedor = Limpio(nc.Proveedor),
+            Lote = Limpio(nc.Lote),
             // El parámetro y su MC: de las incidencias y, desde el 26/11, también de las NC
-            McPccBpm = esIncidencia || esNc ? Limpio(nc.McPccBpm) : null,
+            // Puede haber varios MC y varios subgrupos (30/11), unidos con VariasOpciones
+            McPccBpm = esIncidencia || esNc ? VariasOpciones.Unir(VariasOpciones.Separar(nc.McPccBpm)) : null,
             Parametro = esIncidencia || esNc ? Limpio(nc.Parametro) : null,
-            Operario = esIncidencia ? UnirOperarios(Operarios(nc.Operario)) : null,
+            Operario = esIncidencia || esNc ? UnirOperarios(Operarios(nc.Operario)) : null,
             CapituloNorma = Limpio(nc.CapituloNorma),
             AnalisisCausaRaiz = Limpio(nc.AnalisisCausaRaiz),
             // Siempre los 5, para que al guardar se borren los que se hayan vaciado.
@@ -167,7 +169,7 @@ public class NoConformidadServicio
                 .ToList(),
             CausaRaiz = Limpio(nc.CausaRaiz),
             // El subgrupo solo con su grupo
-            CausaRaizSubgrupo = Limpio(nc.CausaRaiz) == null ? null : Limpio(nc.CausaRaizSubgrupo),
+            CausaRaizSubgrupo = Limpio(nc.CausaRaiz) == null ? null : VariasOpciones.Unir(VariasOpciones.Separar(nc.CausaRaizSubgrupo)),
             // Solo cuenta en las NC de un proveedor de la lista (para su nota de reclamaciones)
             SeguridadAlimentaria = esNc && nc.ProveedorId != null ? nc.SeguridadAlimentaria : null
         };
@@ -204,6 +206,14 @@ public class NoConformidadServicio
 
         if (nc.Operario?.Length > LargoOperarios)
             Error(nameof(nc.Operario), $"Son demasiados operarios: caben {LargoOperarios} letras en total.");
+
+        if (nc.McPccBpm?.Length > LargoVariasOpciones)
+            Error(nameof(nc.McPccBpm), "Son demasiados MC / PCC / BPM marcados.");
+        if (nc.CausaRaizSubgrupo?.Length > LargoVariasOpciones)
+            Error(nameof(nc.CausaRaizSubgrupo), "Son demasiados subgrupos marcados.");
+
+        if (nc.Lote?.Length > LargoLote)
+            Error(nameof(nc.Lote), $"El lote es demasiado largo: caben {LargoLote} letras.");
 
         if (nc.Problema == "")
             Error(nameof(nc.Problema), "Describe el problema detectado.");
@@ -266,6 +276,8 @@ public class NoConformidadServicio
     // Operarios causantes (25/11): puede haber varios, en la misma columna separados por comas
     public const string SeparadorOperarios = ", ";
     public const int LargoOperarios = 150;   // NO_CONFORMIDAD.operario
+    public const int LargoLote = 100;        // NO_CONFORMIDAD.lote
+    public const int LargoVariasOpciones = 1000;   // NO_CONFORMIDAD.mc_pcc_bpm y causa_raiz_subgrupo (nc_varias_opciones.sql)
 
     public static List<string> Operarios(string? texto) =>
         (texto ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

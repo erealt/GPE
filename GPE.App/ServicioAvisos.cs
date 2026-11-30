@@ -10,7 +10,8 @@ using AndroidX.Core.App;
 namespace GPE.App;
 
 // Sigue preguntando al servidor por las acciones de quien ha entrado, aunque el móvil esté bloqueado
-// o la app cerrada, y saca una notificación con sonido por cada acción nueva. Solo funciona dentro
+// o la app cerrada, y saca una notificación con sonido por cada acción nueva. A Calidad, además, por
+// cada acción que un responsable marca hecha (30/11). Solo funciona dentro
 // de la wifi de la empresa (el servidor no se ve desde fuera): fuera, espera a volver.
 // Está declarado en AndroidManifest.xml.
 [Register("com.gpe.app.ServicioAvisos")]
@@ -18,6 +19,8 @@ public class ServicioAvisos : Service
 {
     private const string CanalServicio = "servicio";
     private const string CanalAcciones = "acciones";
+    private const string CanalHechas = "hechas";
+    private const string EtiquetaHechas = "hecha";   // las de acciones hechas van con esta etiqueta y el id del aviso
     private const int IdFija = 1;
     private const int IdAcciones = 1000;   // la notificación de cada acción es IdAcciones + su id
     private static readonly TimeSpan CadaCuanto = TimeSpan.FromSeconds(30);
@@ -50,7 +53,7 @@ public class ServicioAvisos : Service
             .SetSmallIcon(Resource.Drawable.ic_aviso)
             .SetColor(ColorGpe)
             .SetContentTitle("GPE")
-            .SetContentText("Atento a tus acciones nuevas")
+            .SetContentText("Atento a los avisos de acciones")
             .SetOngoing(true)
             .SetContentIntent(AbrirApp(null, 0))
             .Build()!;
@@ -89,7 +92,7 @@ public class ServicioAvisos : Service
             catch (Exception) { }   // sin wifi, servidor apagado...: se vuelve a probar
             if (!seguir)
             {
-                // Quien ha entrado no tiene "Mis acciones" (solo Calidad, solo Almacén): nada que avisar
+                // Quien ha entrado no tiene nada que avisar (solo Almacén, solo Limpieza)
                 StopForeground(StopForegroundFlags.Remove);
                 StopSelf();
                 return;
@@ -113,39 +116,59 @@ public class ServicioAvisos : Service
 
         using var json = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync());
         string usuario = json.RootElement.GetProperty("usuario").GetString() ?? "";
-        var acciones = json.RootElement.GetProperty("acciones").EnumerateArray()
-            .Select(a => (Id: a.GetProperty("id").GetInt32(),
-                          Titulo: a.GetProperty("titulo").GetString() ?? "",
-                          Texto: a.GetProperty("texto").GetString() ?? ""))
-            .ToList();
-
-        var (usuarioAntes, avisadas) = Ajustes.Avisadas(this);
-        if (usuarioAntes != usuario)
-        {
-            // Primera vez de esta persona en este móvil: las que ya tenía no se avisan, solo las nuevas
-            Ajustes.GuardarAvisadas(this, usuario, acciones.Select(a => a.Id));
-            return true;
-        }
-
         var gestor = NotificationManagerCompat.From(this);
-        foreach (var accion in acciones.Where(a => !avisadas.Contains(a.Id)))
-            Notificar(gestor, accion.Id, accion.Titulo, accion.Texto);
 
-        // Las que ya no están pendientes (hechas, borradas, pasadas a otro): fuera su notificación
-        var pendientes = acciones.Select(a => a.Id).ToHashSet();
-        foreach (int id in avisadas.Where(id => !pendientes.Contains(id)))
-            gestor.Cancel(IdAcciones + id);
+        // Sus acciones nuevas (responsables). Se quitan al dejar de estar pendientes (hechas, borradas, pasadas a otro).
+        Avisar(gestor, usuario, Lista(json.RootElement, "acciones"), "avisadas",
+            (id, titulo, texto) => Notificar(gestor, CanalAcciones, null, IdAcciones + id, "Nueva acción · " + titulo, texto,
+                                             AbrirApp("/acciones?accion=" + id, id)),
+            id => gestor.Cancel(IdAcciones + id));
 
-        Ajustes.GuardarAvisadas(this, usuario, pendientes);
+        // Calidad: acciones que un responsable ha marcado hechas. Se quitan al darlas por vistas en el escritorio.
+        Avisar(gestor, usuario, Lista(json.RootElement, "hechas"), "hechas",
+            (id, titulo, texto) => Notificar(gestor, CanalHechas, EtiquetaHechas, id, "Acción hecha · " + titulo, texto,
+                                             AbrirApp(null, -id)),
+            id => gestor.Cancel(EtiquetaHechas, id));
         return true;
     }
 
-    private void Notificar(NotificationManagerCompat gestor, int id, string titulo, string texto)
+    private static List<(int Id, string Titulo, string Texto)> Lista(JsonElement raiz, string nombre) =>
+        raiz.TryGetProperty(nombre, out var lista)
+            ? lista.EnumerateArray()
+                .Select(a => (a.GetProperty("id").GetInt32(),
+                              a.GetProperty("titulo").GetString() ?? "",
+                              a.GetProperty("texto").GetString() ?? ""))
+                .ToList()
+            : new();
+
+    // Avisa de las que no se habían avisado y quita la notificación de las que ya no vienen
+    private void Avisar(NotificationManagerCompat gestor, string usuario, List<(int Id, string Titulo, string Texto)> lista,
+                        string clave, Action<int, string, string> notificar, Action<int> quitar)
     {
-        var notificacion = new NotificationCompat.Builder(this, CanalAcciones)
+        var (usuarioAntes, avisadas) = Ajustes.Avisadas(this, clave);
+        var ahora = lista.Select(a => a.Id).ToHashSet();
+        if (usuarioAntes != usuario)
+        {
+            // Primera vez de esta persona en este móvil: lo que ya había no se avisa, solo lo nuevo
+            Ajustes.GuardarAvisadas(this, usuario, ahora, clave);
+            return;
+        }
+
+        foreach (var a in lista.Where(a => !avisadas.Contains(a.Id)))
+            notificar(a.Id, a.Titulo, a.Texto);
+        foreach (int id in avisadas.Where(id => !ahora.Contains(id)))
+            quitar(id);
+
+        Ajustes.GuardarAvisadas(this, usuario, ahora, clave);
+    }
+
+    private void Notificar(NotificationManagerCompat gestor, string canal, string? etiqueta, int idNotificacion,
+                           string titulo, string texto, PendingIntent alTocar)
+    {
+        var notificacion = new NotificationCompat.Builder(this, canal)
             .SetSmallIcon(Resource.Drawable.ic_aviso)
             .SetColor(ColorGpe)
-            .SetContentTitle("Nueva acción · " + titulo)
+            .SetContentTitle(titulo)
             .SetContentText(texto)
             .SetStyle(new NotificationCompat.BigTextStyle().BigText(texto))
             .SetPriority(NotificationCompat.PriorityHigh)
@@ -153,10 +176,10 @@ public class ServicioAvisos : Service
             .SetVisibility(NotificationCompat.VisibilityPublic)   // se lee con el móvil bloqueado
             .SetVibrate(Vibracion)
             .SetAutoCancel(true)
-            .SetContentIntent(AbrirApp("/acciones?accion=" + id, id))
+            .SetContentIntent(alTocar)
             .Build()!;
 
-        try { gestor.Notify(IdAcciones + id, notificacion); }
+        try { gestor.Notify(etiqueta, idNotificacion, notificacion); }
         catch (Java.Lang.SecurityException) { }   // sin permiso de notificaciones
     }
 
@@ -175,7 +198,7 @@ public class ServicioAvisos : Service
 
         var servicio = new NotificationChannel(CanalServicio, "Aplicación en marcha", NotificationImportance.Min)
         {
-            Description = "Notificación fija mientras la app está atenta a las acciones nuevas"
+            Description = "Notificación fija mientras la app está atenta a los avisos de acciones"
         };
         servicio.SetShowBadge(false);
         gestor.CreateNotificationChannel(servicio);
@@ -188,6 +211,15 @@ public class ServicioAvisos : Service
         acciones.EnableVibration(true);
         acciones.SetVibrationPattern(Vibracion);
         gestor.CreateNotificationChannel(acciones);
+
+        var hechas = new NotificationChannel(CanalHechas, "Acciones hechas", NotificationImportance.High)
+        {
+            Description = "Para calidad: cuando un responsable marca hecha su acción",
+            LockscreenVisibility = NotificationVisibility.Public
+        };
+        hechas.EnableVibration(true);
+        hechas.SetVibrationPattern(Vibracion);
+        gestor.CreateNotificationChannel(hechas);
     }
 }
 

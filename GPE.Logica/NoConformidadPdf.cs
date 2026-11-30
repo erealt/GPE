@@ -75,6 +75,7 @@ public static class NoConformidadPdf
             ("ORIGEN", origen ?? nc.Origen),
             ("SECCIÓN", nc.Seccion),
             ("TIPO DE NO CONFORMIDAD", nc.Tipo),
+            ("LOTE", nc.Lote),
             ("CLIENTE", nc.Cliente),
             ("PROVEEDOR", nc.Proveedor)
         });

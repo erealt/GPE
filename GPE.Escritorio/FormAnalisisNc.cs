@@ -29,6 +29,7 @@ public class FormAnalisisNc : Form
     private const string VerMes = "Mes", VerAno = "Año";
     private const string SinIndicar = "(sin indicar)";
     private const string AgruparOperario = "Operario";
+    private const string AgruparMc = "MC/PCC/BPM";
     private const string TodosLosValores = "Todos";
     private const int ColTipo = 2, ColEstado = 5;
 
@@ -64,7 +65,7 @@ public class FormAnalisisNc : Form
         opcionesAgrupar = new OpcionAgrupar[]
         {
             new("Sección", nc => nc.Seccion, null),
-            new("MC/PCC/BPM", nc => nc.McPccBpm, TipoRegistro.Incidencia),
+            new(AgruparMc, nc => nc.McPccBpm, TipoRegistro.Incidencia),
             new("Tipo", nc => nc.Tipo, TipoRegistro.NoConformidad),
             new(AgruparOperario, nc => nc.Operario, TipoRegistro.Incidencia),
             new("Origen", nc => nc.Origen == null ? null : nombresOrigen.GetValueOrDefault(nc.Origen, nc.Origen), null),
@@ -357,9 +358,12 @@ public class FormAnalisisNc : Form
     private List<string> Grupos(NoConformidad nc)
     {
         var opcion = (OpcionAgrupar)cmbAgrupar.SelectedItem!;
-        if (opcion.Nombre != AgruparOperario) return [Valor(opcion, nc)];
-        var operarios = NoConformidadServicio.Operarios(opcion.Valor(nc));
-        return operarios.Count == 0 ? [SinIndicar] : operarios;
+        // Con varios operarios o varios MC (30/11), el registro cuenta en cada uno
+        var varios = opcion.Nombre == AgruparOperario ? NoConformidadServicio.Operarios(opcion.Valor(nc))
+            : opcion.Nombre == AgruparMc ? VariasOpciones.Separar(opcion.Valor(nc))
+            : null;
+        if (varios == null) return [Valor(opcion, nc)];
+        return varios.Count == 0 ? [SinIndicar] : varios;
     }
 
     private bool llenandoValores;

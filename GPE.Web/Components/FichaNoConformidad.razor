@@ -49,6 +49,9 @@
             <Campo Etiqueta="Fecha detectado" Error="@Error(nameof(NoConformidad.FechaDetectado))">
                 <input type="date" max="@Hoy" @bind="f.FechaDetectado" @bind:after="ActualizarNumero" disabled="@guardando" />
             </Campo>
+            <Campo Etiqueta="Lote" Error="@Error(nameof(NoConformidad.Lote))">
+                <input maxlength="@NoConformidadServicio.LargoLote" @bind="f.Lote" disabled="@guardando" />
+            </Campo>
             @* Solo los cuatro de ahora, y no en incidencias (26/11) *@
             @if (NoConformidadServicio.LlevaOrigen(f.Tipo))
             {
@@ -98,7 +101,7 @@
         }
     </section>
 
-    @* En incidencias y, desde el 26/11, también en NC; los operarios, solo en incidencias *@
+    @* En incidencias y, desde el 26/11, también en NC; los operarios en NC, desde el 30/11 *@
     @if (f.Tipo is TipoRegistro.Incidencia or TipoRegistro.NoConformidad)
     {
         <section class="ficha-tarjeta">
@@ -113,12 +116,10 @@
             {
                 <div class="campo subgrupos">
                     <span class="etiqueta-campo" id="etiqueta-mc-pcc-bpm">MC / PCC / BPM@(f.Parametro == null ? "" : $" · {f.Parametro}")</span>
-                    @Botones("mc-pcc-bpm", "etiqueta-mc-pcc-bpm", ConGuardado(ParametrosIncidencia.Opciones(f.Parametro), f.McPccBpm),
-                             f.McPccBpm, o => f.McPccBpm = o)
+                    @Casillas("etiqueta-mc-pcc-bpm", ConGuardadas(ParametrosIncidencia.Opciones(f.Parametro), f.McPccBpm),
+                              f.McPccBpm, o => f.McPccBpm = o)
                 </div>
             }
-            @if (f.Tipo == TipoRegistro.Incidencia)
-            {
             <div class="rejilla-ficha">
                 @* Puede haber varios (25/11): se eligen de uno en uno y salen debajo con su ✕.
                    El desplegable va primero porque la etiqueta activa el primer control de dentro. *@
@@ -144,7 +145,6 @@
                     }
                 </Campo>
             </div>
-            }
         </section>
     }
 
@@ -224,8 +224,8 @@
         {
             <div class="campo subgrupos">
                 <span class="etiqueta-campo" id="etiqueta-subgrupo">Subgrupo de @f.CausaRaiz</span>
-                @Botones("causa-raiz-subgrupo", "etiqueta-subgrupo", ConGuardado(CausasRaiz.Subgrupos(f.CausaRaiz), f.CausaRaizSubgrupo),
-                         f.CausaRaizSubgrupo, s => f.CausaRaizSubgrupo = s)
+                @Casillas("etiqueta-subgrupo", ConGuardadas(CausasRaiz.Subgrupos(f.CausaRaiz), f.CausaRaizSubgrupo),
+                          f.CausaRaizSubgrupo, s => f.CausaRaizSubgrupo = s)
             </div>
         }
         <div class="rejilla-ficha">
@@ -311,6 +311,7 @@
         public string? McPccBpm { get; set; }
         public string? Parametro { get; set; }
         public string? Operario { get; set; }
+        public string? Lote { get; set; }
         public string?[] Preguntas { get; set; } = new string?[NoConformidad.NumeroPorQues];
         public string?[] Respuestas { get; set; } = new string?[NoConformidad.NumeroPorQues];
         public string? CausaRaiz { get; set; }
@@ -382,6 +383,7 @@
             McPccBpm = b.McPccBpm,
             Parametro = b.Parametro,
             Operario = b.Operario,
+            Lote = b.Lote,
             Preguntas = Enumerable.Range(0, NoConformidad.NumeroPorQues).Select(i => b.PorQues?.ElementAtOrDefault(i)?.Pregunta).ToArray(),
             Respuestas = Enumerable.Range(0, NoConformidad.NumeroPorQues).Select(i => b.PorQues?.ElementAtOrDefault(i)?.Respuesta).ToArray(),
             CausaRaiz = b.CausaRaiz,
@@ -545,9 +547,39 @@
         </div>
     };
 
+    // Como Botones, pero se pueden marcar varias (30/11): subgrupos y MC. elegidas va unida con VariasOpciones;
+    // "Sin indicar" las quita todas
+    private RenderFragment Casillas(string etiquetaId, IEnumerable<string> opciones, string? elegidas,
+        Action<string?> cambiar) => __builder =>
+    {
+        var marcadas = VariasOpciones.Separar(elegidas);
+        var todas = opciones.ToList();
+        <div class="opciones" role="group" aria-labelledby="@etiquetaId">
+            <label class="opcion">
+                <input type="checkbox" checked="@(marcadas.Count == 0)" disabled="@guardando"
+                       @onchange="() => cambiar(null)" />
+                Sin indicar
+            </label>
+            @foreach (string opcion in todas)
+            {
+                bool marcada = marcadas.Contains(opcion, StringComparer.OrdinalIgnoreCase);
+                <label class="opcion">
+                    <input type="checkbox" checked="@marcada" disabled="@guardando"
+                           @onchange="() => cambiar(VariasOpciones.Unir(todas.Where(o =>
+                               o == opcion ? !marcada : marcadas.Contains(o, StringComparer.OrdinalIgnoreCase))))" />
+                    @opcion
+                </label>
+            }
+        </div>
+    };
+
     // La lista y, si el valor guardado ya no está en ella (registro antiguo), también él, para no perderlo
     private static IEnumerable<string> ConGuardado(IEnumerable<string> lista, string? guardado) =>
         guardado == null || lista.Contains(guardado) ? lista : lista.Append(guardado);
+
+    // Lo mismo con varias opciones unidas con VariasOpciones
+    private static IEnumerable<string> ConGuardadas(IEnumerable<string> lista, string? guardadas) =>
+        lista.Concat(VariasOpciones.Separar(guardadas).Where(g => !lista.Contains(g))).ToList();
 
     // Al cambiar de parámetro se vacía la opción: la de antes es de otro parámetro
     private void ElegirParametro(string? parametro)
@@ -661,6 +693,7 @@
             McPccBpm = f.McPccBpm,
             Parametro = f.Parametro,
             Operario = f.Operario,
+            Lote = f.Lote,
             PorQues = Enumerable.Range(0, NoConformidad.NumeroPorQues).Select(i => new PorQue(f.Preguntas[i], f.Respuestas[i])).ToList(),
             CausaRaiz = f.CausaRaiz,
             CausaRaizSubgrupo = f.CausaRaizSubgrupo,
