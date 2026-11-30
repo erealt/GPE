@@ -28,7 +28,10 @@ else
             <h1>Limpieza zonas comunes</h1>
             <p class="suave">@fecha.ToString("dddd d 'de' MMMM", Es)</p>
         </div>
-        <p class="suave progreso">@elementos.Count(e => Marca(e) != null) de @elementos.Count marcados</p>
+        @if (elementos.Count > 0)
+        {
+            <p class="suave progreso">@elementos.Count(Hecho) de @elementos.Count hechos</p>
+        }
     </div>
 
     <div class="dia-rutina">
@@ -47,7 +50,35 @@ else
     </div>
 
     var zonas = plantilla.Zonas.Where(z => z.Hoja == hoja).ToList();
-    @if (zonas.Count > 1)
+    bool maquinas = hoja == HojaLimpieza.Maquinas;
+    var maquina = maquinas ? zonas.FirstOrDefault(z => z.Id == zonaId) : null;
+    @if (maquinas && maquina == null)
+    {
+        @* Máquinas: primero se elige la máquina con un botón grande; luego sale solo esa *@
+        <p class="limpieza-elige">Elige la máquina</p>
+        <div class="limpieza-maquinas">
+            @foreach (var z in zonas)
+            {
+                var deMaquina = plantilla.Elementos.Where(e => e.ZonaId == z.Id).ToList();
+                int hechos = deMaquina.Count(Hecho);
+                <button class="limpieza-maquina @(hechos == deMaquina.Count && hechos > 0 ? "completa" : "")" @onclick="() => zonaId = z.Id">
+                    <strong>@z.Nombre</strong>
+                    <span>@hechos de @deMaquina.Count</span>
+                </button>
+            }
+        </div>
+    }
+    else if (maquinas)
+    {
+        <div class="limpieza-maquina-elegida">
+            <button class="revision" @onclick="() => zonaId = 0">◀ Otra máquina</button>
+            @if (!string.IsNullOrWhiteSpace(maquina!.Sistematica))
+            {
+                <button class="revision" @onclick="() => verSistematica = true">Cómo se limpia</button>
+            }
+        </div>
+    }
+    else if (zonas.Count > 1)
     {
         <label class="limpieza-zona">
             Zona
@@ -66,20 +97,28 @@ else
         <p class="aviso">Es fin de semana: en el escritorio solo salen los días de lunes a viernes, como en el Excel.</p>
     }
 
-    <p class="suave pequeno">Pulsa <strong>X</strong> limpieza, <strong>P</strong> parada o <strong>R</strong> revisado. Pulsa ✎ para apuntar una incidencia del mes.</p>
+    @if (!maquinas || maquina != null)
+    {
+        <p class="suave pequeno">Pulsa <strong>X</strong> limpieza, <strong>P</strong> parada o <strong>R</strong> revisado. Pulsa ✎ para apuntar una incidencia del mes.</p>
+    }
 
-    @foreach (var z in zonas.Where(z => zonaId == 0 || z.Id == zonaId))
+    @foreach (var z in zonas.Where(z => zonaId == 0 ? !maquinas : z.Id == zonaId))
     {
         var deZona = elementos.Where(e => e.ZonaId == z.Id).ToList();
         <section class="tarjeta limpieza-lista">
-            <h2>@z.Nombre <span class="suave pequeno">@deZona.Count(e => Marca(e) != null) / @deZona.Count</span></h2>
+            <h2>@z.Nombre <span class="suave pequeno">@deZona.Count(Hecho) / @deZona.Count</span></h2>
             @foreach (var e in deZona)
             {
                 string? marca = Marca(e);
-                <div class="limpieza-fila">
+                var antes = marca == null ? Cubierta(e) : null;
+                <div class="limpieza-fila @(antes != null ? "cubierta" : "")">
                     <div class="limpieza-nombre">
                         <strong>@e.Nombre</strong>
                         <span class="suave">@e.Frecuencia@(marca != null ? $" · {EstadoLimpieza.Nombre(marca)}, {hechas[(e.Id, fecha)].HechaPor}" : "")</span>
+                        @if (antes != null)
+                        {
+                            <span class="limpieza-hecho">✓ Hecho el @antes.Fecha.ToString("dddd d", Es) (@antes.HechaPor)</span>
+                        }
                         @if (incidencias.GetValueOrDefault(e.Id) is string texto)
                         {
                             <span class="limpieza-incidencia">@texto</span>
@@ -88,13 +127,29 @@ else
                     <button class="secundario limpieza-nota" disabled="@guardando" title="Incidencia del mes" @onclick="() => AbrirIncidencia(e)">✎</button>
                     @foreach (var estado in EstadoLimpieza.Todos)
                     {
-                        <button class="limpieza-check @(marca == estado ? Clase(estado) : "")" disabled="@guardando"
+                        @* La marca de otro día de la semana o del mes sale también elegida, con el borde discontinuo *@
+                        <button class="limpieza-check @(marca == estado ? Clase(estado) : antes?.Estado == estado ? Clase(estado) + " otro-dia" : "")" disabled="@guardando"
                                 title="@EstadoLimpieza.Nombre(estado)" @onclick="() => Marcar(e, estado)">@estado</button>
                     }
                 </div>
             }
         </section>
     }
+}
+
+@if (verSistematica && plantilla?.Zonas.FirstOrDefault(z => z.Id == zonaId) is { Sistematica: string sistematica } elegida)
+{
+    <div class="fondo-panel" @onclick="() => verSistematica = false"></div>
+    <div class="panel-casilla">
+        <div class="panel-titulo">
+            <strong>Cómo se limpia · @elegida.Nombre</strong>
+            <button class="quitar" @onclick="() => verSistematica = false">✕</button>
+        </div>
+        <p class="limpieza-sistematica">@sistematica</p>
+        <div class="acciones">
+            <button class="principal" @onclick="() => verSistematica = false">Cerrar</button>
+        </div>
+    </div>
 }
 
 @if (editando != null)
@@ -128,11 +183,13 @@ else
 
     private PlantillaLimpieza? plantilla;
     private Dictionary<(int ElementoId, DateTime Fecha), LimpiezaHecha> hechas = new();
+    private ILookup<int, LimpiezaHecha> porElemento = Enumerable.Empty<LimpiezaHecha>().ToLookup(h => h.ElementoId);
     private Dictionary<int, string> incidencias = new();
     private DateTime fecha = DateTime.Today;
     private DateTime mesLeido;
     private string hoja = HojaLimpieza.General;
-    private int zonaId;              // 0 = todas
+    private int zonaId;              // 0 = todas (en Máquinas, 0 = sin elegir: salen los botones de las máquinas)
+    private bool verSistematica;
     private bool guardando;
     private string? error;
 
@@ -173,6 +230,7 @@ else
         {
             var mes = servicio.ObtenerMes(fecha);
             hechas = mes.Hechas.ToDictionary(h => (h.ElementoId, h.Fecha.Date));
+            porElemento = mes.Hechas.ToLookup(h => h.ElementoId);
             incidencias = mes.Incidencias;
             mesLeido = LimpiezaServicio.PrimerDia(fecha);
             error = null;
@@ -185,11 +243,16 @@ else
 
     private List<LimpiezaElemento> Visibles()
     {
-        var zonas = plantilla!.Zonas.Where(z => z.Hoja == hoja && (zonaId == 0 || z.Id == zonaId)).Select(z => z.Id).ToHashSet();
+        var zonas = plantilla!.Zonas.Where(z => z.Hoja == hoja && (zonaId == 0 ? hoja != HojaLimpieza.Maquinas : z.Id == zonaId)).Select(z => z.Id).ToHashSet();
         return plantilla.Elementos.Where(e => zonas.Contains(e.ZonaId)).ToList();
     }
 
     private string? Marca(LimpiezaElemento e) => hechas.GetValueOrDefault((e.Id, fecha))?.Estado;
+
+    // Un semanal, mensual... ya limpiado (X) otro día de su semana, mes, trimestre o semestre
+    private LimpiezaHecha? Cubierta(LimpiezaElemento e) => LimpiezaServicio.HechaEnPeriodo(e, fecha, porElemento[e.Id]);
+
+    private bool Hecho(LimpiezaElemento e) => Marca(e) != null || Cubierta(e) != null;
 
     // Mismos colores que el escritorio: X verde, P naranja, R azul
     private static string Clase(string estado) => estado switch

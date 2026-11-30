@@ -12,9 +12,61 @@ public class LimpiezaServicio
 
     public PlantillaLimpieza ObtenerPlantilla() => repositorio.ObtenerPlantilla();
 
-    public LimpiezaMes ObtenerMes(DateTime mes) => repositorio.ObtenerMes(PrimerDia(mes));
+    // Lo del mes y, para saber si un semanal, mensual, trimestral o semestral ya está hecho, lo marcado
+    // desde el principio de su semestre (o de la semana del día 1) hasta el final de la semana del último día
+    public LimpiezaMes ObtenerMes(DateTime mes)
+    {
+        var primero = PrimerDia(mes);
+        var ultimo = primero.AddMonths(1).AddDays(-1);
+        var desde = new[] { Periodo("SEMESTRAL", primero)!.Value.Desde, Periodo("SEMANAL", primero)!.Value.Desde }.Min();
+        return repositorio.ObtenerMes(primero, desde, Periodo("SEMANAL", ultimo)!.Value.Hasta);
+    }
 
     public static DateTime PrimerDia(DateTime dia) => new(dia.Year, dia.Month, 1);
+
+    // Periodo que cubre una limpieza según su frecuencia: la semana (de lunes a domingo), el mes, el
+    // trimestre o el semestre naturales. null en DIARIO, USO y D-B, S-F: cada día (o cada uso) va aparte.
+    public static (DateTime Desde, DateTime Hasta)? Periodo(string frecuencia, DateTime dia)
+    {
+        dia = dia.Date;
+        switch (frecuencia.Trim().ToUpperInvariant())
+        {
+            case "SEMANAL":
+                var lunes = dia.AddDays(-(((int)dia.DayOfWeek + 6) % 7));
+                return (lunes, lunes.AddDays(6));
+            case "MENSUAL":
+                return (PrimerDia(dia), PrimerDia(dia).AddMonths(1).AddDays(-1));
+            case "TRIMESTRAL":
+                var trimestre = new DateTime(dia.Year, (dia.Month - 1) / 3 * 3 + 1, 1);
+                return (trimestre, trimestre.AddMonths(3).AddDays(-1));
+            case "SEMESTRAL":
+                var semestre = new DateTime(dia.Year, dia.Month <= 6 ? 1 : 7, 1);
+                return (semestre, semestre.AddMonths(6).AddDays(-1));
+            default:
+                return null;
+        }
+    }
+
+    // "esta semana", "este mes"... para los avisos
+    public static string NombrePeriodo(string frecuencia) => frecuencia.Trim().ToUpperInvariant() switch
+    {
+        "SEMANAL" => "esta semana",
+        "MENSUAL" => "este mes",
+        "TRIMESTRAL" => "este trimestre",
+        "SEMESTRAL" => "este semestre",
+        _ => "hoy"
+    };
+
+    // Si el elemento ya se limpió (X) otro día de su periodo, esa limpieza; si no, null.
+    // P (parada) y R (revisado) no cuentan como hecho: solo la X.
+    public static LimpiezaHecha? HechaEnPeriodo(LimpiezaElemento elemento, DateTime dia, IEnumerable<LimpiezaHecha> delElemento)
+    {
+        if (Periodo(elemento.Frecuencia, dia) is not var (desde, hasta)) return null;
+        return delElemento
+            .Where(h => h.Estado == EstadoLimpieza.Limpieza && h.Fecha.Date != dia.Date && h.Fecha.Date >= desde && h.Fecha.Date <= hasta)
+            .OrderByDescending(h => h.Fecha)
+            .FirstOrDefault();
+    }
 
     // Los días de la hoja: de lunes a viernes, como las columnas del Excel
     public static List<DateTime> DiasDelMes(DateTime mes)

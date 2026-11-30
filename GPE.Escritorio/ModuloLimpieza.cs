@@ -27,11 +27,16 @@ public class ModuloLimpieza : UserControl
     private int colIncidencias;
     private readonly Label lblZona = new();
     private readonly ComboBox cmbZona = new();
-    private int zonaId;              // 0 = todas las zonas de la hoja
+    private readonly Button btnSistematica = Tema.BotonSecundario("Cómo se limpia", 150);   // solo con una máquina elegida
+    private int zonaId;             // 0 = todas las zonas de la hoja
     private bool cargandoZonas;
 
     private static readonly Color FondoHoy = Color.FromArgb(250, 248, 255);
     private static readonly Color LineaSemana = Color.FromArgb(120, 128, 122);
+    // Casilla sin marca de un semanal, mensual... que ya se limpió otro día de su periodo
+    private static readonly Color FondoCubierta = Color.FromArgb(240, 250, 243);
+    private static readonly Color TextoCubierta = Color.FromArgb(120, 185, 145);
+    private ILookup<int, LimpiezaHecha> porElemento = Enumerable.Empty<LimpiezaHecha>().ToLookup(h => h.ElementoId);
 
     public ModuloLimpieza()
     {
@@ -72,7 +77,7 @@ public class ModuloLimpieza : UserControl
         var titulos = new Panel { Dock = DockStyle.Fill };
         titulos.Controls.Add(new Label
         {
-            Text = "Registro de limpieza de zonas comunes, obradores y líneas (RG-LP-01).",
+            Text = "Registro de limpieza de zonas comunes, obradores y líneas (RG-LP-01) y de máquinas (RG-LP-ENV).",
             Dock = DockStyle.Top,
             Height = 28,
             ForeColor = Tema.Suave
@@ -169,8 +174,17 @@ public class ModuloLimpieza : UserControl
         }
         leyenda.Controls.Add(new Label
         {
+            Text = "✓  Ya hecho (X) esa semana / mes",
+            AutoSize = true,
+            BackColor = FondoCubierta,
+            ForeColor = TextoCubierta,
+            Font = Tema.FuenteEtiqueta,
+            Padding = new Padding(6, 3, 6, 3),
+            Margin = new Padding(0, 0, 8, 0)
+        });
+        leyenda.Controls.Add(new Label
+        {
             Text = "Pulsa una casilla y elige; se guarda en el momento. " +
-                   "Para varias a la vez, selecciónalas y pulsa la tecla X, P o R (Supr para quitar). " +
                    "En INCIDENCIAS, pulsa y escribe.",
             AutoSize = true,
             ForeColor = Tema.Suave,
@@ -192,7 +206,7 @@ public class ModuloLimpieza : UserControl
                 Appearance = Appearance.Button,
                 FlatStyle = FlatStyle.Flat,
                 TextAlign = ContentAlignment.MiddleCenter,
-                Size = new Size(240, 44),
+                Size = new Size(200, 44),
                 Margin = new Padding(0, 0, 6, 0),
                 Cursor = Cursors.Hand,
                 Checked = h == hoja
@@ -227,8 +241,18 @@ public class ModuloLimpieza : UserControl
             zonaId = opcion.Id;
             Construir();
         };
+        // En Máquinas: el texto "SISTEMATICA Y FRECUENCIA" del registro de la máquina elegida
+        btnSistematica.Height = 36;
+        btnSistematica.Margin = new Padding(10, 6, 0, 0);
+        btnSistematica.Visible = false;
+        btnSistematica.Click += (s, e) =>
+        {
+            if (plantilla.Zonas.FirstOrDefault(z => z.Id == zonaId) is { Sistematica: string texto } maquina)
+                Mensajes.Informacion(this, $"{maquina.Nombre} · {maquina.Codigo}", texto);
+        };
         pestanas.Controls.Add(lblZona);
         pestanas.Controls.Add(cmbZona);
+        pestanas.Controls.Add(btnSistematica);
         return pestanas;
     }
 
@@ -242,10 +266,13 @@ public class ModuloLimpieza : UserControl
     {
         cargandoZonas = true;
         cmbZona.Items.Clear();
-        cmbZona.Items.Add(new OpcionZona(0, "Todas las zonas"));
+        bool maquinas = hoja == HojaLimpieza.Maquinas;
+        lblZona.Text = maquinas ? "Máquina" : "Zona";
+        cmbZona.Items.Add(new OpcionZona(0, maquinas ? "Todas las máquinas" : "Todas las zonas"));
         foreach (var z in zonas) cmbZona.Items.Add(new OpcionZona(z.Id, z.Nombre));
         cmbZona.SelectedItem = cmbZona.Items.Cast<OpcionZona>().FirstOrDefault(o => o.Id == zonaId) ?? cmbZona.Items[0];
         lblZona.Visible = cmbZona.Visible = zonas.Count > 1;
+        btnSistematica.Visible = zonas.Any(z => z.Id == zonaId && !string.IsNullOrWhiteSpace(z.Sistematica));
         cargandoZonas = false;
     }
 
@@ -417,8 +444,10 @@ public class ModuloLimpieza : UserControl
         Color fondoCasilla = dia > DateTime.Today ? Tema.FondoSoloLectura
             : dia == DateTime.Today ? FondoHoy : Color.White;
         Color colorTexto = Tema.Texto;
+        bool cubierta = estado == null && Cubierta(elemento, dia) != null;
         if (estado != null) (fondoCasilla, colorTexto) = ColorEstado(estado);
         else if (seleccionada) fondoCasilla = Tema.AcentoSuave;
+        else if (cubierta) fondoCasilla = FondoCubierta;
 
         using (var relleno = new SolidBrush(fondoCasilla))
             g.FillRectangle(relleno, r);
@@ -434,6 +463,9 @@ public class ModuloLimpieza : UserControl
 
         if (estado != null)
             TextRenderer.DrawText(g, estado, Tema.FuentePequenaNegrita, r, colorTexto,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        else if (cubierta)
+            TextRenderer.DrawText(g, "✓", Tema.FuentePequena, r, TextoCubierta,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         if (seleccionada)
         {
@@ -464,7 +496,8 @@ public class ModuloLimpieza : UserControl
     {
         if (grid.Rows[e.RowIndex].Tag is not LimpiezaZona zona) return;
         var r = new Rectangle(e.RowBounds.Left + 8, e.RowBounds.Top, grid.ClientSize.Width - 16, e.RowBounds.Height);
-        TextRenderer.DrawText(e.Graphics, zona.Nombre, Tema.FuenteNegrita, r, Tema.Acento,
+        string titulo = zona.Codigo != null ? $"{zona.Nombre}   ·   {zona.Codigo}" : zona.Nombre;
+        TextRenderer.DrawText(e.Graphics, titulo, Tema.FuenteNegrita, r, Tema.Acento,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 
@@ -475,10 +508,19 @@ public class ModuloLimpieza : UserControl
         if (Casilla(fila, columna) is not var (elemento, dia)) return "";
 
         string titulo = $"{elemento.Nombre} · {dia.ToString("ddd d MMM", Componentes.Es)}";
-        return hechas.TryGetValue((elemento.Id, dia), out var hecha)
-            ? $"{titulo}\n{hecha.Estado} · {EstadoLimpieza.Nombre(hecha.Estado)} · marcado por {hecha.HechaPor}"
-            : dia > DateTime.Today ? $"{titulo}\nTodavía no ha llegado" : $"{titulo}\nSin marcar";
+        if (hechas.TryGetValue((elemento.Id, dia), out var hecha))
+            return $"{titulo}\n{hecha.Estado} · {EstadoLimpieza.Nombre(hecha.Estado)} · marcado por {hecha.HechaPor}";
+        if (Cubierta(elemento, dia) is LimpiezaHecha antes)
+            return $"{titulo}\nYa hecho {LimpiezaServicio.NombrePeriodo(elemento.Frecuencia)}: " +
+                   $"{antes.Fecha.ToString("ddd d MMM", Componentes.Es)}, por {antes.HechaPor}";
+        return dia > DateTime.Today ? $"{titulo}\nTodavía no ha llegado" : $"{titulo}\nSin marcar";
     }
+
+    // La limpieza (X) de otro día del periodo de ese elemento (semana, mes...), si la hay
+    private LimpiezaHecha? Cubierta(LimpiezaElemento elemento, DateTime dia) =>
+        LimpiezaServicio.HechaEnPeriodo(elemento, dia, porElemento[elemento.Id]);
+
+    private void Reindexar() => porElemento = hechas.Values.ToLookup(h => h.ElementoId);
 
     // Marcar casillas
 
@@ -555,6 +597,7 @@ public class ModuloLimpieza : UserControl
         foreach (var c in cambian)
             if (estado != null) hechas[c] = new LimpiezaHecha(c.ElementoId, c.Dia, estado, nombre);
             else hechas.Remove(c);
+        Reindexar();
         grid.Invalidate();
         ActualizarResumen();
     }
@@ -593,6 +636,7 @@ public class ModuloLimpieza : UserControl
             if (recargarPlantilla) plantilla = servicio.ObtenerPlantilla();
             var leido = servicio.ObtenerMes(mes);
             hechas = leido.Hechas.ToDictionary(h => (h.ElementoId, h.Fecha.Date));
+            Reindexar();
             incidencias = leido.Incidencias;
         }
         catch (DbException ex)
@@ -617,7 +661,8 @@ public class ModuloLimpieza : UserControl
     private void ActualizarResumen()
     {
         var ids = grid.Rows.Cast<DataGridViewRow>().Select(f => f.Tag).OfType<LimpiezaElemento>().Select(e => e.Id).ToHashSet();
-        var marcadas = hechas.Values.Where(h => ids.Contains(h.ElementoId)).ToList();
+        // "hechas" trae también días de otros meses, para saber qué semanales o semestrales ya están hechos
+        var marcadas = hechas.Values.Where(h => ids.Contains(h.ElementoId) && LimpiezaServicio.PrimerDia(h.Fecha) == mes).ToList();
         lblResumen.Text = marcadas.Count == 0
             ? "Nada marcado este mes en lo que se ve"
             : "Este mes en lo que se ve: " + string.Join(" · ",

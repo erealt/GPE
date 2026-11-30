@@ -6,20 +6,23 @@ public static class HojaLimpieza
     public const string General = "GENERAL";
     public const string ObradorL12 = "OBRADOR_L12";
     public const string LineasL34 = "LINEAS_L34";
+    public const string Maquinas = "MAQUINAS";     // registros RG-LP-ENV01... de limpieza de máquinas
 
-    public static readonly string[] Todas = { General, ObradorL12, LineasL34 };
+    public static readonly string[] Todas = { General, ObradorL12, LineasL34, Maquinas };
 
     public static string Nombre(string hoja) => hoja switch
     {
         General => "General",
         ObradorL12 => "Obrador L1 y L2",
         LineasL34 => "Línea 3 y Línea 4",
+        Maquinas => "Máquinas",
         _ => hoja
     };
 }
 
-// Cabecera dentro de una hoja ("COMUNES PLANTA BAJA")
-public record LimpiezaZona(int Id, string Hoja, string Nombre);
+// Cabecera dentro de una hoja ("COMUNES PLANTA BAJA"). En la hoja Máquinas, cada máquina, con el código de
+// su registro (RG-LP-ENV01) y el texto de "SISTEMATICA Y FRECUENCIA" del Excel.
+public record LimpiezaZona(int Id, string Hoja, string Nombre, string? Codigo = null, string? Sistematica = null);
 
 // Fila de la hoja. La frecuencia viene tal cual del Excel (DIARIO, SEMANAL, D-B, S-F...).
 public record LimpiezaElemento(int Id, int ZonaId, string Nombre, string Frecuencia);

@@ -12,10 +12,11 @@ public class LimpiezaRepositorio
 
         using var conexion = Conexion.Abrir();
         using (var comando = new SqlCommand(
-            "SELECT id, hoja, nombre FROM LIMPIEZA_ZONA WHERE activo = 1 ORDER BY orden, id;", conexion))
+            "SELECT id, hoja, nombre, codigo, sistematica FROM LIMPIEZA_ZONA WHERE activo = 1 ORDER BY orden, id;", conexion))
         using (var lector = comando.ExecuteReader())
             while (lector.Read())
-                zonas.Add(new LimpiezaZona(lector.GetInt32(0), lector.GetString(1), lector.GetString(2)));
+                zonas.Add(new LimpiezaZona(lector.GetInt32(0), lector.GetString(1), lector.GetString(2),
+                    lector.IsDBNull(3) ? null : lector.GetString(3), lector.IsDBNull(4) ? null : lector.GetString(4)));
 
         using (var comando = new SqlCommand(@"
             SELECT e.id, e.zona_id, e.nombre, e.frecuencia
@@ -31,7 +32,7 @@ public class LimpiezaRepositorio
     }
 
     // Lo marcado entre dos días (ambos incluidos) y las incidencias del mes que empieza en "mes"
-    public LimpiezaMes ObtenerMes(DateTime mes)
+    public LimpiezaMes ObtenerMes(DateTime mes, DateTime desde, DateTime hasta)
     {
         var hechas = new List<LimpiezaHecha>();
         var incidencias = new Dictionary<int, string>();
@@ -41,9 +42,10 @@ public class LimpiezaRepositorio
             SELECT h.elemento_id, h.fecha, h.estado, u.nombre
             FROM LIMPIEZA_HECHA h
             JOIN USUARIO u ON u.id = h.creado_por
-            WHERE h.fecha >= @desde AND h.fecha < DATEADD(MONTH, 1, @desde);", conexion))
+            WHERE h.fecha BETWEEN @desde AND @hasta;", conexion))
         {
-            comando.Parameters.AddWithValue("@desde", mes.Date);
+            comando.Parameters.AddWithValue("@desde", desde.Date);
+            comando.Parameters.AddWithValue("@hasta", hasta.Date);
             using var lector = comando.ExecuteReader();
             while (lector.Read())
                 hechas.Add(new LimpiezaHecha(lector.GetInt32(0), lector.GetDateTime(1), lector.GetString(2), lector.GetString(3)));
