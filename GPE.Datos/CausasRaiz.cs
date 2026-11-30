@@ -38,7 +38,8 @@ public static class CausasRaiz
         ["Procesos"] = new[]
         {
             "Procedimiento inadecuado para mitigar el peligro",
-            "Falta de procedimiento para mitigar el peligro"
+            "Falta de procedimiento para mitigar el peligro",
+            "No se ha seguido"
         },
         ["Alimentos"] = new[]
         {
