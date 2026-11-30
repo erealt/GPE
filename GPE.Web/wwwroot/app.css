@@ -694,6 +694,15 @@ label.boton-foto.secundario { color: var(--texto); border-color: var(--borde); }
 .limpieza-maquina-elegida .revision { height: 46px; font-size: 15px; }
 .limpieza-sistematica { white-space: pre-line; font-size: 14px; line-height: 1.45; max-height: 60vh; overflow-y: auto; margin: 0 0 12px; }
 .limpieza-fila.cubierta .limpieza-nombre strong { color: var(--suave); }
+/* Aviso de lo que falta de la semana o del mes */
+.limpieza-aviso { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 14px; border-radius: var(--radio); background: var(--fondo-aviso); border: 2px solid var(--aviso); color: var(--aviso); }
+.limpieza-aviso > strong { font-size: 17px; }
+.limpieza-aviso-zona { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 56px; padding: 8px 12px; text-align: left; white-space: normal; line-height: 1.2; background: #fff; color: var(--texto); border: 1px solid var(--aviso); border-left-width: 6px; border-radius: var(--radio-control); }
+.limpieza-aviso-zona span { font-size: 16px; font-weight: 600; }
+.limpieza-aviso-zona small { font-size: 13px; color: var(--aviso); font-weight: 600; }
+.limpieza-volver-aviso { height: 46px; font-size: 15px; margin-bottom: 12px; }
+.limpieza-fila.falta { background: var(--fondo-aviso); box-shadow: inset 4px 0 0 var(--aviso); padding-left: 8px; }
+.limpieza-falta { font-size: 13px; font-weight: 700; color: var(--aviso); margin-top: 2px; }
 .limpieza-fila { gap: 6px; }
 /* Móvil: el nombre arriba, a todo el ancho, y los botones debajo a la derecha */
 @media (max-width: 600px) {

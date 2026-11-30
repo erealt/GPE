@@ -16,6 +16,9 @@ window.gpe = {
         peso.select();
     },
 
+    // Limpieza: al tocar una zona del aviso, la página baja hasta lo primero que falta
+    irALoQueFalta: () => document.querySelector(".limpieza-fila.falta")?.scrollIntoView({ block: "center" }),
+
     // Incidencia que se está escribiendo desde el control diario, guardada en el propio móvil.
     // Al hacer una foto el móvil puede recargar la página (sobre todo Android, si va justo de
     // memoria): así, al volver, se recupera lo escrito y las fotos. Los datos van en localStorage

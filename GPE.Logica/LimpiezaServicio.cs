@@ -68,6 +68,39 @@ public class LimpiezaServicio
             .FirstOrDefault();
     }
 
+    // Lo que falta por limpiar (X) para el aviso del móvil:
+    // - semanales sin hacer esta semana, desde el jueves (antes sale toda la lista y no sirve de aviso)
+    // - mensuales, trimestrales y semestrales sin hacer, en la última semana de su periodo
+    // Solo de las hojas que se están usando (con algo marcado desde el mes pasado),
+    // para que no salgan de golpe todas las máquinas si nadie rellena esa hoja.
+    public List<LimpiezaPendiente> Pendientes(PlantillaLimpieza plantilla, DateTime hoy)
+    {
+        hoy = hoy.Date;
+        var desde = new[] { PrimerDia(hoy).AddMonths(-1), Periodo("SEMESTRAL", hoy)!.Value.Desde }.Min();
+        var hechas = repositorio.ObtenerMes(PrimerDia(hoy), desde, hoy).Hechas;
+
+        var zonas = plantilla.Zonas.ToDictionary(z => z.Id);
+        var hojasEnUso = hechas.Select(h => plantilla.Elementos.FirstOrDefault(e => e.Id == h.ElementoId))
+            .Where(e => e != null && zonas.ContainsKey(e.ZonaId))
+            .Select(e => zonas[e!.ZonaId].Hoja).ToHashSet();
+        var limpias = hechas.Where(h => h.Estado == EstadoLimpieza.Limpieza).ToLookup(h => h.ElementoId);
+        bool Hecha(int id, DateTime d, DateTime h) => limpias[id].Any(x => x.Fecha.Date >= d && x.Fecha.Date <= h);
+
+        bool finDeSemana = hoy.DayOfWeek is DayOfWeek.Thursday or DayOfWeek.Friday or DayOfWeek.Saturday or DayOfWeek.Sunday;
+        var pendientes = new List<LimpiezaPendiente>();
+        foreach (var e in plantilla.Elementos)
+        {
+            if (!zonas.TryGetValue(e.ZonaId, out var zona) || !hojasEnUso.Contains(zona.Hoja)) continue;
+            string frecuencia = e.Frecuencia.Trim().ToUpperInvariant();
+            if (Periodo(frecuencia, hoy) is not var (inicio, fin)) continue;
+            if (Hecha(e.Id, inicio, hoy)) continue;
+
+            bool avisar = frecuencia == "SEMANAL" ? finDeSemana : (fin - hoy).Days < 7;
+            if (avisar) pendientes.Add(new(e, zona, NombrePeriodo(frecuencia)));
+        }
+        return pendientes;
+    }
+
     // Los días de la hoja: de lunes a viernes, como las columnas del Excel
     public static List<DateTime> DiasDelMes(DateTime mes)
     {
@@ -108,3 +141,7 @@ public class LimpiezaServicio
     private static int Usuario() =>
         Sesion.UsuarioActual?.Id ?? throw new ReglaNegocioException("No hay ningún usuario elegido.");
 }
+
+// Elemento sin limpiar para el aviso del móvil.
+// Cuando: "esta semana", "este mes"...
+public record LimpiezaPendiente(LimpiezaElemento Elemento, LimpiezaZona Zona, string Cuando);

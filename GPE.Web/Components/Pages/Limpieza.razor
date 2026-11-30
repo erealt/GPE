@@ -1,6 +1,7 @@
 @page "/limpieza"
 @layout LayoutTrabajadores
 @inject NavigationManager Navegacion
+@inject IJSRuntime JS
 
 <PageTitle>Limpieza zonas comunes</PageTitle>
 
@@ -41,6 +42,27 @@ else
         <button class="revision" disabled="@(guardando || fecha >= DateTime.Today)" @onclick="() => CambiarDia(fecha.AddDays(1))" title="Día siguiente">▶</button>
         <button class="revision" disabled="@(guardando || fecha == DateTime.Today)" @onclick="() => CambiarDia(DateTime.Today)">Hoy</button>
     </div>
+
+    @* Aviso de lo que falta de la semana o del mes: solo hoy y sin zona elegida. Cada zona es un botón que lleva a ella. *@
+    var avisar = fecha == DateTime.Today && pendientes.Count > 0;
+    @if (avisar && zonaId == 0)
+    {
+        <section class="limpieza-aviso">
+            <strong>⚠ Te falta por hacer</strong>
+            @foreach (var g in pendientes.GroupBy(p => p.Zona))
+            {
+                var z = g.Key;
+                <button class="limpieza-aviso-zona" @onclick="() => IrAZona(z)">
+                    <span>@z.Nombre</span>
+                    <small>@HojaLimpieza.Nombre(z.Hoja) · @TextoAviso(g)</small>
+                </button>
+            }
+        </section>
+    }
+    else if (avisar && hoja != HojaLimpieza.Maquinas && pendientes.Any(p => p.Zona.Id == zonaId))
+    {
+        <button class="revision limpieza-volver-aviso" @onclick="() => zonaId = 0">◀ Ver lo que falta</button>
+    }
 
     <div class="pestanas-planta limpieza-pestanas">
         @foreach (var h in HojaLimpieza.Todas)
@@ -111,9 +133,14 @@ else
             {
                 string? marca = Marca(e);
                 var antes = marca == null ? Cubierta(e) : null;
-                <div class="limpieza-fila @(antes != null ? "cubierta" : "")">
+                var falta = fecha == DateTime.Today ? pendientes.FirstOrDefault(p => p.Elemento.Id == e.Id) : null;
+                <div class="limpieza-fila @(antes != null ? "cubierta" : "") @(falta != null ? "falta" : "")">
                     <div class="limpieza-nombre">
                         <strong>@e.Nombre</strong>
+                        @if (falta != null)
+                        {
+                            <span class="limpieza-falta">⚠ Falta @falta.Cuando</span>
+                        }
                         <span class="suave">@e.Frecuencia@(marca != null ? $" · {EstadoLimpieza.Nombre(marca)}, {hechas[(e.Id, fecha)].HechaPor}" : "")</span>
                         @if (antes != null)
                         {
@@ -185,11 +212,13 @@ else
     private Dictionary<(int ElementoId, DateTime Fecha), LimpiezaHecha> hechas = new();
     private ILookup<int, LimpiezaHecha> porElemento = Enumerable.Empty<LimpiezaHecha>().ToLookup(h => h.ElementoId);
     private Dictionary<int, string> incidencias = new();
+    private List<LimpiezaPendiente> pendientes = new();
     private DateTime fecha = DateTime.Today;
     private DateTime mesLeido;
     private string hoja = HojaLimpieza.General;
     private int zonaId;              // 0 = todas (en Máquinas, 0 = sin elegir: salen los botones de las máquinas)
     private bool verSistematica;
+    private bool irALoQueFalta;      // tras tocar una zona del aviso, bajar hasta lo que falta
     private bool guardando;
     private string? error;
 
@@ -233,6 +262,7 @@ else
             porElemento = mes.Hechas.ToLookup(h => h.ElementoId);
             incidencias = mes.Incidencias;
             mesLeido = LimpiezaServicio.PrimerDia(fecha);
+            pendientes = servicio.Pendientes(plantilla!, DateTime.Today);
             error = null;
         }
         catch (DbException ex)
@@ -261,6 +291,25 @@ else
         EstadoLimpieza.Parada => "mto",
         _ => "revisado"
     };
+
+    // "3 de esta semana · 1 de este mes"
+    private static string TextoAviso(IEnumerable<LimpiezaPendiente> deZona) =>
+        string.Join(" · ", deZona.GroupBy(p => p.Cuando)
+            .Select(c => $"{c.Count()} de {c.Key}"));
+
+    private void IrAZona(LimpiezaZona z)
+    {
+        hoja = z.Hoja;
+        zonaId = z.Id;
+        irALoQueFalta = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool primera)
+    {
+        if (!irALoQueFalta) return;
+        irALoQueFalta = false;
+        await JS.InvokeVoidAsync("gpe.irALoQueFalta");
+    }
 
     private void ElegirHoja(string h)
     {
