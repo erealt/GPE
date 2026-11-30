@@ -4,6 +4,11 @@
     <ProjectReference Include="..\GPE.Logica\GPE.Logica.csproj" />
   </ItemGroup>
 
+  <!-- Copia del Excel de calidad (MT-RG09) de la que sale la copia semanal en Excel -->
+  <ItemGroup>
+    <None Include="Plantilla\MT-RG09.xlsx" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>

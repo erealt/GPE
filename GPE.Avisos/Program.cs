@@ -4,6 +4,7 @@ using GPE.Logica;
 // resúmenes diarios, y borra los PDF del DeCA de más de un año.
 // Log en %LOCALAPPDATA%\GPE\avisos.log; si algo falla sale con código 1 para que la tarea reintente.
 // Con --solo-deca solo borra los PDF (en el servidor de la web del DeCA, donde no hay correo configurado).
+// Con --copia-semanal solo hace la copia en Excel para calidad y la de la base de datos (CopiaSemanalServicio).
 
 string carpetaLog = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GPE");
 Directory.CreateDirectory(carpetaLog);
@@ -18,6 +19,34 @@ void Log(string texto)
 
 // Cada parte va por separado: si falla el correo, los PDF antiguos se borran igual, y al revés
 bool todoBien = true;
+
+// Tarea semanal (otra tarea programada): solo la copia en Excel para calidad y la de la base de datos
+if (args.Contains("--copia-semanal"))
+{
+    try
+    {
+        var (ruta, registros) = CopiaSemanalServicio.CopiarExcel();
+        Log($"Copia semanal: Excel con {registros} registros en {ruta}");
+    }
+    catch (Exception ex)
+    {
+        Log("ERROR en la copia semanal en Excel: " + ex.Message);
+        todoBien = false;
+    }
+
+    try
+    {
+        foreach (string ruta in CopiaSemanalServicio.CopiarBaseDatos())
+            Log("Copia semanal: base de datos en " + ruta);
+    }
+    catch (Exception ex)
+    {
+        Log("ERROR en la copia de la base de datos: " + ex.Message);
+        todoBien = false;
+    }
+
+    return todoBien ? 0 : 1;
+}
 bool soloDeca = args.Contains("--solo-deca");
 
 if (!soloDeca)

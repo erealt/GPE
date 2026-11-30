@@ -1,0 +1,73 @@
+using GPE.Datos;
+
+namespace GPE.Logica;
+
+// Copia semanal en el servidor (GPE.Avisos --copia-semanal), por si un día la aplicación falla:
+// - el Excel de incidencias y NC con el formato de calidad, en su carpeta compartida (GPE_COPIA_EXCEL)
+// - la copia de seguridad de la base de datos (.bak), en la carpeta de copias de SQL Server y, si se indica,
+//   también en otra carpeta (GPE_COPIA_BASE)
+// De cada una se guardan las últimas semanas y las anteriores se borran.
+public static class CopiaSemanalServicio
+{
+    public const int SemanasGuardadas = 8;
+
+    private const string NombreExcel = "INCIDENCIAS Y NO CONFORMIDADES - CALIDAD (copia del ";
+    private const string NombreBase = "GPE-semanal-";
+
+    public static string Plantilla => Path.Combine(AppContext.BaseDirectory, "Plantilla", "MT-RG09.xlsx");
+
+    // Devuelve dónde ha dejado el Excel y cuántos registros lleva
+    public static (string Ruta, int Registros) CopiarExcel()
+    {
+        string carpeta = Carpeta("GPE_COPIA_EXCEL")
+            ?? throw new InvalidOperationException("Falta la variable GPE_COPIA_EXCEL (carpeta de calidad donde se deja el Excel).");
+        Directory.CreateDirectory(carpeta);
+
+        // Se prepara fuera y se copia al final: en la carpeta de calidad nunca queda un Excel a medias
+        string temporal = Path.Combine(Path.GetTempPath(), $"GPE-copia-{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            int registros = ExcelNoConformidades.Generar(Plantilla, temporal);
+            string ruta = Path.Combine(carpeta, $"{NombreExcel}{DateTime.Today:yyyy-MM-dd}).xlsx");
+            File.Copy(temporal, ruta, overwrite: true);
+            BorrarAntiguas(carpeta, NombreExcel + "*.xlsx");
+            return (ruta, registros);
+        }
+        finally
+        {
+            File.Delete(temporal);
+        }
+    }
+
+    // Devuelve dónde ha dejado la copia (o las dos copias)
+    public static List<string> CopiarBaseDatos()
+    {
+        string ruta = new CopiaSeguridadRepositorio().HacerCopia(NombreBase);
+        var rutas = new List<string> { ruta };
+        BorrarAntiguas(Path.GetDirectoryName(ruta)!, NombreBase + "*.bak");
+
+        string? otra = Carpeta("GPE_COPIA_BASE");
+        if (otra != null)
+        {
+            Directory.CreateDirectory(otra);
+            string copia = Path.Combine(otra, Path.GetFileName(ruta));
+            File.Copy(ruta, copia, overwrite: true);
+            BorrarAntiguas(otra, NombreBase + "*.bak");
+            rutas.Add(copia);
+        }
+        return rutas;
+    }
+
+    private static string? Carpeta(string variable)
+    {
+        string? valor = Environment.GetEnvironmentVariable(variable)?.Trim();
+        return string.IsNullOrEmpty(valor) ? null : valor;
+    }
+
+    // Llevan la fecha en el nombre (aaaa-mm-dd): por orden de nombre, las últimas son las más recientes
+    private static void BorrarAntiguas(string carpeta, string patron)
+    {
+        foreach (string archivo in Directory.GetFiles(carpeta, patron).OrderByDescending(Path.GetFileName).Skip(SemanasGuardadas))
+            File.Delete(archivo);
+    }
+}
