@@ -121,8 +121,8 @@ public static class Sesion
     public static bool VeCalidad => TieneRol(Rol.Calidad);
     public static bool VeDeca => TieneRol(Rol.Transporte);
 
-    // Los que solo tienen el rol Trabajador no entran en el escritorio: lo suyo está en la web
-    public static bool SoloWeb => Roles.Count > 0 && Roles.All(r => r == Rol.Trabajador);
+    // Los que solo tienen los roles Trabajador o Limpieza no entran en el escritorio: lo suyo está en la web
+    public static bool SoloWeb => Roles.Count > 0 && Roles.All(r => r is Rol.Trabajador or Rol.Limpieza);
 }
 
 // Nombres de la tabla ROL. Cada rol hace sus pasos; el resto solo consulta.
@@ -133,6 +133,7 @@ public static class Rol
     public const string Almacen = "Almacén";                 // llegada y revisión de la mercancía
     public const string Calidad = "Calidad";                 // no conformidades y rutina del supervisor
     public const string Trabajador = "Trabajador";           // solo la web: sus acciones de NC (/acciones)
+    public const string Limpieza = "Limpieza";               // solo la web: limpieza de zonas comunes (/limpieza)
 
     public static readonly string[] Devoluciones = { Administracion, Transporte, Almacen };
 }

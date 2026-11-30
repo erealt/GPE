@@ -1,0 +1,277 @@
+@page "/limpieza"
+@layout LayoutTrabajadores
+@inject NavigationManager Navegacion
+
+<PageTitle>Limpieza zonas comunes</PageTitle>
+
+@* La limpieza de zonas comunes del escritorio (ModuloLimpieza) para el móvil y la tablet. En el escritorio
+   se ve el mes entero; aquí, un día: las mismas pestañas por hoja, un desplegable para ver solo una zona
+   y cada elemento con sus botones X (limpieza), P (parada) y R (revisado). Se guarda al momento, como en el escritorio. *@
+
+@if (error != null)
+{
+    <div class="aviso error">@error</div>
+}
+
+@if (plantilla == null)
+{
+    @if (error == null)
+    {
+        <p class="suave">Cargando...</p>
+    }
+}
+else
+{
+    var elementos = Visibles();
+    <div class="cabecera rutina-cabecera">
+        <div>
+            <h1>Limpieza zonas comunes</h1>
+            <p class="suave">@fecha.ToString("dddd d 'de' MMMM", Es)</p>
+        </div>
+        <p class="suave progreso">@elementos.Count(e => Marca(e) != null) de @elementos.Count marcados</p>
+    </div>
+
+    <div class="dia-rutina">
+        <button class="revision" disabled="@guardando" @onclick="() => CambiarDia(fecha.AddDays(-1))" title="Día anterior">◀</button>
+        <input type="date" value="@fecha.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")"
+               disabled="@guardando" @onchange="ElegirDia" />
+        <button class="revision" disabled="@(guardando || fecha >= DateTime.Today)" @onclick="() => CambiarDia(fecha.AddDays(1))" title="Día siguiente">▶</button>
+        <button class="revision" disabled="@(guardando || fecha == DateTime.Today)" @onclick="() => CambiarDia(DateTime.Today)">Hoy</button>
+    </div>
+
+    <div class="pestanas-planta limpieza-pestanas">
+        @foreach (var h in HojaLimpieza.Todas)
+        {
+            <button class="revision @(h == hoja ? "elegida" : "")" @onclick="() => ElegirHoja(h)">@HojaLimpieza.Nombre(h)</button>
+        }
+    </div>
+
+    var zonas = plantilla.Zonas.Where(z => z.Hoja == hoja).ToList();
+    @if (zonas.Count > 1)
+    {
+        <label class="limpieza-zona">
+            Zona
+            <select @bind="zonaId">
+                <option value="0">Todas las zonas</option>
+                @foreach (var z in zonas)
+                {
+                    <option value="@z.Id">@z.Nombre</option>
+                }
+            </select>
+        </label>
+    }
+
+    @if (fecha.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+    {
+        <p class="aviso">Es fin de semana: en el escritorio solo salen los días de lunes a viernes, como en el Excel.</p>
+    }
+
+    <p class="suave pequeno">Pulsa <strong>X</strong> limpieza, <strong>P</strong> parada o <strong>R</strong> revisado. Pulsa ✎ para apuntar una incidencia del mes.</p>
+
+    @foreach (var z in zonas.Where(z => zonaId == 0 || z.Id == zonaId))
+    {
+        var deZona = elementos.Where(e => e.ZonaId == z.Id).ToList();
+        <section class="tarjeta limpieza-lista">
+            <h2>@z.Nombre <span class="suave pequeno">@deZona.Count(e => Marca(e) != null) / @deZona.Count</span></h2>
+            @foreach (var e in deZona)
+            {
+                string? marca = Marca(e);
+                <div class="limpieza-fila">
+                    <div class="limpieza-nombre">
+                        <strong>@e.Nombre</strong>
+                        <span class="suave">@e.Frecuencia@(marca != null ? $" · {EstadoLimpieza.Nombre(marca)}, {hechas[(e.Id, fecha)].HechaPor}" : "")</span>
+                        @if (incidencias.GetValueOrDefault(e.Id) is string texto)
+                        {
+                            <span class="limpieza-incidencia">@texto</span>
+                        }
+                    </div>
+                    <button class="secundario limpieza-nota" disabled="@guardando" title="Incidencia del mes" @onclick="() => AbrirIncidencia(e)">✎</button>
+                    @foreach (var estado in EstadoLimpieza.Todos)
+                    {
+                        <button class="limpieza-check @(marca == estado ? Clase(estado) : "")" disabled="@guardando"
+                                title="@EstadoLimpieza.Nombre(estado)" @onclick="() => Marcar(e, estado)">@estado</button>
+                    }
+                </div>
+            }
+        </section>
+    }
+}
+
+@if (editando != null)
+{
+    <div class="fondo-panel" @onclick="() => editando = null"></div>
+    <div class="panel-casilla">
+        <div class="panel-titulo">
+            <strong>Incidencia de @fecha.ToString("MMMM", Es) · @editando.Nombre</strong>
+            <button class="quitar" @onclick="() => editando = null">✕</button>
+        </div>
+        @if (panelError != null)
+        {
+            <p class="error-campo">@panelError</p>
+        }
+        <div class="campo">
+            <textarea rows="3" maxlength="@LimpiezaServicio.LargoIncidencia" placeholder="Lo que haya pasado (vacío = sin incidencia)"
+                      @bind="textoIncidencia" disabled="@guardando"></textarea>
+        </div>
+        <div class="acciones">
+            <button class="principal" disabled="@guardando" @onclick="GuardarIncidencia">@(guardando ? "Guardando..." : "Guardar")</button>
+        </div>
+    </div>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> EstadoSesion { get; set; } = default!;
+
+    private static readonly System.Globalization.CultureInfo Es = new("es-ES");
+    private readonly LimpiezaServicio servicio = new();
+    private Usuario? usuario;
+
+    private PlantillaLimpieza? plantilla;
+    private Dictionary<(int ElementoId, DateTime Fecha), LimpiezaHecha> hechas = new();
+    private Dictionary<int, string> incidencias = new();
+    private DateTime fecha = DateTime.Today;
+    private DateTime mesLeido;
+    private string hoja = HojaLimpieza.General;
+    private int zonaId;              // 0 = todas
+    private bool guardando;
+    private string? error;
+
+    private LimpiezaElemento? editando;   // panel de la incidencia del mes
+    private string? textoIncidencia;
+    private string? panelError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var sesion = (await EstadoSesion).User;
+        if (!TrabajadorActual.HaEntrado(sesion))
+        {
+            Navegacion.NavigateTo("acciones/entrar?volver=%2Flimpieza");
+            return;
+        }
+        if (!TrabajadorActual.VeLimpieza(sesion))
+        {
+            Navegacion.NavigateTo(TrabajadorActual.Inicio(sesion).TrimStart('/'));
+            return;
+        }
+        usuario = TrabajadorActual.Usuario(sesion);
+        try
+        {
+            plantilla = servicio.ObtenerPlantilla();
+        }
+        catch (DbException ex)
+        {
+            error = "No se ha podido leer la limpieza. Comprueba la conexión y recarga la página. " + ex.Message;
+            return;
+        }
+        CargarMes();
+    }
+
+    // Lo marcado del mes del día elegido (y de paso lo que hayan marcado otros)
+    private void CargarMes()
+    {
+        try
+        {
+            var mes = servicio.ObtenerMes(fecha);
+            hechas = mes.Hechas.ToDictionary(h => (h.ElementoId, h.Fecha.Date));
+            incidencias = mes.Incidencias;
+            mesLeido = LimpiezaServicio.PrimerDia(fecha);
+            error = null;
+        }
+        catch (DbException ex)
+        {
+            error = "No se ha podido leer la limpieza. Comprueba la conexión y recarga la página. " + ex.Message;
+        }
+    }
+
+    private List<LimpiezaElemento> Visibles()
+    {
+        var zonas = plantilla!.Zonas.Where(z => z.Hoja == hoja && (zonaId == 0 || z.Id == zonaId)).Select(z => z.Id).ToHashSet();
+        return plantilla.Elementos.Where(e => zonas.Contains(e.ZonaId)).ToList();
+    }
+
+    private string? Marca(LimpiezaElemento e) => hechas.GetValueOrDefault((e.Id, fecha))?.Estado;
+
+    // Mismos colores que el escritorio: X verde, P naranja, R azul
+    private static string Clase(string estado) => estado switch
+    {
+        EstadoLimpieza.Limpieza => "ok",
+        EstadoLimpieza.Parada => "mto",
+        _ => "revisado"
+    };
+
+    private void ElegirHoja(string h)
+    {
+        hoja = h;
+        zonaId = 0;
+    }
+
+    private void ElegirDia(ChangeEventArgs e)
+    {
+        if (DateTime.TryParse(e.Value?.ToString(), out var dia))
+            CambiarDia(dia);
+    }
+
+    private void CambiarDia(DateTime dia)
+    {
+        dia = dia.Date;
+        if (dia > DateTime.Today || dia == fecha) return;
+        fecha = dia;
+        CargarMes();
+    }
+
+    // Pulsar la marca que ya tiene la quita
+    private void Marcar(LimpiezaElemento e, string estado)
+    {
+        string? nueva = Marca(e) == estado ? null : estado;
+        guardando = true;
+        try
+        {
+            using (Sesion.Como(usuario!))
+                servicio.Marcar(new[] { (e.Id, fecha) }, nueva);
+            CargarMes();
+        }
+        catch (ReglaNegocioException ex)
+        {
+            error = ex.Message;
+        }
+        catch (DbException ex)
+        {
+            error = "No se ha podido guardar. Comprueba la conexión y vuelve a pulsar. " + ex.Message;
+        }
+        finally
+        {
+            guardando = false;
+        }
+    }
+
+    private void AbrirIncidencia(LimpiezaElemento e)
+    {
+        editando = e;
+        textoIncidencia = incidencias.GetValueOrDefault(e.Id);
+        panelError = null;
+    }
+
+    private void GuardarIncidencia()
+    {
+        guardando = true;
+        try
+        {
+            using (Sesion.Como(usuario!))
+                servicio.GuardarIncidencia(editando!.Id, mesLeido, textoIncidencia);
+            CargarMes();
+            editando = null;
+        }
+        catch (ReglaNegocioException ex)
+        {
+            panelError = ex.Message;
+        }
+        catch (DbException ex)
+        {
+            panelError = "No se ha podido guardar. " + ex.Message;
+        }
+        finally
+        {
+            guardando = false;
+        }
+    }
+}

@@ -22,7 +22,7 @@
                 <div class="menu-usuario">
                     <span class="suave">@TrabajadorActual.Nombre(context.User)</span>
                     @* Recarga entera: salir no es una página de Blazor *@
-                    <button class="secundario" @onclick='() => Navegacion.NavigateTo("acciones/salir" + (Seccion is "control" or "agua" or "almacen" ? "?volver=%2F" + Seccion : ""), forceLoad: true)'>Salir</button>
+                    <button class="secundario" @onclick='() => Navegacion.NavigateTo("acciones/salir" + (Seccion is "control" or "agua" or "limpieza" or "almacen" ? "?volver=%2F" + Seccion : ""), forceLoad: true)'>Salir</button>
                 </div>
 
                 @if (TrabajadorActual.VeAcciones(context.User))
@@ -33,6 +33,10 @@
                 {
                     <a class="@Activo("control")" href="control" @onclick="CerrarEnMovil">Control diario</a>
                     <a class="@Activo("agua")" href="agua" @onclick="CerrarEnMovil">Control de agua</a>
+                }
+                @if (TrabajadorActual.VeLimpieza(context.User))
+                {
+                    <a class="@Activo("limpieza")" href="limpieza" @onclick="CerrarEnMovil">Limpieza zonas comunes</a>
                 }
                 @if (TrabajadorActual.VeAlmacen(context.User))
                 {
@@ -85,6 +89,8 @@
                 return "control";
             if (ruta.StartsWith("agua") || ruta.Contains("volver=%2Fagua", StringComparison.OrdinalIgnoreCase))
                 return "agua";
+            if (ruta.StartsWith("limpieza") || ruta.Contains("volver=%2Flimpieza", StringComparison.OrdinalIgnoreCase))
+                return "limpieza";
             if (ruta.StartsWith("almacen") || ruta.Contains("volver=%2Falmacen", StringComparison.OrdinalIgnoreCase))
                 return "almacen";
             if (ruta.StartsWith("acciones"))
@@ -97,6 +103,7 @@
     {
         "control" => "Control diario",
         "agua" => "Control de agua",
+        "limpieza" => "Limpieza zonas comunes",
         "acciones" => "Mis acciones",
         "almacen" => "Almacén",
         _ => "DeCA"
@@ -106,7 +113,7 @@
     private string Ancho => Seccion switch
     {
         "control" => "ancha",
-        "acciones" or "almacen" => "estrecha",
+        "acciones" or "almacen" or "limpieza" => "estrecha",
         _ => ""
     };
 

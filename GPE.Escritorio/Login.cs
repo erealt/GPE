@@ -119,7 +119,7 @@ public class FormLogin : Form
         if (Sesion.SoloWeb)
         {
             Sesion.Roles = new();
-            lblError.Text = "Este usuario es de trabajador: entra desde la web, en el móvil.";
+            lblError.Text = "Este usuario solo usa la web: entra desde el móvil.";
             txtClave.Clear();
             txtClave.Focus();
             return;

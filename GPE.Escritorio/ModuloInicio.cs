@@ -172,6 +172,18 @@ public class ModuloInicio : UserControl
         }
     }
 
+    public static string? ResumenLimpieza()
+    {
+        try
+        {
+            return new LimpiezaServicio().ResumenHoy();
+        }
+        catch (DbException)
+        {
+            return null;
+        }
+    }
+
     public static string? ResumenAgua()
     {
         try

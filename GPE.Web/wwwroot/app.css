@@ -659,3 +659,36 @@ label.boton-foto.secundario { color: var(--texto); border-color: var(--borde); }
 .dia-rutina { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
 .dia-rutina input[type="date"] { width: auto; flex: 0 1 180px; height: 42px; }
 .dia-rutina .revision { height: 42px; min-width: 46px; }
+
+/* ---------- Limpieza zonas comunes (/limpieza): un día, con un botón por elemento ---------- */
+
+.limpieza-zona { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--suave); margin-bottom: 12px; }
+.limpieza-zona select { height: 46px; font-size: 16px; }
+.limpieza-lista { padding: 12px 14px; margin-bottom: 14px; }
+.limpieza-lista h2 { justify-content: space-between; margin-bottom: 6px; color: var(--acento); }
+.limpieza-lista h2 .pequeno { margin: 0; font-weight: 600; }
+.limpieza-fila { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--linea); }
+.limpieza-nombre { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.limpieza-nombre strong { font-weight: 600; }
+.limpieza-nombre .suave { font-size: 12.5px; }
+.limpieza-incidencia { font-size: 13px; color: var(--aviso); background: var(--fondo-aviso); border-radius: 4px; padding: 2px 6px; margin-top: 3px; }
+.limpieza-nota { width: 44px; height: 44px; padding: 0; flex: none; font-size: 17px; }
+.limpieza-check {
+    width: 42px; height: 44px; padding: 0; flex: none; font-size: 17px; font-weight: 700;
+    background: white; color: var(--suave); border: 2px solid var(--linea);
+}
+.limpieza-check.ok { background: rgb(225, 245, 232); color: rgb(25, 120, 70); border-color: currentColor; }
+.limpieza-check.mto { background: var(--fondo-aviso); color: var(--aviso); border-color: currentColor; }
+.limpieza-check.revisado { background: rgb(226, 236, 252); color: rgb(30, 80, 170); border-color: currentColor; }
+.limpieza-fila { gap: 6px; }
+/* Móvil: el nombre arriba, a todo el ancho, y los botones debajo a la derecha */
+@media (max-width: 600px) {
+    .limpieza-fila { flex-wrap: wrap; }
+    .limpieza-nombre { flex: 1 1 100%; }
+    .limpieza-nota { margin-left: auto; }
+    .limpieza-check { width: 52px; }
+}
+@media (max-width: 600px) {
+    .limpieza-pestanas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .limpieza-pestanas .revision { min-width: 0; padding: 0 4px; font-size: 13px; line-height: 1.15; white-space: normal; }
+}

@@ -212,6 +212,11 @@ public class FormPrincipal : Form
                 ModuloInicio.ResumenRutina,
                 () => new ModuloRutinaCalidad()));
 
+            lista.Add(new Modulo("Limpieza zonas comunes",
+                "Registro de limpieza de zonas comunes, obradores y líneas (RG-LP-01).",
+                ModuloInicio.ResumenLimpieza,
+                () => new ModuloLimpieza()));
+
             lista.Add(new Modulo("Control de agua",
                 "Cloro y organolépticos de los puntos de agua (MT-RG09).",
                 ModuloInicio.ResumenAgua,

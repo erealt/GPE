@@ -6,7 +6,7 @@ namespace GPE.Web;
 // Quién ha entrado en la web (lo guarda la cookie al entrar, en /acciones/iniciar-sesion).
 // Entran con su usuario del escritorio (tabla USUARIO) y sus roles deciden qué ven:
 // Trabajador, sus acciones; Calidad, el control diario y el de agua; Administración, todo (también
-// el DeCA); Almacén, la llegada y revisión de la mercancía. Transporte o sin rol no tienen nada
+// el DeCA); Almacén, la llegada y revisión de la mercancía; Limpieza, solo la limpieza de zonas comunes. Transporte o sin rol no tienen nada
 // en la web y no pueden entrar.
 public static class TrabajadorActual
 {
@@ -24,6 +24,10 @@ public static class TrabajadorActual
     public static bool VeControl(ClaimsPrincipal usuario) =>
         usuario.IsInRole(Rol.Calidad) || usuario.IsInRole(Rol.Administracion);
 
+    // Limpieza de zonas comunes: el personal de limpieza, y Calidad y Administración para revisarla
+    public static bool VeLimpieza(ClaimsPrincipal usuario) =>
+        usuario.IsInRole(Rol.Limpieza) || VeControl(usuario);
+
     // "Mis acciones" es para los trabajadores
     public static bool VeAcciones(ClaimsPrincipal usuario) =>
         usuario.IsInRole(Rol.Trabajador) || usuario.IsInRole(Rol.Administracion);
@@ -34,7 +38,7 @@ public static class TrabajadorActual
         usuario.IsInRole(Rol.Almacen) || usuario.IsInRole(Rol.Administracion);
 
     // Si no puede ver ninguna página, no se le deja entrar
-    public static bool VeAlgo(ClaimsPrincipal usuario) => VeAcciones(usuario) || VeControl(usuario) || VeAlmacen(usuario);
+    public static bool VeAlgo(ClaimsPrincipal usuario) => VeAcciones(usuario) || VeControl(usuario) || VeAlmacen(usuario) || VeLimpieza(usuario);
 
     // El DeCA se abre sin entrar; en el menú solo le sale a Administración
     public static bool VeDeca(ClaimsPrincipal usuario) => usuario.IsInRole(Rol.Administracion);
@@ -45,12 +49,13 @@ public static class TrabajadorActual
 
     // Su página de inicio: la primera que puede ver
     public static string Inicio(ClaimsPrincipal usuario) =>
-        VeAcciones(usuario) ? "/acciones" : VeControl(usuario) ? "/control" : "/almacen";
+        VeAcciones(usuario) ? "/acciones" : VeControl(usuario) ? "/control" : VeAlmacen(usuario) ? "/almacen" : "/limpieza";
 
     // Si puede ver la página a la que iba después de entrar
     public static bool PuedeVer(ClaimsPrincipal usuario, string pagina) => pagina switch
     {
         "/control" or "/agua" => VeControl(usuario),
+        "/limpieza" => VeLimpieza(usuario),
         "/almacen" => VeAlmacen(usuario),
         _ => VeAcciones(usuario)
     };
