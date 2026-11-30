@@ -8,10 +8,12 @@ según el usuario (Mis acciones, control diario, agua, almacén...). Además avi
 aunque esté bloqueado, cuando calidad le asigna una acción nueva a quien ha entrado. A quien
 tiene el rol Calidad le avisa también cuando un responsable marca hecha una acción (desde la 1.2);
 esa notificación se quita sola cuando la da por vista en el escritorio ("Ver" o la ✕ del recuadro).
+A quien tiene el rol Limpieza (desde la 1.3), una notificación al día desde las 10:00, de jueves
+a domingo y en la última semana del mes, si le falta algo de limpieza; se quita sola al acabarlo.
 
 - Los avisos solo llegan con el móvil en la wifi de la empresa (el servidor no se ve desde fuera).
 - La app pregunta cada 30 segundos a http://servidor/acciones/avisos con la sesión de la web.
-- Quien no tiene nada que avisar (solo Almacén, solo Limpieza) usa la app igual, pero sin avisos.
+- Quien no tiene nada que avisar (solo Almacén) usa la app igual, pero sin avisos.
 - La primera vez que alguien entra en un móvil no se avisa lo que ya había: solo lo nuevo.
 
 

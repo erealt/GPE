@@ -140,16 +140,35 @@ app.MapGet("/acciones/avisos", (HttpContext http) =>
         return Results.Unauthorized();
     bool veAcciones = TrabajadorActual.VeAcciones(http.User);
     bool veHechas = http.User.IsInRole(Rol.Calidad);
-    if (!veAcciones && !veHechas)
+    bool veLimpieza = http.User.IsInRole(Rol.Limpieza);   // calidad también ve la limpieza, pero el aviso es solo para quien limpia
+    if (!veAcciones && !veHechas && !veLimpieza)
         return Results.StatusCode(StatusCodes.Status403Forbidden);
     try
     {
         string persona = TrabajadorActual.Nombre(http.User)!;
         var pendientes = veAcciones ? new TrabajadorWebServicio().ObtenerPendientes(persona) : [];
         var hechas = veHechas ? new AccionHechaWebServicio().ObtenerSinVer(TrabajadorActual.Usuario(http.User)!.Id) : [];
+
+        // Limpieza: lo que falta al final de la semana o del mes (lo mismo que el aviso de /limpieza), desde las 10:00.
+        // La app saca una notificación al día y la quita cuando ya no falta nada.
+        object? limpieza = null;
+        if (veLimpieza && DateTime.Now.Hour >= 10)
+        {
+            var servicioLimpieza = new LimpiezaServicio();
+            var falta = servicioLimpieza.Pendientes(servicioLimpieza.ObtenerPlantilla(), DateTime.Today);
+            if (falta.Count > 0)
+                limpieza = new
+                {
+                    dia = DateTime.Today.ToString("yyyy-MM-dd"),
+                    titulo = "Limpieza: te falta por hacer",
+                    texto = string.Join(" y ", falta.GroupBy(p => p.Cuando).Select(g => $"{g.Count()} de {g.Key}")) + ". Toca para verlo."
+                };
+        }
+
         return Results.Json(new
         {
             usuario = persona,
+            limpieza,
             acciones = pendientes.Select(a => new
             {
                 id = a.Id,

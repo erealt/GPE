@@ -12,8 +12,8 @@
     <ApplicationId>com.gpe.app</ApplicationId>
     <ApplicationTitle>GPE</ApplicationTitle>
     <!-- Subir los dos en cada APK nuevo: si no, el móvil no la deja instalar encima -->
-    <ApplicationVersion>3</ApplicationVersion>
-    <ApplicationDisplayVersion>1.2</ApplicationDisplayVersion>
+    <ApplicationVersion>4</ApplicationVersion>
+    <ApplicationDisplayVersion>1.3</ApplicationDisplayVersion>
     <TrimMode>full</TrimMode>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
   </PropertyGroup>

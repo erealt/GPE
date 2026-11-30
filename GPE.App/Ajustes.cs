@@ -39,6 +39,12 @@ public static class Ajustes
         return (usuario, ids);
     }
 
+    // Limpieza: a quién y qué día se ha avisado ya ("ana|2026-12-03"), para avisar una sola vez al día
+    public static string? LimpiezaAvisada(Context contexto) => Preferencias(contexto).GetString("limpieza", null);
+
+    public static void GuardarLimpiezaAvisada(Context contexto, string valor) =>
+        Preferencias(contexto).Edit()!.PutString("limpieza", valor)!.Apply();
+
     public static void GuardarAvisadas(Context contexto, string usuario, IEnumerable<int> ids, string clave = "avisadas") =>
         Preferencias(contexto).Edit()!
             .PutString(clave + "_usuario", usuario)!

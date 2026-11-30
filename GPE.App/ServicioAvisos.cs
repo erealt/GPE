@@ -11,7 +11,7 @@ namespace GPE.App;
 
 // Sigue preguntando al servidor por las acciones de quien ha entrado, aunque el móvil esté bloqueado
 // o la app cerrada, y saca una notificación con sonido por cada acción nueva. A Calidad, además, por
-// cada acción que un responsable marca hecha (30/11). Solo funciona dentro
+// cada acción que un responsable marca hecha (30/11). A Limpieza, lo que le falta al final de la semana. Solo funciona dentro
 // de la wifi de la empresa (el servidor no se ve desde fuera): fuera, espera a volver.
 // Está declarado en AndroidManifest.xml.
 [Register("com.gpe.app.ServicioAvisos")]
@@ -20,8 +20,11 @@ public class ServicioAvisos : Service
     private const string CanalServicio = "servicio";
     private const string CanalAcciones = "acciones";
     private const string CanalHechas = "hechas";
+    private const string CanalLimpieza = "limpieza";
     private const string EtiquetaHechas = "hecha";   // las de acciones hechas van con esta etiqueta y el id del aviso
     private const int IdFija = 1;
+    private const int IdLimpieza = 2;
+    private const int CodigoLimpieza = int.MaxValue;   // al tocar; los de las acciones usan su id (y -id)
     private const int IdAcciones = 1000;   // la notificación de cada acción es IdAcciones + su id
     private static readonly TimeSpan CadaCuanto = TimeSpan.FromSeconds(30);
     private static readonly long[] Vibracion = { 0, 500, 250, 500 };
@@ -53,7 +56,7 @@ public class ServicioAvisos : Service
             .SetSmallIcon(Resource.Drawable.ic_aviso)
             .SetColor(ColorGpe)
             .SetContentTitle("GPE")
-            .SetContentText("Atento a los avisos de acciones")
+            .SetContentText("Atento a los avisos")
             .SetOngoing(true)
             .SetContentIntent(AbrirApp(null, 0))
             .Build()!;
@@ -92,7 +95,7 @@ public class ServicioAvisos : Service
             catch (Exception) { }   // sin wifi, servidor apagado...: se vuelve a probar
             if (!seguir)
             {
-                // Quien ha entrado no tiene nada que avisar (solo Almacén, solo Limpieza)
+                // Quien ha entrado no tiene nada que avisar (solo Almacén)
                 StopForeground(StopForegroundFlags.Remove);
                 StopSelf();
                 return;
@@ -129,6 +132,20 @@ public class ServicioAvisos : Service
             (id, titulo, texto) => Notificar(gestor, CanalHechas, EtiquetaHechas, id, "Acción hecha · " + titulo, texto,
                                              AbrirApp(null, -id)),
             id => gestor.Cancel(EtiquetaHechas, id));
+
+        // Limpieza: una notificación al día con lo que falta de la semana o del mes; se quita cuando ya no falta nada
+        if (json.RootElement.TryGetProperty("limpieza", out var limpieza) && limpieza.ValueKind == JsonValueKind.Object)
+        {
+            string clave = usuario + "|" + limpieza.GetProperty("dia").GetString();
+            if (Ajustes.LimpiezaAvisada(this) != clave)
+            {
+                Notificar(gestor, CanalLimpieza, null, IdLimpieza, limpieza.GetProperty("titulo").GetString() ?? "",
+                          limpieza.GetProperty("texto").GetString() ?? "", AbrirApp("/limpieza", CodigoLimpieza));
+                Ajustes.GuardarLimpiezaAvisada(this, clave);
+            }
+        }
+        else
+            gestor.Cancel(IdLimpieza);
         return true;
     }
 
@@ -198,7 +215,7 @@ public class ServicioAvisos : Service
 
         var servicio = new NotificationChannel(CanalServicio, "Aplicación en marcha", NotificationImportance.Min)
         {
-            Description = "Notificación fija mientras la app está atenta a los avisos de acciones"
+            Description = "Notificación fija mientras la app está atenta a los avisos"
         };
         servicio.SetShowBadge(false);
         gestor.CreateNotificationChannel(servicio);
@@ -220,6 +237,15 @@ public class ServicioAvisos : Service
         hechas.EnableVibration(true);
         hechas.SetVibrationPattern(Vibracion);
         gestor.CreateNotificationChannel(hechas);
+
+        var limpieza = new NotificationChannel(CanalLimpieza, "Limpieza", NotificationImportance.High)
+        {
+            Description = "Al final de la semana o del mes, si falta algo de limpieza por hacer",
+            LockscreenVisibility = NotificationVisibility.Public
+        };
+        limpieza.EnableVibration(true);
+        limpieza.SetVibrationPattern(Vibracion);
+        gestor.CreateNotificationChannel(limpieza);
     }
 }
 
