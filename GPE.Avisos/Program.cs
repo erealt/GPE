@@ -25,8 +25,8 @@ if (args.Contains("--copia-semanal"))
 {
     try
     {
-        var (ruta, registros) = CopiaSemanalServicio.CopiarExcel();
-        Log($"Copia semanal: Excel con {registros} registros en {ruta}");
+        var (ruta, registros, agua) = CopiaSemanalServicio.CopiarExcel();
+        Log($"Copia semanal: Excel con {registros} registros y {agua} controles de agua en {ruta}");
     }
     catch (Exception ex)
     {

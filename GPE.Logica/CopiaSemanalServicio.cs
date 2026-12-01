@@ -3,7 +3,7 @@ using GPE.Datos;
 namespace GPE.Logica;
 
 // Copia semanal en el servidor (GPE.Avisos --copia-semanal), por si un día la aplicación falla:
-// - el Excel de incidencias y NC con el formato de calidad, en su carpeta compartida (GPE_COPIA_EXCEL)
+// - el Excel de calidad (incidencias y NC, y controles de agua) con su formato, en su carpeta compartida (GPE_COPIA_EXCEL)
 // - la copia de seguridad de la base de datos (.bak), en la carpeta de copias de SQL Server y, si se indica,
 //   también en otra carpeta (GPE_COPIA_BASE)
 // De cada una se guardan las últimas semanas y las anteriores se borran.
@@ -16,8 +16,8 @@ public static class CopiaSemanalServicio
 
     public static string Plantilla => Path.Combine(AppContext.BaseDirectory, "Plantilla", "MT-RG09.xlsx");
 
-    // Devuelve dónde ha dejado el Excel y cuántos registros lleva
-    public static (string Ruta, int Registros) CopiarExcel()
+    // Devuelve dónde ha dejado el Excel, cuántos registros lleva y cuántos controles de agua
+    public static (string Ruta, int Registros, int ControlesAgua) CopiarExcel()
     {
         string carpeta = Carpeta("GPE_COPIA_EXCEL")
             ?? throw new InvalidOperationException("Falta la variable GPE_COPIA_EXCEL (carpeta de calidad donde se deja el Excel).");
@@ -27,11 +27,11 @@ public static class CopiaSemanalServicio
         string temporal = Path.Combine(Path.GetTempPath(), $"GPE-copia-{Guid.NewGuid():N}.xlsx");
         try
         {
-            int registros = ExcelNoConformidades.Generar(Plantilla, temporal);
+            var (registros, agua) = ExcelCalidad.Generar(Plantilla, temporal);
             string ruta = Path.Combine(carpeta, $"{NombreExcel}{DateTime.Today:yyyy-MM-dd}).xlsx");
             File.Copy(temporal, ruta, overwrite: true);
             BorrarAntiguas(carpeta, NombreExcel + "*.xlsx");
-            return (ruta, registros);
+            return (ruta, registros, agua);
         }
         finally
         {

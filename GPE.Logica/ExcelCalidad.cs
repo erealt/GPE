@@ -8,12 +8,13 @@ using X14 = DocumentFormat.OpenXml.Office2010.Excel;
 
 namespace GPE.Logica;
 
-// Copia de las incidencias, NC y acciones de mejora en el Excel de calidad (MT-RG09), para que puedan
-// volver a trabajar con el Excel si la aplicación falla. Se parte de una copia de su Excel (Plantilla\MT-RG09.xlsx)
-// y solo se cambian las filas de la hoja INCIDENCIAS: las demás hojas, las listas, la tabla y las tablas dinámicas
-// se quedan como en su Excel. No hace falta tener Excel instalado (el servidor no lo tiene).
-// Las columnas son las mismas que lee BaseDatos\importar_no_conformidades.ps1: el archivo se puede volver a cargar.
-public static class ExcelNoConformidades
+// Copia de las incidencias, NC y acciones de mejora (hoja INCIDENCIAS) y de los controles de agua (hoja AGUA)
+// en el Excel de calidad (MT-RG09), para que puedan volver a trabajar con el Excel si la aplicación falla.
+// Se parte de una copia de su Excel (Plantilla\MT-RG09.xlsx) y solo se cambian las filas de esas dos hojas:
+// las demás hojas, las listas, las tablas y las tablas dinámicas se quedan como en su Excel.
+// No hace falta tener Excel instalado (el servidor no lo tiene).
+// INCIDENCIAS tiene las columnas que lee BaseDatos\importar_no_conformidades.ps1: se puede volver a cargar.
+public static class ExcelCalidad
 {
     private const string NombreHoja = "INCIDENCIAS";
     private const string NombreTabla = "Tabla2";
@@ -32,8 +33,15 @@ public static class ExcelNoConformidades
         [30] = $"DAY({NombreTabla}[[#This Row],[FECHA]])"
     };
 
-    // Deja en destino el Excel con todos los registros de la base de datos. Devuelve cuántos son.
-    public static int Generar(string plantilla, string destino)
+    // Hoja AGUA: fila 2 = cabeceras; columnas A..G = FECHA, TOMA, CLORO, SABOR, OLOR, COLOR, TURBIDEZ.
+    // En la columna I hay otra tabla (los puntos de agua de la rotación semanal) que no se toca.
+    private const string HojaAgua = "AGUA";
+    private const string TablaAgua = "Tabla12";
+    private const int PrimeraFilaAgua = 3;
+    private const int ColumnasAgua = 7;
+
+    // Deja en destino el Excel con todos los registros y controles de agua de la base de datos.
+    public static (int Registros, int ControlesAgua) Generar(string plantilla, string destino)
     {
         var repositorio = new NoConformidadRepositorio();
         var registros = repositorio.ObtenerRegistros()
@@ -41,11 +49,33 @@ public static class ExcelNoConformidades
         var acciones = repositorio.ObtenerAccionesDeTodos();
         var filas = registros.Select(r => Fila(r, acciones.GetValueOrDefault(r.Id) ?? new())).ToList();
 
+        // Ya vienen por fecha, hora y orden de apuntado
+        var agua = new AguaRepositorio().ObtenerControles(new DateTime(2000, 1, 1), DateTime.Today.AddYears(1));
+
         File.Copy(plantilla, destino, overwrite: true);
         using (var libro = SpreadsheetDocument.Open(destino, isEditable: true))
+        {
             Escribir(libro, filas);
+            EscribirAgua(libro, agua.Select(FilaAgua).ToList());
+        }
 
-        return registros.Count;
+        return (registros.Count, agua.Count);
+    }
+
+    // Igual que en el Excel: "Ok" si está bien. El comentario y la hora no tienen columna en el Excel.
+    private static Dictionary<int, object?> FilaAgua(ControlAguaConToma c)
+    {
+        static string Valor(bool ok) => ok ? "Ok" : "No correcto";
+        return new Dictionary<int, object?>
+        {
+            [1] = c.Control.Fecha,
+            [2] = c.Toma.Nombre,
+            [3] = c.Control.Cloro,
+            [4] = Valor(c.Control.SaborOk),
+            [5] = Valor(c.Control.OlorOk),
+            [6] = Valor(c.Control.ColorOk),
+            [7] = Valor(c.Control.TurbidezOk)
+        };
     }
 
     // Columnas de la hoja INCIDENCIAS
@@ -144,7 +174,7 @@ public static class ExcelNoConformidades
         // La tabla necesita al menos una fila de datos
         int ultima = Math.Max(PrimeraFila, PrimeraFila + filas.Count - 1);
 
-        uint?[] estilos = EstilosDeColumna(hojaXml, datos);
+        uint?[] estilos = EstilosDeColumna(hojaXml, datos, PrimeraFila, NumeroColumnas);
         double[] anchos = AnchosDeColumna(hojaXml);
 
         foreach (var fila in datos.Elements<Row>().Where(f => f.RowIndex! >= PrimeraFila).ToList())
@@ -184,8 +214,8 @@ public static class ExcelNoConformidades
 
         string rango = $"A3:{Letra(NumeroColumnas)}{ultima}";
         hojaXml.GetFirstChild<SheetDimension>()!.Reference = $"A1:{Letra(NumeroColumnas)}{ultima}";
-        AjustarVista(hojaXml, ultima);
-        AjustarTabla(parteHoja, rango);
+        AjustarVista(hojaXml, PrimeraFila, ultima);
+        AjustarTabla(parteHoja, NombreTabla, rango);
         AjustarFormatoCondicional(hojaXml);
         AjustarListas(hojaXml);
 
@@ -205,6 +235,61 @@ public static class ExcelNoConformidades
 
         hojaXml.Save();
         partesLibro.Workbook.Save();
+    }
+
+    // Hoja AGUA: se cambian solo las celdas A..G; la lista de puntos de la columna I sigue en sus filas
+    private static void EscribirAgua(SpreadsheetDocument libro, List<Dictionary<int, object?>> filas)
+    {
+        var partesLibro = libro.WorkbookPart!;
+        var hoja = partesLibro.Workbook.Sheets!.Elements<Sheet>().First(s => s.Name == HojaAgua);
+        var parteHoja = (WorksheetPart)partesLibro.GetPartById(hoja.Id!);
+        var hojaXml = parteHoja.Worksheet;
+        var datos = hojaXml.GetFirstChild<SheetData>()!;
+
+        int ultima = Math.Max(PrimeraFilaAgua, PrimeraFilaAgua + filas.Count - 1);
+        uint?[] estilos = EstilosDeColumna(hojaXml, datos, PrimeraFilaAgua, ColumnasAgua);
+
+        var quedan = new SortedDictionary<uint, Row>();
+        foreach (var fila in datos.Elements<Row>().Where(f => f.RowIndex! >= PrimeraFilaAgua).ToList())
+        {
+            foreach (var celda in fila.Elements<Cell>().Where(c => Columna(c.CellReference!) <= ColumnasAgua).ToList())
+                celda.Remove();
+            fila.Spans = null;
+            if (fila.Elements<Cell>().Any()) quedan[fila.RowIndex!.Value] = fila;
+            else fila.Remove();
+        }
+
+        for (int i = 0; i < Math.Max(1, filas.Count); i++)
+        {
+            uint numero = (uint)(PrimeraFilaAgua + i);
+            var valores = i < filas.Count ? filas[i] : new Dictionary<int, object?>();
+
+            if (!quedan.TryGetValue(numero, out var fila))
+            {
+                // En su sitio: antes de la primera fila que queda con un número mayor
+                fila = new Row { RowIndex = numero };
+                var siguiente = quedan.Where(q => q.Key > numero).Select(q => q.Value).FirstOrDefault();
+                if (siguiente != null) datos.InsertBefore(fila, siguiente);
+                else datos.Append(fila);
+                quedan[numero] = fila;
+            }
+
+            // Delante de las celdas que quedan (columna I): en cada fila las celdas van por orden de columna
+            for (int c = ColumnasAgua; c >= 1; c--)
+            {
+                var celda = Celda(valores.GetValueOrDefault(c));
+                celda.CellReference = Letra(c) + numero;
+                if (estilos[c] != null) celda.StyleIndex = estilos[c];
+                fila.PrependChild(celda);
+            }
+        }
+
+        uint ultimaConDatos = Math.Max((uint)ultima, quedan.Keys.DefaultIfEmpty(0u).Max());
+        var dimension = hojaXml.GetFirstChild<SheetDimension>();
+        if (dimension != null) dimension.Reference = $"A1:I{ultimaConDatos}";
+        AjustarVista(hojaXml, PrimeraFilaAgua, ultima);
+        AjustarTabla(parteHoja, TablaAgua, $"A{PrimeraFilaAgua - 1}:{Letra(ColumnasAgua)}{ultima}");
+        hojaXml.Save();
     }
 
     private static Cell Celda(object? valor) => valor switch
@@ -239,22 +324,22 @@ public static class ExcelNoConformidades
 
     // El formato de cada columna: el de la primera fila de datos del Excel de calidad que lo tenga,
     // o si no, el de la columna
-    private static uint?[] EstilosDeColumna(Worksheet hoja, SheetData datos)
+    private static uint?[] EstilosDeColumna(Worksheet hoja, SheetData datos, int primeraFila, int numeroColumnas)
     {
-        var estilos = new uint?[NumeroColumnas + 1];
-        foreach (var fila in datos.Elements<Row>().Where(f => f.RowIndex! >= PrimeraFila))
+        var estilos = new uint?[numeroColumnas + 1];
+        foreach (var fila in datos.Elements<Row>().Where(f => f.RowIndex! >= primeraFila))
         {
             foreach (var celda in fila.Elements<Cell>())
             {
                 int c = Columna(celda.CellReference!);
-                if (c <= NumeroColumnas && estilos[c] == null && celda.StyleIndex != null)
+                if (c <= numeroColumnas && estilos[c] == null && celda.StyleIndex != null)
                     estilos[c] = celda.StyleIndex.Value;
             }
             if (estilos.Skip(1).All(e => e != null)) break;
         }
 
         var columnas = hoja.GetFirstChild<Columns>()?.Elements<Column>().ToList() ?? new();
-        for (int c = 1; c <= NumeroColumnas; c++)
+        for (int c = 1; c <= numeroColumnas; c++)
             estilos[c] ??= columnas.FirstOrDefault(col => col.Min! <= c && col.Max! >= c)?.Style?.Value;
         return estilos;
     }
@@ -269,12 +354,12 @@ public static class ExcelNoConformidades
     }
 
     // Se abre por las últimas filas, que son las más recientes
-    private static void AjustarVista(Worksheet hoja, int ultima)
+    private static void AjustarVista(Worksheet hoja, int primeraFila, int ultima)
     {
         var vista = hoja.GetFirstChild<SheetViews>()?.GetFirstChild<SheetView>();
         if (vista == null) return;
         var panel = vista.GetFirstChild<Pane>();
-        if (panel != null) panel.TopLeftCell = $"A{Math.Max(PrimeraFila, ultima - 10)}";
+        if (panel != null) panel.TopLeftCell = $"A{Math.Max(primeraFila, ultima - 10)}";
         foreach (var seleccion in vista.Elements<Selection>())
         {
             seleccion.ActiveCell = $"A{ultima}";
@@ -283,9 +368,9 @@ public static class ExcelNoConformidades
     }
 
     // La tabla abarca las filas nuevas y sin filtros: en el Excel de calidad estaba filtrada por año y NC
-    private static void AjustarTabla(WorksheetPart parteHoja, string rango)
+    private static void AjustarTabla(WorksheetPart parteHoja, string nombre, string rango)
     {
-        var tabla = parteHoja.TableDefinitionParts.Select(p => p.Table).First(t => t.Name == NombreTabla);
+        var tabla = parteHoja.TableDefinitionParts.Select(p => p.Table).First(t => t.Name == nombre);
         tabla.Reference = rango;
         tabla.GetFirstChild<SortState>()?.Remove();
         var filtro = tabla.GetFirstChild<AutoFilter>();
