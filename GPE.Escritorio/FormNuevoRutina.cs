@@ -16,9 +16,13 @@ public class FormNuevoRutina : Form
     private readonly RadioButton rbAlmacen = new() { Text = Planta.Nombre(Planta.Almacen), AutoSize = true };
     private readonly CheckBox chkNumerico = new() { Text = "Dato numérico", AutoSize = true };
 
-    public FormNuevoRutina(bool esMaquina)
+    // planta: la pestaña abierta en la plantilla, que sale ya elegida
+    public FormNuevoRutina(bool esMaquina, string planta = Planta.Baja)
     {
         this.esMaquina = esMaquina;
+        rbBaja.Checked = planta == Planta.Baja;
+        rbSuperior.Checked = planta == Planta.Superior;
+        rbAlmacen.Checked = planta == Planta.Almacen;
         Text = esMaquina ? "Añadir máquina" : "Añadir punto de control";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -59,7 +63,7 @@ public class FormNuevoRutina : Form
         {
             Text = esMaquina
                 ? "Se añade al final de su planta. Después marca qué puntos se revisan en ella."
-                : "Se añade al final. Después marca en qué máquinas se revisa.",
+                : "Se añade al final. Después marca en qué máquinas se revisa (sale en todas las plantas hasta que lo marques en alguna).",
             AutoSize = true,
             MaximumSize = new Size(440, 0),
             ForeColor = Tema.Suave,
