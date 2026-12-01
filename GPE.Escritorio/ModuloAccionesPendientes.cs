@@ -18,6 +18,8 @@ public class ModuloAccionesPendientes : UserControl
 
     private const string Todos = "Todos";
     private const string SinResponsable = "(sin responsable)";
+    private const string Todas = "Todas";
+    private const string SinPrioridad = "(sin prioridad)";
 
     private readonly AccionPendienteServicio servicio = new();
     private readonly NoConformidadServicio servicioNc = new();
@@ -26,6 +28,7 @@ public class ModuloAccionesPendientes : UserControl
 
     private readonly TextBox txtBuscar = new();
     private readonly ComboBox cmbResponsable = new();
+    private readonly ComboBox cmbPrioridad = new();
     private readonly Label lblContador = new();
     private readonly DataGridView grid = new();
     private readonly Label lblVacio = new();
@@ -128,7 +131,16 @@ public class ModuloAccionesPendientes : UserControl
         panel.Controls.Add(Componentes.CampoFiltro("Buscar", txtBuscar));
         panel.Controls.Add(Componentes.CampoFiltro("Responsable", cmbResponsable));
 
+        cmbPrioridad.Width = 160;
+        cmbPrioridad.DropDownStyle = ComboBoxStyle.DropDownList;
+        cmbPrioridad.Items.Add(Todas);
+        cmbPrioridad.Items.AddRange(PrioridadAccion.Todas);
+        cmbPrioridad.Items.Add(SinPrioridad);
+        cmbPrioridad.SelectedIndex = 0;
+        panel.Controls.Add(Componentes.CampoFiltro("Prioridad", cmbPrioridad));
+
         txtBuscar.TextChanged += (s, e) => AplicarFiltros();
+        cmbPrioridad.SelectedIndexChanged += (s, e) => AplicarFiltros();
         cmbResponsable.SelectedIndexChanged += (s, e) => { if (!llenandoResponsables) AplicarFiltros(); };
 
         return panel;
@@ -339,12 +351,14 @@ public class ModuloAccionesPendientes : UserControl
     {
         string texto = txtBuscar.Text.Trim();
         var responsable = cmbResponsable.SelectedItem as OpcionResponsable;
+        string prioridad = cmbPrioridad.SelectedItem as string ?? Todas;
 
         bool Contiene(string? campo) => campo?.Contains(texto, StringComparison.CurrentCultureIgnoreCase) == true;
 
         return acciones.Where(a =>
                 (texto == "" || Contiene(a.NumeroNc) || Contiene(a.Accion) || Contiene(a.Problema))
-                && (responsable == null || responsable.EsTodos || a.Responsable == responsable.Nombre))
+                && (responsable == null || responsable.EsTodos || a.Responsable == responsable.Nombre)
+                && (prioridad == Todas || a.Prioridad == (prioridad == SinPrioridad ? null : prioridad)))
             .ToList();
     }
 
