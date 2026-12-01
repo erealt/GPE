@@ -172,7 +172,7 @@ public class FormProductoProveedor : Form
         lblAvisoTenDB.Font = Tema.FuentePequena;
         lblAvisoTenDB.ForeColor = Tema.Suave;
         lblAvisoTenDB.Margin = new Padding(0, 4, 0, 0);
-        lblAvisoTenDB.Text = "Productos de este proveedor en TenDB. El código y la descripción salen de ahí.";
+        lblAvisoTenDB.Text = "Productos pedidos a este proveedor en TenDB en los últimos 3 años. El código y la descripción salen de ahí.";
 
         List<ProductoTenDB> productos;
         try
