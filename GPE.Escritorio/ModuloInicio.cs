@@ -160,6 +160,21 @@ public class ModuloInicio : UserControl
         }
     }
 
+    public static string? ResumenAccionesPendientes()
+    {
+        try
+        {
+            var lista = new AccionPendienteServicio().ObtenerTodas();
+            int fuera = lista.Count(a => a.Fecha < DateTime.Today);
+            return $"{lista.Count} {(lista.Count == 1 ? "pendiente" : "pendientes")}"
+                + (fuera > 0 ? $"  ·  ⚠ {fuera} fuera de plazo" : "");
+        }
+        catch (DbException)
+        {
+            return null;
+        }
+    }
+
     public static string? ResumenRutina()
     {
         try

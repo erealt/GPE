@@ -207,6 +207,11 @@ public class FormPrincipal : Form
                 ModuloInicio.ResumenNoConformidades,
                 () => new ModuloNoConformidades()));
 
+            lista.Add(new Modulo("Acciones pendientes",
+                "Las acciones sin hacer de todos los responsables: filtrar por responsable y cambiarlo.",
+                ModuloInicio.ResumenAccionesPendientes,
+                () => new ModuloAccionesPendientes()));
+
             lista.Add(new Modulo("Rutina de calidad",
                 "Chequeos diarios y PCC del supervisor de calidad al recorrer la fábrica.",
                 ModuloInicio.ResumenRutina,
