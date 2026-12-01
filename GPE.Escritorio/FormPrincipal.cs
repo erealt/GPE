@@ -217,6 +217,11 @@ public class FormPrincipal : Form
                 ModuloInicio.ResumenRutina,
                 () => new ModuloRutinaCalidad()));
 
+            lista.Add(new Modulo("Mantenimiento de instalaciones",
+                "Control mensual de las instalaciones, por zonas (MT-RG21).",
+                ModuloInicio.ResumenMantenimiento,
+                () => new ModuloMantenimiento()));
+
             lista.Add(new Modulo("Control de agua",
                 "Cloro y organolépticos de los puntos de agua (MT-RG09).",
                 ModuloInicio.ResumenAgua,
