@@ -27,7 +27,6 @@ public class ModuloLimpieza : UserControl
     private int colIncidencias;
     private readonly Label lblZona = new();
     private readonly ComboBox cmbZona = new();
-    private readonly Button btnSistematica = Tema.BotonSecundario("Cómo se limpia", 150);   // solo con una máquina elegida
     private int zonaId;             // 0 = todas las zonas de la hoja
     private bool cargandoZonas;
 
@@ -241,18 +240,8 @@ public class ModuloLimpieza : UserControl
             zonaId = opcion.Id;
             Construir();
         };
-        // En Máquinas: el texto "SISTEMATICA Y FRECUENCIA" del registro de la máquina elegida
-        btnSistematica.Height = 36;
-        btnSistematica.Margin = new Padding(10, 6, 0, 0);
-        btnSistematica.Visible = false;
-        btnSistematica.Click += (s, e) =>
-        {
-            if (plantilla.Zonas.FirstOrDefault(z => z.Id == zonaId) is { Sistematica: string texto } maquina)
-                Mensajes.Informacion(this, $"{maquina.Nombre} · {maquina.Codigo}", texto);
-        };
         pestanas.Controls.Add(lblZona);
         pestanas.Controls.Add(cmbZona);
-        pestanas.Controls.Add(btnSistematica);
         return pestanas;
     }
 
@@ -272,7 +261,6 @@ public class ModuloLimpieza : UserControl
         foreach (var z in zonas) cmbZona.Items.Add(new OpcionZona(z.Id, z.Nombre));
         cmbZona.SelectedItem = cmbZona.Items.Cast<OpcionZona>().FirstOrDefault(o => o.Id == zonaId) ?? cmbZona.Items[0];
         lblZona.Visible = cmbZona.Visible = zonas.Count > 1;
-        btnSistematica.Visible = zonas.Any(z => z.Id == zonaId && !string.IsNullOrWhiteSpace(z.Sistematica));
         cargandoZonas = false;
     }
 

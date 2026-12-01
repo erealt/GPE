@@ -94,10 +94,6 @@ else
     {
         <div class="limpieza-maquina-elegida">
             <button class="revision" @onclick="() => zonaId = 0">◀ Otra máquina</button>
-            @if (!string.IsNullOrWhiteSpace(maquina!.Sistematica))
-            {
-                <button class="revision" @onclick="() => verSistematica = true">Cómo se limpia</button>
-            }
         </div>
     }
     else if (zonas.Count > 1)
@@ -164,21 +160,6 @@ else
     }
 }
 
-@if (verSistematica && plantilla?.Zonas.FirstOrDefault(z => z.Id == zonaId) is { Sistematica: string sistematica } elegida)
-{
-    <div class="fondo-panel" @onclick="() => verSistematica = false"></div>
-    <div class="panel-casilla">
-        <div class="panel-titulo">
-            <strong>Cómo se limpia · @elegida.Nombre</strong>
-            <button class="quitar" @onclick="() => verSistematica = false">✕</button>
-        </div>
-        <p class="limpieza-sistematica">@sistematica</p>
-        <div class="acciones">
-            <button class="principal" @onclick="() => verSistematica = false">Cerrar</button>
-        </div>
-    </div>
-}
-
 @if (editando != null)
 {
     <div class="fondo-panel" @onclick="() => editando = null"></div>
@@ -217,7 +198,6 @@ else
     private DateTime mesLeido;
     private string hoja = HojaLimpieza.General;
     private int zonaId;              // 0 = todas (en Máquinas, 0 = sin elegir: salen los botones de las máquinas)
-    private bool verSistematica;
     private bool irALoQueFalta;      // tras tocar una zona del aviso, bajar hasta lo que falta
     private bool guardando;
     private string? error;

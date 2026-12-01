@@ -21,8 +21,8 @@ public static class HojaLimpieza
 }
 
 // Cabecera dentro de una hoja ("COMUNES PLANTA BAJA"). En la hoja Máquinas, cada máquina, con el código de
-// su registro (RG-LP-ENV01) y el texto de "SISTEMATICA Y FRECUENCIA" del Excel.
-public record LimpiezaZona(int Id, string Hoja, string Nombre, string? Codigo = null, string? Sistematica = null);
+// su registro (RG-LP-ENV01).
+public record LimpiezaZona(int Id, string Hoja, string Nombre, string? Codigo = null);
 
 // Fila de la hoja. La frecuencia viene tal cual del Excel (DIARIO, SEMANAL, D-B, S-F...).
 public record LimpiezaElemento(int Id, int ZonaId, string Nombre, string Frecuencia);

@@ -692,7 +692,6 @@ label.boton-foto.secundario { color: var(--texto); border-color: var(--borde); }
 .limpieza-maquina.completa span { color: rgb(25, 120, 70); font-weight: 600; }
 .limpieza-maquina-elegida { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .limpieza-maquina-elegida .revision { height: 46px; font-size: 15px; }
-.limpieza-sistematica { white-space: pre-line; font-size: 14px; line-height: 1.45; max-height: 60vh; overflow-y: auto; margin: 0 0 12px; }
 .limpieza-fila.cubierta .limpieza-nombre strong { color: var(--suave); }
 /* Aviso de lo que falta de la semana o del mes */
 .limpieza-aviso { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 14px; border-radius: var(--radio); background: var(--fondo-aviso); border: 2px solid var(--aviso); color: var(--aviso); }

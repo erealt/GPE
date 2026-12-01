@@ -12,11 +12,11 @@ public class LimpiezaRepositorio
 
         using var conexion = Conexion.Abrir();
         using (var comando = new SqlCommand(
-            "SELECT id, hoja, nombre, codigo, sistematica FROM LIMPIEZA_ZONA WHERE activo = 1 ORDER BY orden, id;", conexion))
+            "SELECT id, hoja, nombre, codigo FROM LIMPIEZA_ZONA WHERE activo = 1 ORDER BY orden, id;", conexion))
         using (var lector = comando.ExecuteReader())
             while (lector.Read())
                 zonas.Add(new LimpiezaZona(lector.GetInt32(0), lector.GetString(1), lector.GetString(2),
-                    lector.IsDBNull(3) ? null : lector.GetString(3), lector.IsDBNull(4) ? null : lector.GetString(4)));
+                    lector.IsDBNull(3) ? null : lector.GetString(3)));
 
         using (var comando = new SqlCommand(@"
             SELECT e.id, e.zona_id, e.nombre, e.frecuencia
