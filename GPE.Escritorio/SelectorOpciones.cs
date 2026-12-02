@@ -96,9 +96,11 @@ public class SelectorOpciones : FlowLayoutPanel
         boton.FlatAppearance.BorderColor = Tema.Borde;
         boton.FlatAppearance.CheckedBackColor = Tema.Acento;
         boton.TextAlign = ContentAlignment.MiddleCenter;
-        boton.AutoSize = true;
-        boton.MinimumSize = new Size(110, 34);
-        boton.Padding = new Padding(10, 0, 10, 0);
+        // Ancho medido a mano con la letra en negrita (la de marcado, la más ancha): con AutoSize
+        // no cuenta bien el relleno y la última palabra pasa a una línea que no se ve
+        int ancho = TextRenderer.MeasureText(boton.Text, Tema.FuenteDeOpcion(true)).Width + 28;
+        boton.AutoSize = false;
+        boton.Size = new Size(Math.Max(110, ancho), 34);
         boton.Margin = new Padding(0, 0, 6, 6);
         boton.Cursor = Cursors.Hand;
         if (boton is RadioButton radio) radio.Appearance = Appearance.Button;
