@@ -667,6 +667,19 @@ label.boton-foto.secundario { color: var(--texto); border-color: var(--borde); }
 /* Nombres de zona largos (los de frágiles): en dos líneas si no caben */
 .mant-zonas .revision { height: auto; min-height: 42px; padding-top: 6px; padding-bottom: 6px; white-space: normal; line-height: 1.2; }
 .mant-elemento { display: block; margin-bottom: 12px; }
+
+/* Acciones pendientes de todos (/pendientes) */
+.pendientes-filtros { display: flex; flex-wrap: wrap; gap: 12px; }
+.pendientes-filtros label { flex: 1 1 200px; }
+.pendientes-filtros select { display: block; width: 100%; margin-top: 4px; }
+.pendiente-accion, .pendiente-responsable { display: block; width: 100%; margin: 6px 0 4px; font: inherit; font-size: 16px; }
+.pendiente-accion { resize: vertical; font-weight: 600; }
+.pendiente-botones { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; margin-bottom: 6px; }
+.prioridades { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 4px; }
+.prioridades .estado { height: 44px; border: 2px solid var(--borde); background: white; color: var(--texto); font-size: 15px; }
+.prioridades .estado.marcado.roja { border-color: var(--error); background: var(--fondo-error); color: var(--error); }
+.prioridades .estado.marcado.naranja { border-color: rgb(200, 120, 20); background: rgb(255, 240, 220); color: rgb(160, 90, 10); }
+.prioridades .estado.marcado.verde { border-color: rgb(25, 120, 70); background: rgb(225, 245, 232); color: rgb(25, 120, 70); }
 .mant-observacion { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; resize: vertical; font: inherit; }
 .mant-elemento select { display: block; width: 100%; margin-top: 4px; }
 .mant-cuenta { white-space: nowrap; margin-left: 6px; font-size: 12px; font-weight: 600; opacity: .7; }

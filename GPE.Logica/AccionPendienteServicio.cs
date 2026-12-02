@@ -19,4 +19,20 @@ public class AccionPendienteServicio
         if (cambiadas > 0) AvisoServicio.EnviarAsignacionesEnSegundoPlano();
         return cambiadas;
     }
+
+    // Alta, Media, Baja o null (sin prioridad). Devuelve cuántas ha cambiado.
+    public int CambiarPrioridad(IReadOnlyCollection<int> accionIds, string? prioridad)
+    {
+        if (prioridad != null && !PrioridadAccion.Todas.Contains(prioridad))
+            throw new ReglaNegocioException("Prioridad no válida: tiene que ser alta, media o baja.");
+        return accionIds.Count == 0 ? 0 : repositorio.CambiarPrioridad(accionIds, prioridad);
+    }
+
+    // Lo que hay que hacer; no puede quedar vacío, como en la ficha
+    public int CambiarAccion(int accionId, string accion)
+    {
+        if (string.IsNullOrWhiteSpace(accion))
+            throw new ReglaNegocioException("Describe la acción.");
+        return repositorio.CambiarAccion(accionId, accion.Trim());
+    }
 }

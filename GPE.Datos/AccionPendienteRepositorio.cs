@@ -47,7 +47,19 @@ public class AccionPendienteRepositorio
     // Pone ese responsable a las acciones que sigan pendientes; devuelve cuántas ha cambiado.
     // Como al marcarlas hechas desde la web, cambia la versión de sus registros: si alguien tiene la
     // ficha abierta, al guardar se le avisa de que ha cambiado en vez de volver a poner el responsable de antes.
-    public int CambiarResponsable(IEnumerable<int> accionIds, string responsable)
+    public int CambiarResponsable(IEnumerable<int> accionIds, string responsable) =>
+        Cambiar("responsable", accionIds, responsable, -1);
+
+    // Lo mismo con la prioridad (null = sin prioridad)
+    public int CambiarPrioridad(IEnumerable<int> accionIds, string? prioridad) =>
+        Cambiar("prioridad", accionIds, prioridad, 20);
+
+    // Y con el texto de la acción (lo que hay que hacer)
+    public int CambiarAccion(int accionId, string accion) =>
+        Cambiar("accion", new[] { accionId }, accion, -1);
+
+    // columna es siempre una de las de arriba, nunca un dato de fuera. largo -1 = NVARCHAR(MAX).
+    private static int Cambiar(string columna, IEnumerable<int> accionIds, string? valor, int largo)
     {
         string sql = $@"
             SET XACT_ABORT ON;
@@ -55,11 +67,11 @@ public class AccionPendienteRepositorio
 
             DECLARE @cambiadas TABLE (accion_id INT, no_conformidad_id INT);
 
-            UPDATE a SET responsable = @responsable
+            UPDATE a SET {columna} = @valor
             OUTPUT inserted.id, inserted.no_conformidad_id INTO @cambiadas
             {Pendientes}
               AND a.id IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@ids, ','))
-              AND ISNULL(a.responsable, N'') <> @responsable;
+              AND ISNULL(a.{columna}, N'') <> ISNULL(@valor, N'');
 
             -- problema = problema no cambia ningún dato (el historial no apunta nada), solo la versión
             UPDATE NO_CONFORMIDAD SET problema = problema
@@ -71,7 +83,7 @@ public class AccionPendienteRepositorio
         using var conexion = Conexion.Abrir();
         using var comando = new SqlCommand(sql, conexion);
         comando.Parameters.AddWithValue("@ids", string.Join(",", accionIds));
-        comando.Parameters.AddWithValue("@responsable", responsable);
+        comando.Parameters.Add("@valor", System.Data.SqlDbType.NVarChar, largo).Value = (object?)valor ?? DBNull.Value;
         return (int)comando.ExecuteScalar();
     }
 }

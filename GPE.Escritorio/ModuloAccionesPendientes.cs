@@ -5,7 +5,7 @@ using System.Data.Common;
 namespace GPE.Escritorio;
 
 // Acciones inmediatas y correctoras sin hacer de todos los responsables: lo que cada trabajador ve en
-// el móvil, pero de todos. Se filtra por responsable y se les puede cambiar el responsable.
+// el móvil, pero de todos. Se filtra por responsable y prioridad; para cambiarlos, doble clic abre la ficha.
 public class ModuloAccionesPendientes : UserControl
 {
     private const int ColumnaNumero = 0;
@@ -32,7 +32,6 @@ public class ModuloAccionesPendientes : UserControl
     private readonly Label lblContador = new();
     private readonly DataGridView grid = new();
     private readonly Label lblVacio = new();
-    private readonly Button btnCambiar = Tema.BotonPrincipal("Cambiar responsable", 210);
 
     public ModuloAccionesPendientes()
     {
@@ -73,15 +72,6 @@ public class ModuloAccionesPendientes : UserControl
 
     private Control CrearCabecera()
     {
-        var cabecera = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 1
-        };
-        cabecera.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        cabecera.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 230));
-
         var titulos = new Panel { Dock = DockStyle.Fill };
         var lblSubtitulo = new Label
         {
@@ -100,16 +90,7 @@ public class ModuloAccionesPendientes : UserControl
         };
         titulos.Controls.Add(lblSubtitulo);
         titulos.Controls.Add(lblTitulo);
-
-        btnCambiar.Height = 46;
-        btnCambiar.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnCambiar.Margin = new Padding(0, 10, 0, 0);
-        btnCambiar.Enabled = false;
-        btnCambiar.Click += (s, e) => CambiarResponsable();
-
-        cabecera.Controls.Add(titulos, 0, 0);
-        cabecera.Controls.Add(btnCambiar, 1, 0);
-        return cabecera;
+        return titulos;
     }
 
     private Control CrearFiltros()
@@ -194,12 +175,10 @@ public class ModuloAccionesPendientes : UserControl
         Componentes.EstiloTabla(grid, altoFila: 50);
         grid.Dock = DockStyle.Fill;
         grid.ReadOnly = true;
-        // Se pueden elegir varias (Ctrl o Mayús) para cambiarles el responsable de una vez
-        grid.MultiSelect = true;
+        grid.MultiSelect = false;
         grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         grid.ShowCellToolTips = true;
 
-        grid.SelectionChanged += (s, e) => btnCambiar.Enabled = Elegidas().Count > 0;
         grid.CellDoubleClick += (s, e) =>
         {
             if (e.RowIndex >= 0 && grid.Rows[e.RowIndex].Tag is AccionPendiente a)
@@ -337,14 +316,13 @@ public class ModuloAccionesPendientes : UserControl
         int fueraDePlazo = visibles.Count(a => a.Fecha < DateTime.Today);
         lblContador.Text = $"{visibles.Count} {(visibles.Count == 1 ? "acción pendiente" : "acciones pendientes")}"
             + (fueraDePlazo > 0 ? $"  ·  {fueraDePlazo} fuera de plazo" : "")
-            + "   —   Doble clic para abrir la ficha. Para cambiar varias a la vez, elígelas con Ctrl o Mayús.";
+            + "   —   Doble clic para abrir la ficha y cambiar ahí el responsable o la prioridad.";
 
         lblVacio.Text = acciones.Count == 0
             ? "No hay ninguna acción pendiente."
             : "No hay acciones que coincidan con los filtros.";
         lblVacio.Visible = visibles.Count == 0;
         grid.Visible = visibles.Count > 0;
-        btnCambiar.Enabled = Elegidas().Count > 0;
     }
 
     private List<AccionPendiente> Filtradas()
@@ -391,68 +369,6 @@ public class ModuloAccionesPendientes : UserControl
 
     private List<AccionPendiente> Elegidas() =>
         grid.SelectedRows.Cast<DataGridViewRow>().Select(f => f.Tag).OfType<AccionPendiente>().ToList();
-
-    // Cambiar responsable
-
-    private void CambiarResponsable()
-    {
-        var elegidas = Elegidas();
-        if (elegidas.Count == 0) return;
-
-        List<string> personas;
-        try
-        {
-            personas = (servicioNc.ObtenerListas().GetValueOrDefault(ListaCalidad.Persona) ?? new())
-                .Select(o => o.Valor).ToList();
-        }
-        catch (DbException ex)
-        {
-            Mensajes.ErrorBaseDatos(this, "No se pudo cargar la lista de responsables.", ex);
-            return;
-        }
-        if (personas.Count == 0)
-        {
-            Mensajes.Informacion(this, "Sin responsables", "La lista de responsables (PERSONA) está vacía.");
-            return;
-        }
-
-        // Si todas son del mismo, se marca en la lista
-        string? actual = elegidas.Select(a => a.Responsable).Distinct().Count() == 1 ? elegidas[0].Responsable : null;
-        string titulo = elegidas.Count == 1
-            ? "Nuevo responsable de la acción"
-            : $"Nuevo responsable de las {elegidas.Count} acciones elegidas";
-
-        var panel = new ElegirOpcion(titulo, personas.Select(p => (p, p, true)).ToList(), actual);
-        var donde = btnCambiar.PointToScreen(new Point(0, btnCambiar.Height + 4));
-        panel.Abrir(this, donde, () =>
-        {
-            if (panel.Elegida is not { } nuevo || nuevo == actual) return;
-            BeginInvoke(() => Guardar(elegidas, nuevo));
-        });
-    }
-
-    private void Guardar(List<AccionPendiente> elegidas, string nuevo)
-    {
-        int cambiadas;
-        try
-        {
-            cambiadas = servicio.CambiarResponsable(elegidas.Select(a => a.Id).ToList(), nuevo);
-        }
-        catch (DbException ex)
-        {
-            Mensajes.ErrorBaseDatos(this, "No se pudo cambiar el responsable.", ex);
-            return;
-        }
-
-        int yaEran = elegidas.Count(a => a.Responsable == nuevo);
-        int perdidas = elegidas.Count - yaEran - cambiadas;
-        if (perdidas > 0)
-            Mensajes.Informacion(this, "Algunas no se han cambiado",
-                $"{perdidas} {(perdidas == 1 ? "acción ya no estaba pendiente" : "acciones ya no estaban pendientes")}: "
-                + "puede que las hayan hecho o cerrado mientras tanto. Se ha actualizado la lista.");
-
-        CargarDatos();
-    }
 
     // Abre la ficha completa (la misma que en "No conformidades"); al volver, se recarga la lista
     private void AbrirFicha(int noConformidadId)
