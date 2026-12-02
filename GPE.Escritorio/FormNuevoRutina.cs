@@ -14,6 +14,7 @@ public class FormNuevoRutina : Form
     private readonly RadioButton rbBaja = new() { Text = Planta.Nombre(Planta.Baja), AutoSize = true, Checked = true };
     private readonly RadioButton rbSuperior = new() { Text = Planta.Nombre(Planta.Superior), AutoSize = true };
     private readonly RadioButton rbAlmacen = new() { Text = Planta.Nombre(Planta.Almacen), AutoSize = true };
+    private readonly RadioButton rbTaquillas = new() { Text = Planta.Nombre(Planta.Taquillas), AutoSize = true };
     private readonly CheckBox chkNumerico = new() { Text = "Dato numérico", AutoSize = true };
 
     // planta: la pestaña abierta en la plantilla, que sale ya elegida
@@ -23,6 +24,7 @@ public class FormNuevoRutina : Form
         rbBaja.Checked = planta == Planta.Baja;
         rbSuperior.Checked = planta == Planta.Superior;
         rbAlmacen.Checked = planta == Planta.Almacen;
+        rbTaquillas.Checked = planta == Planta.Taquillas;
         Text = esMaquina ? "Añadir máquina" : "Añadir punto de control";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -50,6 +52,7 @@ public class FormNuevoRutina : Form
             plantas.Controls.Add(rbBaja);
             plantas.Controls.Add(rbSuperior);
             plantas.Controls.Add(rbAlmacen);
+            plantas.Controls.Add(rbTaquillas);
             layout.Controls.Add(new Label { Text = "Planta", AutoSize = true, Font = Tema.FuentePequenaNegrita });
             layout.Controls.Add(plantas);
         }
@@ -87,7 +90,11 @@ public class FormNuevoRutina : Form
         try
         {
             if (esMaquina)
-                servicio.AnadirSeccion(txtNombre.Text, rbAlmacen.Checked ? Planta.Almacen : rbSuperior.Checked ? Planta.Superior : Planta.Baja);
+                servicio.AnadirSeccion(txtNombre.Text,
+                    rbTaquillas.Checked ? Planta.Taquillas
+                    : rbAlmacen.Checked ? Planta.Almacen
+                    : rbSuperior.Checked ? Planta.Superior
+                    : Planta.Baja);
             else
                 servicio.AnadirPunto(txtNombre.Text, chkNumerico.Checked);
         }

@@ -27,13 +27,16 @@ public static class Planta
     public const string Superior = "SUPERIOR";
     public const string Almacen = "ALMACEN";    // hoja RG-AL-01, condiciones y limpieza de almacenes
 
-    public static readonly string[] Todas = { Baja, Superior, Almacen };
+    public const string Taquillas = "TAQUILLAS";
+
+    public static readonly string[] Todas = { Baja, Superior, Almacen, Taquillas };
 
     public static string Nombre(string planta) => planta switch
     {
         Baja => "Planta baja",
         Superior => "Planta superior",
         Almacen => "Almacenes",
+        Taquillas => "Taquillas",
         _ => planta
     };
 }
