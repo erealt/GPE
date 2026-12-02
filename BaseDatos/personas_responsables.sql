@@ -1,4 +1,4 @@
--- Responsables de las acciones de NC (lista PERSONA), 25/11/2026; 26/11 + Belen G, Alba y Celia.
+-- Responsables de las acciones de NC (lista PERSONA), 25/11/2026; 26/11 + Belen G, Alba y Celia; 02/12 + Kekes.
 -- Deja activas solo estas personas, en este orden; las demás se desactivan (no se borran: las
 -- acciones antiguas siguen mostrando su responsable). Se puede ejecutar más de una vez.
 -- No lleva USE: se elige la base de datos al ejecutarlo, con -d. Con sqlcmd, usar -f 65001.
@@ -22,7 +22,9 @@ INSERT INTO @personas (valor, orden) VALUES
     -- Añadidas el 26/11
     (N'Belen G', 10),
     (N'Alba', 11),
-    (N'Celia', 12);
+    (N'Celia', 12),
+    -- Añadido el 02/12
+    (N'Kekes', 13);
 
 BEGIN TRANSACTION;
 
