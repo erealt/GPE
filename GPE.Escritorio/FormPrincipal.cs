@@ -51,6 +51,41 @@ public class FormPrincipal : Form
         if (devoluciones != null) PrepararAvisoPendientes(devoluciones);
         if (Sesion.VeCalidad) PrepararAvisoCertificados();
         if (Sesion.VeCalidad) PrepararAvisoAccionesHechas();
+        if (Sesion.VeCalidad) PrepararAvisoMantenimiento();
+    }
+
+    // Mantenimiento de instalaciones: un mes después de la última inspección (hecha el 2/12, el 2/1) a quien ve
+    // Calidad le sale un recuadro abajo a la derecha cada vez que abre GPE, hasta que se haga la siguiente.
+    // Como el de certificados: si hay otra ventana abierta, se espera.
+    private bool avisoMantenimientoPendiente;
+
+    private void PrepararAvisoMantenimiento()
+    {
+        avisoMantenimientoPendiente = true;
+        Shown += (s, e) => BeginInvoke(MostrarAvisoMantenimiento);
+        Activated += (s, e) => { if (avisoMantenimientoPendiente) BeginInvoke(MostrarAvisoMantenimiento); };
+    }
+
+    private void MostrarAvisoMantenimiento()
+    {
+        if (!avisoMantenimientoPendiente
+            || Application.OpenForms.Cast<Form>().Any(f => f != this && f != avisoAcciones)) return;
+        avisoMantenimientoPendiente = false;
+
+        string? texto;
+        try
+        {
+            texto = new MantenimientoServicio().AvisoInspeccion();
+        }
+        catch (DbException)
+        {
+            return;
+        }
+        if (texto == null) return;
+
+        var aviso = new FormAvisoEsquina("Mantenimiento de instalaciones", texto, seQuitaSolo: false);
+        aviso.VerPulsado += (s, e) => Mostrar(modulos.First(m => m.Nombre == "Mantenimiento"));
+        aviso.MostrarEn(this);
     }
 
     // Acciones de NC que los trabajadores marcan hechas desde la web: a quien ve Calidad le sale un
@@ -216,6 +251,11 @@ public class FormPrincipal : Form
                 "Chequeos diarios y PCC del supervisor de calidad al recorrer la fábrica.",
                 ModuloInicio.ResumenRutina,
                 () => new ModuloRutinaCalidad()));
+
+            lista.Add(new Modulo("Mantenimiento",
+                "Control mensual de las instalaciones por zonas (MT-RG21).",
+                ModuloInicio.ResumenMantenimiento,
+                () => new ModuloMantenimiento()));
 
             lista.Add(new Modulo("Control de agua",
                 "Cloro y organolépticos de los puntos de agua (MT-RG09).",

@@ -206,7 +206,7 @@ app.MapGet("/acciones/foto/{id:int}", (int id, HttpContext http) =>
 app.Run();
 
 // Página a la que se vuelve después de entrar: solo las de la web con login (nunca otra dirección)
-static string Volver(string? volver) => volver is "/control" or "/agua" or "/almacen" ? volver : "/acciones";
+static string Volver(string? volver) => volver is "/control" or "/agua" or "/mantenimiento" or "/almacen" ? volver : "/acciones";
 
 static IResult Archivo(int id, HttpContext http, Func<GPE.Datos.DecaGuardado, string?> nombre, string tipo)
 {

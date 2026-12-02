@@ -1,0 +1,396 @@
+@page "/mantenimiento"
+@layout LayoutTrabajadores
+@inject NavigationManager Navegacion
+@inject IJSRuntime JS
+@using System.Globalization
+
+<PageTitle>Mantenimiento de instalaciones</PageTitle>
+
+@* El mantenimiento de instalaciones del escritorio (ModuloMantenimiento, Excel MT-RG21) para el móvil:
+   un mes cada vez (en el escritorio se ve el año entero), una pestaña por zona y, por cada requisito,
+   Correcto o Incorrecto. Se guarda al pulsar; pulsar el mismo otra vez lo quita. Desde uno incorrecto
+   se registra la incidencia, como en el control diario. *@
+
+@if (error != null)
+{
+    <div class="aviso error">@error</div>
+}
+@if (avisoGuardada != null)
+{
+    <div class="aviso bien">@avisoGuardada</div>
+}
+@if (avisoInspeccion != null)
+{
+    <div class="aviso atencion">⚠ @avisoInspeccion</div>
+}
+
+@if (plantilla == null)
+{
+    @if (error == null)
+    {
+        <p class="suave">Cargando...</p>
+    }
+}
+else
+{
+    <div class="cabecera rutina-cabecera">
+        <div>
+            <h1>Mantenimiento de instalaciones</h1>
+            <p class="suave">Inspección mensual de las instalaciones (MT-RG21).</p>
+        </div>
+        <p class="suave progreso">@Progreso()</p>
+    </div>
+
+    <div class="tarjeta filtros mant-filtros">
+        <div class="agua-mes">
+            <button class="secundario" disabled="@guardando" @onclick="() => CambiarMes(-1)">◀</button>
+            <strong>@NombreMes</strong>
+            <button class="secundario" disabled="@(guardando || mes >= EsteMes)" @onclick="() => CambiarMes(1)">▶</button>
+            <button class="secundario" disabled="@(guardando || mes == EsteMes)" @onclick="() => { mes = EsteMes; Cargar(); }">Este mes</button>
+        </div>
+        <label>
+            Fecha de la inspección
+            <input type="date" value="@(inspeccion?.Fecha.ToString("yyyy-MM-dd"))"
+                   min="@mes.ToString("yyyy-MM-dd")" max="@MaximoFecha.ToString("yyyy-MM-dd")"
+                   disabled="@guardando" @onchange="CambiarFecha" />
+        </label>
+    </div>
+
+    <div class="pestanas-planta">
+        @foreach (var z in plantilla.Zonas)
+        {
+            var (hechos, total) = Cuenta(z);
+            <button class="revision @(z.Id == zonaId ? "elegida" : "")" @onclick="() => zonaId = z.Id">
+                @z.Nombre <span class="mant-cuenta">@hechos/@total</span>
+            </button>
+        }
+    </div>
+
+    var requisitos = plantilla.Requisitos.Where(r => r.ZonaId == zonaId).ToList();
+    <div class="mant-lista">
+        @foreach (var r in requisitos)
+        {
+            var actual = resultados.GetValueOrDefault(r.Id);
+            <div class="tarjeta mant-requisito @(actual?.Estado == EstadoCasilla.NoCorrecto ? "mant-incorrecto" : "")">
+                <p class="mant-texto">@r.Nombre</p>
+                <div class="estados">
+                    <button class="estado @(actual?.Estado == EstadoCasilla.Correcto ? "ok marcado" : "")" disabled="@guardando"
+                            @onclick="() => Pulsar(r, EstadoCasilla.Correcto)">✓&nbsp; Correcto</button>
+                    <button class="estado @(actual?.Estado == EstadoCasilla.NoCorrecto ? "no marcado" : "")" disabled="@guardando"
+                            @onclick="() => Pulsar(r, EstadoCasilla.NoCorrecto)">✗&nbsp; Incorrecto</button>
+                </div>
+                @if (actual?.NoConformidadId != null)
+                {
+                    <div class="registrada">
+                        <span>Incidencia nº @(actual.NumeroIncidencia ?? "sin número")</span>
+                        <button class="secundario" disabled="@guardando" @onclick="() => AbrirIncidencia(r)">Abrir</button>
+                    </div>
+                }
+                else if (actual?.Estado == EstadoCasilla.NoCorrecto)
+                {
+                    <button class="secundario ancho" disabled="@guardando" @onclick="() => AbrirIncidencia(r)">Registrar incidencia</button>
+                }
+                @if (filaError.TryGetValue(r.Id, out var mensaje))
+                {
+                    <p class="error-campo">@mensaje</p>
+                }
+            </div>
+        }
+    </div>
+
+    @if (ficha is var (fichaRequisito, fichaBorrador))
+    {
+        <div class="fondo-panel"></div>
+        <div class="panel-casilla panel-ficha">
+            <div class="panel-titulo">
+                <strong>@(fichaBorrador.Id == 0 ? "Registrar" : $"Nº {fichaBorrador.Numero ?? "sin número"}") · @ZonaDe(fichaRequisito)?.Nombre</strong>
+                <button class="quitar" @onclick="CerrarFicha">✕</button>
+            </div>
+            <FichaNoConformidad Borrador="fichaBorrador" Usuario="usuario!" ClaveBorrador="@ClaveFicha(fichaRequisito)"
+                                OnGuardado="IncidenciaGuardada" OnCancelar="CerrarFicha" />
+        </div>
+    }
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> EstadoSesion { get; set; } = default!;
+
+    private static readonly CultureInfo Es = new("es-ES");
+    private static DateTime EsteMes => MantenimientoServicio.PrimerDia(DateTime.Today);
+
+    private readonly MantenimientoServicio servicio = new();
+    private Usuario? usuario;        // lo que marque queda a su nombre
+
+    private PlantillaMantenimiento? plantilla;
+    private DateTime mes = EsteMes;
+    private int zonaId;
+    private Dictionary<int, MantResultado> resultados = new();   // del mes, por requisito
+    private MantInspeccion? inspeccion;
+    private string? error;
+    private string? avisoGuardada;
+    private string? avisoInspeccion;
+    private readonly Dictionary<int, string> filaError = new();
+    private bool guardando;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var sesion = (await EstadoSesion).User;
+        if (!TrabajadorActual.HaEntrado(sesion))
+        {
+            Navegacion.NavigateTo("acciones/entrar?volver=%2Fmantenimiento");
+            return;
+        }
+        // Como el control diario: solo Calidad y Administración
+        if (!TrabajadorActual.VeControl(sesion))
+        {
+            Navegacion.NavigateTo(TrabajadorActual.Inicio(sesion).TrimStart('/'));
+            return;
+        }
+        usuario = TrabajadorActual.Usuario(sesion);
+        Cargar(recargarPlantilla: true);
+    }
+
+    private void Cargar(bool recargarPlantilla = false)
+    {
+        try
+        {
+            if (recargarPlantilla)
+            {
+                plantilla = servicio.ObtenerPlantilla();
+                if (!plantilla.Zonas.Any(z => z.Id == zonaId)) zonaId = plantilla.Zonas.FirstOrDefault()?.Id ?? 0;
+            }
+            var anio = servicio.ObtenerAnio(mes.Year);
+            resultados = anio.Resultados.Where(r => r.Mes.Date == mes).ToDictionary(r => r.RequisitoId);
+            inspeccion = anio.Inspecciones.FirstOrDefault(i => i.Mes.Date == mes);
+            avisoInspeccion = servicio.AvisoInspeccion();   // un mes después de la última, como en el escritorio
+            error = null;
+        }
+        catch (DbException ex)
+        {
+            error = "No se ha podido leer el mantenimiento. Comprueba la conexión y recarga la página. " + ex.Message;
+        }
+    }
+
+    // "Diciembre 2026"
+    private string NombreMes
+    {
+        get
+        {
+            string nombre = mes.ToString("MMMM yyyy", Es);
+            return char.ToUpper(nombre[0], Es) + nombre[1..];
+        }
+    }
+
+    private DateTime MaximoFecha
+    {
+        get
+        {
+            var ultimo = mes.AddMonths(1).AddDays(-1);
+            return ultimo < DateTime.Today ? ultimo : DateTime.Today;
+        }
+    }
+
+    private void CambiarMes(int meses)
+    {
+        mes = mes.AddMonths(meses);
+        filaError.Clear();
+        avisoGuardada = null;
+        Cargar();
+    }
+
+    // "45 de 80 revisados · 1 incorrecto"
+    private string Progreso()
+    {
+        int total = plantilla!.Requisitos.Count;
+        if (resultados.Count == 0) return "Sin hacer";
+        int mal = resultados.Values.Count(r => r.Estado == EstadoCasilla.NoCorrecto);
+        return $"{resultados.Count} de {total} revisados" + (mal == 0 ? "" : $" · {mal} {(mal == 1 ? "incorrecto" : "incorrectos")}");
+    }
+
+    private (int Hechos, int Total) Cuenta(MantZona zona)
+    {
+        var ids = plantilla!.Requisitos.Where(r => r.ZonaId == zona.Id).Select(r => r.Id).ToList();
+        return (ids.Count(resultados.ContainsKey), ids.Count);
+    }
+
+    private MantZona? ZonaDe(MantRequisito r) => plantilla?.Zonas.FirstOrDefault(z => z.Id == r.ZonaId);
+
+    // Pulsar el estado que ya tiene lo quita, salvo si tiene incidencia (se perdería a cuál lleva)
+    private async Task Pulsar(MantRequisito r, string estado)
+    {
+        var actual = resultados.GetValueOrDefault(r.Id);
+        filaError.Remove(r.Id);
+        string? nuevo = actual?.Estado == estado ? null : estado;
+        if (nuevo == null && actual?.NoConformidadId != null)
+        {
+            filaError[r.Id] = "Tiene una incidencia registrada: se puede cambiar a correcto, pero no dejarla en blanco.";
+            return;
+        }
+        bool pasaAIncorrecto = nuevo == EstadoCasilla.NoCorrecto && actual?.NoConformidadId == null;
+        if (await Marcar(new[] { r }, nuevo, r.Id) && pasaAIncorrecto)
+            AbrirIncidencia(r);
+    }
+
+    private async Task<bool> Marcar(IReadOnlyCollection<MantRequisito> requisitos, string? estado, int? fila)
+    {
+        if (requisitos.Count == 0) return false;
+        guardando = true;
+        avisoGuardada = null;
+        await Task.Yield();   // para que se vean los botones desactivados mientras tanto
+
+        bool guardado = false;
+        try
+        {
+            using (Sesion.Como(usuario!))
+                servicio.Marcar(requisitos.Select(r => (r.Id, mes)).ToList(), estado);
+            guardado = true;
+        }
+        catch (Exception ex) when (ex is ReglaNegocioException or DbException)
+        {
+            string mensaje = ex is DbException ? "No se ha guardado. Comprueba la conexión y prueba otra vez. " + ex.Message : ex.Message;
+            if (fila is int id) filaError[id] = mensaje;
+            else error = mensaje;
+        }
+        finally
+        {
+            guardando = false;
+        }
+        Cargar();
+        return guardado;
+    }
+
+    private async Task CambiarFecha(ChangeEventArgs e)
+    {
+        if (!DateTime.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var fecha)) return;
+        guardando = true;
+        await Task.Yield();
+        try
+        {
+            using (Sesion.Como(usuario!))
+                servicio.CambiarFecha(mes, fecha);
+        }
+        catch (Exception ex) when (ex is ReglaNegocioException or DbException)
+        {
+            error = ex is DbException ? "No se ha guardado la fecha. " + ex.Message : ex.Message;
+        }
+        finally
+        {
+            guardando = false;
+        }
+        Cargar();
+    }
+
+    // Incidencia de un requisito incorrecto, como "Abrir incidencia…" del escritorio: la ficha con lo que ya se
+    // sabe; al guardarla se apunta en la casilla. Si ya está registrada, se vuelve a abrir la guardada.
+    private (MantRequisito Requisito, NoConformidad Borrador)? ficha;
+
+    private void AbrirIncidencia(MantRequisito r)
+    {
+        var actual = resultados.GetValueOrDefault(r.Id);
+        if (actual == null || ZonaDe(r) is not MantZona zona) return;
+
+        if (actual.NoConformidadId is int id)
+        {
+            NoConformidad? guardada;
+            try
+            {
+                guardada = new NoConformidadServicio().ObtenerRegistro(id);
+            }
+            catch (DbException ex)
+            {
+                filaError[r.Id] = "No se ha podido abrir la incidencia. Comprueba la conexión. " + ex.Message;
+                return;
+            }
+            if (guardada == null)
+            {
+                filaError[r.Id] = "Esta incidencia ya no existe: puede que la hayan borrado.";
+                return;
+            }
+            ficha = (r, guardada);
+            return;
+        }
+
+        if (actual.Estado != EstadoCasilla.NoCorrecto) return;
+        var fecha = inspeccion?.Fecha ?? MantenimientoServicio.FechaPropuesta(mes);
+        ficha = (r, MantenimientoServicio.BorradorIncidencia(fecha, zona, r));
+    }
+
+    private async Task IncidenciaGuardada((int Id, NoConformidad Registro, string? AvisoProveedor) guardado)
+    {
+        var requisito = ficha!.Value.Requisito;
+        string? sinApuntar = null;
+        try
+        {
+            using (Sesion.Como(usuario!))
+                servicio.Vincular(requisito.Id, mes, guardado.Id);
+        }
+        catch (Exception ex) when (ex is ReglaNegocioException or DbException)
+        {
+            sinApuntar = "Se ha guardado, pero no se ha podido apuntar en el requisito. " + ex.Message;
+        }
+        await BorrarBorrador(ClaveFicha(requisito));
+        ficha = null;
+        Cargar();
+        error ??= sinApuntar;
+        var numero = resultados.GetValueOrDefault(requisito.Id)?.NumeroIncidencia;
+        avisoGuardada = $"{TipoRegistro.Nombre(guardado.Registro.TipoRegistro)} {numero} guardada."
+            + (guardado.AvisoProveedor is string aviso ? " " + aviso : "");
+    }
+
+    // La ficha guarda en el móvil lo escrito y las fotos (gpe.borradorNc): si al hacer una foto se recarga
+    // la página, al volver se abre otra vez la misma ficha. Clave: quién, "mant", qué mes y qué requisito.
+    private string ClaveFicha(MantRequisito r) => $"{usuario!.Id}|mant|{mes:yyyy-MM}|{r.Id}";
+
+    private bool borradorRevisado;
+
+    private async Task CerrarFicha()
+    {
+        if (ficha is var (r, _))
+            await BorrarBorrador(ClaveFicha(r));
+        ficha = null;
+    }
+
+    private async Task BorrarBorrador(string clave)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("gpe.borradorNc.borrar", clave);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (borradorRevisado || plantilla == null || usuario == null) return;
+        borradorRevisado = true;
+        string? clave;
+        try
+        {
+            clave = await JS.InvokeAsync<string?>("gpe.borradorNc.pendiente");
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            return;
+        }
+        // Solo los de esta página y de esta persona (los del control diario son suyos)
+        var partes = clave?.Split('|');
+        if (partes is not { Length: 4 } || partes[1] != "mant" || partes[0] != usuario.Id.ToString()) return;
+
+        var r = plantilla.Requisitos.FirstOrDefault(x => x.Id.ToString() == partes[3]);
+        if (r != null && DateTime.TryParseExact(partes[2], "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var mesBorrador))
+        {
+            if (mesBorrador != mes)
+            {
+                mes = mesBorrador;
+                Cargar();
+            }
+            zonaId = r.ZonaId;
+            AbrirIncidencia(r);
+        }
+        if (ficha == null)
+            await BorrarBorrador(clave!);
+        StateHasChanged();
+    }
+}

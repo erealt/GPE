@@ -233,6 +233,7 @@ button:disabled { opacity: .5; cursor: default; }
 .aviso { padding: 12px 16px; margin-bottom: 20px; border-radius: var(--radio); border: 1px solid transparent; }
 .aviso.error { background: var(--fondo-error); color: var(--error); border-color: rgb(245, 200, 205); }
 .aviso.bien { background: var(--fondo-verde); color: var(--verde); border-color: rgb(190, 228, 202); }
+.aviso.atencion { background: var(--fondo-aviso); color: var(--aviso); border-color: rgb(240, 215, 170); font-weight: 600; }
 
 /* ---------- Lista ---------- */
 
@@ -659,3 +660,27 @@ label.boton-foto.secundario { color: var(--texto); border-color: var(--borde); }
 .dia-rutina { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
 .dia-rutina input[type="date"] { width: auto; flex: 0 1 180px; height: 42px; }
 .dia-rutina .revision { height: 42px; min-width: 46px; }
+
+/* ---------- Mantenimiento de instalaciones (/mantenimiento): un mes, por zonas ---------- */
+
+.mant-filtros label { min-width: 200px; }
+.mant-cuenta { margin-left: 6px; font-size: 12px; font-weight: 600; opacity: .7; }
+.mant-lista { display: flex; flex-direction: column; gap: 10px; }
+.mant-requisito { padding: 12px 14px; margin: 0; }
+.mant-requisito.mant-incorrecto { border-left: 6px solid var(--error); }
+.mant-texto { margin: 0 0 10px; font-weight: 600; line-height: 1.3; }
+.mant-requisito .estados { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mant-requisito .estado { height: 48px; border: 2px solid var(--borde); background: white; color: var(--texto); font-size: 15px; }
+.mant-requisito .estado.ok, .mant-requisito .estado.no { border-color: currentColor; }
+.mant-requisito .estado.ok { background: rgb(225, 245, 232); color: rgb(25, 120, 70); }
+.mant-requisito .estado.no { background: var(--fondo-error); color: var(--error); }
+.mant-requisito .registrada {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px;
+    padding: 8px 12px; border-radius: var(--radio); background: var(--acento-suave); color: var(--acento-oscuro); font-weight: 600;
+}
+.mant-requisito > .secundario.ancho { margin-top: 10px; }
+.mant-requisito .error-campo { margin: 8px 0 0; }
+@media (max-width: 600px) {
+    .mant-filtros label { width: 100%; }
+    .mant-filtros input[type="date"] { width: 100%; }
+}
