@@ -70,7 +70,8 @@ USING (VALUES
     (N'CARLOS OFICINA', 60),
     (N'ALBERTO ZAFRA', 61),
     (N'JOSE LOPEZ',62),
-    (N'KEKES', 63)
+    (N'KEKES', 63),
+    (N'TONI',64)
 ) AS nuevo (valor, orden)
 ON destino.lista = N'OPERARIO' AND destino.valor = nuevo.valor
 WHEN MATCHED THEN

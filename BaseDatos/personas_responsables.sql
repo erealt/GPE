@@ -24,7 +24,8 @@ INSERT INTO @personas (valor, orden) VALUES
     (N'Alba', 11),
     (N'Celia', 12),
     -- Añadido el 02/12
-    (N'Kekes', 13);
+    (N'Kekes', 13),
+    (N'Toni',14);
 
 BEGIN TRANSACTION;
 
