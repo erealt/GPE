@@ -39,16 +39,23 @@ public class TenDBRepositorio
         return conexion;
     }
 
-    // Productos de un proveedor (por nuestro Nº, que es su Código): tblProductos.Proveedor es el IdNumero de
-    // tblProveedores. Los productos de baja tienen Proveedor = 0, así que no salen.
+    // Productos de un proveedor (por nuestro Nº, que es su Código): los que se le han pedido en los últimos 3 años.
+    // tblProductos.Proveedor no sirve: es el proveedor de cuando se dio de alta el producto (el 8009 sale con
+    // MIESZKO, al que se compró hasta 2015, y ahora se compra a TRIGORICO).
+    // En las líneas de pedido, IdNumero es el de la propia línea; el pedido es IdItemParent.
+    // Los productos bloqueados (tenBloqueado) ya no se usan y no salen.
     public List<ProductoTenDB> ProductosDeProveedor(int numero)
     {
         const string sql = @"
-            SELECT LTRIM(RTRIM(pr.Codigo)), LTRIM(RTRIM(ISNULL(pr.Descripcion, '')))
-            FROM dbo.tblProductos pr
-            JOIN dbo.tblProveedores v ON v.IdEmpresa = pr.IdEmpresa AND v.IdNumero = pr.Proveedor
-            WHERE pr.IdEmpresa = @empresa AND TRY_CAST(v.Codigo AS INT) = @numero
-            ORDER BY pr.Codigo;";
+            SELECT DISTINCT LTRIM(RTRIM(pr.Codigo)), LTRIM(RTRIM(ISNULL(pr.Descripcion, '')))
+            FROM dbo.tblPedidosCompraLineas l
+            JOIN dbo.tblPedidosCompra c ON c.IdEmpresa = l.IdEmpresa AND c.IdNumero = l.IdItemParent
+            JOIN dbo.tblProveedores v ON v.IdEmpresa = c.IdEmpresa AND v.IdNumero = c.Proveedor
+            JOIN dbo.tblProductos pr ON pr.IdEmpresa = l.IdEmpresa AND pr.IdNumero = l.Producto
+            WHERE l.IdEmpresa = @empresa AND TRY_CAST(v.Codigo AS INT) = @numero
+              AND c.Fecha >= DATEADD(YEAR, -3, CAST(GETDATE() AS DATE))
+              AND pr.tenBloqueado = 0
+            ORDER BY 1;";
 
         using var conexion = Abrir();
         using var comando = new SqlCommand(sql, conexion);
@@ -62,18 +69,21 @@ public class TenDBRepositorio
         return productos;
     }
 
-    // Proveedores de dbo.tblProveedores de Eurochoc, por orden alfabético
-    public List<ProveedorTenDB> Proveedores()
+    // Proveedores de dbo.tblProveedores de Eurochoc, por orden alfabético. soloActivos: sin los bloqueados
+    // (tenBloqueado), para elegir uno nuevo; para poner al día los nombres de GPE hacen falta todos.
+    public List<ProveedorTenDB> Proveedores(bool soloActivos = false)
     {
         const string sql = @"
             SELECT Codigo, LTRIM(RTRIM(Nombre)), FechaAlta
             FROM dbo.tblProveedores
             WHERE IdEmpresa = @empresa AND Nombre IS NOT NULL AND LTRIM(RTRIM(Nombre)) <> ''
+              AND (@soloActivos = 0 OR tenBloqueado = 0)
             ORDER BY 2;";
 
         using var conexion = Abrir();
         using var comando = new SqlCommand(sql, conexion);
         comando.Parameters.AddWithValue("@empresa", EmpresaEurochoc);
+        comando.Parameters.AddWithValue("@soloActivos", soloActivos);
         using var lector = comando.ExecuteReader();
 
         var proveedores = new List<ProveedorTenDB>();

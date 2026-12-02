@@ -48,11 +48,11 @@ public class ProveedorServicio
             .Where(x => !enGpe.Contains(x.Codigo.ToUpperInvariant())).ToList();
     }
 
-    // Proveedores de TenDB que aún no están en GPE, para elegir uno al crear un proveedor
+    // Proveedores activos de TenDB que aún no están en GPE, para elegir uno al crear un proveedor
     public List<ProveedorTenDB> ProveedoresTenDBSinDarDeAlta()
     {
         var enGpe = repositorio.Numeros();
-        return new TenDBRepositorio().Proveedores().Where(p => !enGpe.Contains(p.Codigo)).ToList();
+        return new TenDBRepositorio().Proveedores(soloActivos: true).Where(p => !enGpe.Contains(p.Codigo)).ToList();
     }
 
     // Evaluación (A/B/C) de un proveedor con sus NC de ahora; null si no existe o no tiene notas

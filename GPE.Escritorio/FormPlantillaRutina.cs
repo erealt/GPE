@@ -12,6 +12,14 @@ public class FormPlantillaRutina : Form
     private readonly HashSet<(int PuntoId, int SeccionId)> aplica = new();
     private readonly DataGridView grid = new();
     private bool hayCambios;
+    private string plantaElegida = Planta.Baja;
+    private readonly Dictionary<string, RadioButton> pestanas = new();
+    private readonly CheckBox chkOtrosPuntos = new()
+    {
+        Text = "Ver también los puntos que no se revisan en esta planta",
+        AutoSize = true,
+        Margin = new Padding(20, 14, 0, 0)
+    };
 
     // Se ha añadido alguna máquina o punto (ya está en la base aunque se cancele la plantilla)
     public bool HayNuevos { get; private set; }
@@ -30,9 +38,10 @@ public class FormPlantillaRutina : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 4,
+            RowCount = 5,
             Padding = new Padding(30, 20, 30, 20)
         };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -40,7 +49,8 @@ public class FormPlantillaRutina : Form
 
         layout.Controls.Add(new Label
         {
-            Text = "Pulsa una casilla para indicar si ese punto se revisa en esa máquina. " +
+            Text = "Elige la planta o los almacenes en las pestañas. " +
+                   "Pulsa una casilla para indicar si ese punto se revisa en esa máquina. " +
                    "Pulsa la cabecera de una máquina o el nombre de un punto para cambiar toda la columna o la fila.\n" +
                    "Lo ya marcado en rondas anteriores no se pierde.",
             AutoSize = true,
@@ -65,7 +75,8 @@ public class FormPlantillaRutina : Form
         }
         layout.Controls.Add(anadir, 0, 1);
 
-        layout.Controls.Add(ConfigurarGrid(), 0, 2);
+        layout.Controls.Add(CrearPestanasPlanta(), 0, 2);
+        layout.Controls.Add(ConfigurarGrid(), 0, 3);
 
         var btnGuardar = Tema.BotonPrincipal("Guardar plantilla", 180);
         btnGuardar.Click += (s, e) => Guardar();
@@ -74,7 +85,7 @@ public class FormPlantillaRutina : Form
         CancelButton = btnCancelar;
         var acciones = Componentes.Acciones(btnGuardar, btnCancelar);
         acciones.Margin = new Padding(0, 15, 0, 0);
-        layout.Controls.Add(acciones, 0, 3);
+        layout.Controls.Add(acciones, 0, 4);
 
         Controls.Add(layout);
         Load += (s, e) => Cargar();
@@ -106,7 +117,7 @@ public class FormPlantillaRutina : Form
             if (e.RowIndex < 0) return;
             var punto = (RutinaPunto)grid.Rows[e.RowIndex].Tag!;
             var secciones = e.ColumnIndex == 0
-                ? plantilla.Secciones
+                ? SeccionesDe(plantaElegida)
                 : new List<RutinaSeccion> { (RutinaSeccion)grid.Columns[e.ColumnIndex].Tag! };
             Cambiar(secciones.Select(sec => (punto.Id, sec.Id)));
         };
@@ -114,9 +125,46 @@ public class FormPlantillaRutina : Form
         {
             if (e.ColumnIndex <= 0) return;
             var seccion = (RutinaSeccion)grid.Columns[e.ColumnIndex].Tag!;
-            Cambiar(plantilla.Puntos.Select(p => (p.Id, seccion.Id)));
+            // Solo los puntos que se ven en esta pestaña
+            Cambiar(grid.Rows.Cast<DataGridViewRow>().Select(f => (((RutinaPunto)f.Tag!).Id, seccion.Id)));
         };
         return grid;
+    }
+
+    private List<RutinaSeccion> SeccionesDe(string planta) =>
+        plantilla.Secciones.Where(s => s.Planta == planta).ToList();
+
+    // Las mismas pestañas que en la rutina: Planta baja, Planta superior y Almacenes
+    private Control CrearPestanasPlanta()
+    {
+        var fila = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 8) };
+        foreach (string planta in Planta.Todas)
+        {
+            var boton = new RadioButton
+            {
+                Text = Planta.Nombre(planta),
+                Appearance = Appearance.Button,
+                FlatStyle = FlatStyle.Flat,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Size = new Size(220, 44),
+                Margin = new Padding(0, 0, 6, 0),
+                Cursor = Cursors.Hand,
+                Checked = planta == plantaElegida
+            };
+            boton.CheckedChanged += (s, e) =>
+            {
+                ModuloRutinaCalidad.PintarPestana(boton);
+                if (!boton.Checked) return;
+                plantaElegida = planta;
+                Montar();
+            };
+            ModuloRutinaCalidad.PintarPestana(boton);
+            pestanas.Add(planta, boton);
+            fila.Controls.Add(boton);
+        }
+        chkOtrosPuntos.CheckedChanged += (s, e) => Montar();
+        fila.Controls.Add(chkOtrosPuntos);
+        return fila;
     }
 
     // Si todas estaban puestas, las quita; si no, las pone todas
@@ -148,7 +196,7 @@ public class FormPlantillaRutina : Form
     // Las máquinas y puntos nuevos se guardan al momento; lo marcado sin guardar se mantiene
     private void Anadir(bool esMaquina)
     {
-        using (var ventana = new FormNuevoRutina(esMaquina))
+        using (var ventana = new FormNuevoRutina(esMaquina, plantaElegida))
             if (ventana.ShowDialog(this) != DialogResult.OK) return;
         HayNuevos = true;
 
@@ -162,13 +210,17 @@ public class FormPlantillaRutina : Form
             Mensajes.ErrorBaseDatos(this, "Se ha añadido, pero no se pudo recargar la plantilla.", ex);
             return;
         }
+        var maquinaNueva = nueva.Secciones.FirstOrDefault(n => !plantilla.Secciones.Any(s => s.Id == n.Id));
         plantilla = plantilla with { Secciones = nueva.Secciones, Puntos = nueva.Puntos };
-        Montar();
 
-        // Que se vea lo añadido
-        if (esMaquina)
+        // Que se vea lo añadido: la máquina, en la pestaña de su planta
+        if (maquinaNueva != null && maquinaNueva.Planta != plantaElegida && pestanas.ContainsKey(maquinaNueva.Planta))
+            pestanas[maquinaNueva.Planta].Checked = true;   // al cambiar de pestaña ya se monta la tabla
+        else
+            Montar();
+        if (esMaquina && grid.Columns.Count > 1)
             grid.FirstDisplayedScrollingColumnIndex = grid.Columns.Count - 1;
-        else if (grid.Rows.Count > 0)
+        else if (!esMaquina && grid.Rows.Count > 0)
             grid.FirstDisplayedScrollingRowIndex = grid.Rows.Count - 1;
     }
 
@@ -190,7 +242,8 @@ public class FormPlantillaRutina : Form
         columnaPunto.DefaultCellStyle.Font = Tema.FuentePequenaNegrita;
         grid.Columns.Add(columnaPunto);
 
-        foreach (var seccion in plantilla.Secciones)
+        var secciones = SeccionesDe(plantaElegida);
+        foreach (var seccion in secciones)
         {
             var columna = new DataGridViewTextBoxColumn
             {
@@ -203,7 +256,14 @@ public class FormPlantillaRutina : Form
             grid.Columns.Add(columna);
         }
 
-        foreach (var punto in plantilla.Puntos)
+        // Salen los puntos que se revisan en alguna máquina de esta planta y los que no se revisan
+        // en ninguna (recién añadidos). Se decide al montar la pestaña: si se quita una marca,
+        // la fila sigue ahí hasta cambiar de pestaña.
+        var puntos = chkOtrosPuntos.Checked
+            ? plantilla.Puntos
+            : plantilla.Puntos.Where(p => secciones.Any(s => aplica.Contains((p.Id, s.Id)))
+                                       || !aplica.Any(a => a.PuntoId == p.Id)).ToList();
+        foreach (var punto in puntos)
         {
             int i = grid.Rows.Add(punto.Nombre);
             grid.Rows[i].Tag = punto;

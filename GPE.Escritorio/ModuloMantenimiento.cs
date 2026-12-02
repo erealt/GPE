@@ -1,0 +1,755 @@
+﻿using GPE.Datos;
+using GPE.Logica;
+using System.Data.Common;
+
+namespace GPE.Escritorio;
+
+// Controles de una inspección al mes por zonas, según el ControlMensual: mantenimiento de instalaciones
+// (Excel MT-RG21) y frágiles (Excel CP-RG02). Una pestaña por zona y, dentro, las filas de la hoja y los meses
+// del año en columnas. Cada casilla, correcto o incorrecto; desde una incorrecta se abre la incidencia, como
+// en la rutina de calidad. Se guarda al marcar.
+public class ModuloMantenimiento : UserControl
+{
+    private const int AnchoRequisitoMinimo = 360;
+
+    // Todas las columnas igual de anchas, las que necesite el mes más largo (SEPTIEMBRE)
+    private static readonly int AnchoMes = Enumerable.Range(1, 12)
+        .Max(m => TextRenderer.MeasureText(NombreMes(new DateTime(2000, m, 1)), Tema.FuenteEtiqueta).Width) + 14;
+    private const string ClaveIncidencia = "INCIDENCIA";
+
+    private const int AnchoGrupo = 230;
+
+    private readonly ControlMensual control;
+    private readonly MantenimientoServicio servicio;
+    private PlantillaMantenimiento plantilla = new(new(), new());
+    private int anio = DateTime.Today.Year;
+    private int zonaId;
+    private Dictionary<(int RequisitoId, DateTime Mes), MantResultado> resultados = new();
+    private Dictionary<DateTime, MantInspeccion> inspecciones = new();
+
+    private readonly Label lblAnio = new();
+    private readonly Label lblResumen = new();
+    private readonly FlowLayoutPanel pestanas = new();
+    private readonly DataGridView grid = new();
+    private readonly ToolTip ayuda = new();
+
+    private static readonly Color FondoMesActual = Color.FromArgb(250, 248, 255);
+
+    public ModuloMantenimiento(ControlMensual control)
+    {
+        this.control = control;
+        servicio = new MantenimientoServicio(control);
+        Dock = DockStyle.Fill;
+        Controls.Add(CrearContenido());
+        Load += (s, e) => Cargar(recargarPlantilla: true);
+    }
+
+    private Control CrearContenido()
+    {
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 5,
+            Padding = new Padding(40, 30, 40, 20)
+        };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 95));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 80));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));   // pestañas: si no caben, en varias filas
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));   // filtro por elemento (solo frágiles)
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowCount = 6;
+
+        pestanas.Dock = DockStyle.Fill;
+        pestanas.AutoSize = true;
+        pestanas.WrapContents = true;
+        pestanas.Padding = new Padding(0, 6, 0, 6);
+
+        layout.Controls.Add(CrearCabecera(), 0, 0);
+        layout.Controls.Add(CrearBarra(), 0, 1);
+        layout.Controls.Add(CrearLeyenda(), 0, 2);
+        layout.Controls.Add(pestanas, 0, 3);
+        if (control.ColumnaGrupo != null) layout.Controls.Add(CrearFiltroElemento(), 0, 4);
+        layout.Controls.Add(ConfigurarGrid(), 0, 5);
+        return layout;
+    }
+
+    // Filtro por elemento (LINEA 1, AWEMA MINI 2...) de la zona elegida
+    private const string TodosLosElementos = "Todos";
+    private readonly ComboBox cmbElemento = new();
+    private string? elemento;          // null = todos
+    private int zonaDeLosElementos = -1;
+    private bool llenandoElementos;
+
+    private Control CrearFiltroElemento()
+    {
+        cmbElemento.Width = 420;
+        cmbElemento.DropDownStyle = ComboBoxStyle.DropDownList;
+        cmbElemento.MaxDropDownItems = 25;
+        cmbElemento.SelectedIndexChanged += (s, e) =>
+        {
+            if (llenandoElementos) return;
+            elemento = cmbElemento.SelectedItem as string is string elegido && elegido != TodosLosElementos ? elegido : null;
+            grid.ClearSelection();
+            Construir();
+        };
+        var panel = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8) };
+        panel.Controls.Add(Componentes.CampoFiltro(
+            char.ToUpper(control.ColumnaGrupo![0]) + control.ColumnaGrupo[1..].ToLower(), cmbElemento));
+        return panel;
+    }
+
+    // Al cambiar de zona, sus elementos; el elegido se mantiene si sigue en la lista
+    private void LlenarElementos()
+    {
+        if (control.ColumnaGrupo == null) return;
+        var grupos = plantilla.Requisitos.Where(r => r.ZonaId == zonaId && r.Grupo != null)
+            .Select(r => r.Grupo!).Distinct().ToList();
+        if (zonaDeLosElementos != zonaId || (elemento != null && !grupos.Contains(elemento))) elemento = null;
+        zonaDeLosElementos = zonaId;
+
+        llenandoElementos = true;
+        cmbElemento.Items.Clear();
+        cmbElemento.Items.Add(TodosLosElementos);
+        cmbElemento.Items.AddRange(grupos.ToArray<object>());
+        cmbElemento.SelectedItem = elemento ?? TodosLosElementos;
+        llenandoElementos = false;
+    }
+
+    private Control CrearCabecera()
+    {
+        var titulos = new Panel { Dock = DockStyle.Fill };
+        titulos.Controls.Add(new Label
+        {
+            Text = control.Descripcion,
+            Dock = DockStyle.Top,
+            Height = 28,
+            ForeColor = Tema.Suave
+        });
+        titulos.Controls.Add(new Label
+        {
+            Text = control.Titulo,
+            Dock = DockStyle.Top,
+            Height = 50,
+            Font = Tema.FuenteTitulo,
+            ForeColor = Tema.Texto
+        });
+        return titulos;
+    }
+
+    // El año con flechas y el resumen; a la derecha, recargar
+    private Control CrearBarra()
+    {
+        var barra = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            BackColor = Color.White,
+            Padding = new Padding(15, 8, 15, 0)
+        };
+        barra.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        lblAnio.AutoSize = false;
+        lblAnio.Size = new Size(90, 40);
+        lblAnio.TextAlign = ContentAlignment.MiddleCenter;
+        lblAnio.Font = Tema.FuenteNegrita;
+        lblAnio.Margin = new Padding(0, 10, 6, 0);
+
+        Button Flecha(string texto, int anios)
+        {
+            var boton = Tema.BotonSecundario(texto, 48);
+            boton.Height = 40;
+            boton.Margin = new Padding(0, 10, 6, 0);
+            boton.Click += (s, e) => CambiarAnio(anio + anios);
+            return boton;
+        }
+        var btnEsteAnio = Tema.BotonSecundario("Este año", 100);
+        btnEsteAnio.Height = 40;
+        btnEsteAnio.Margin = new Padding(0, 10, 20, 0);
+        btnEsteAnio.Click += (s, e) => CambiarAnio(DateTime.Today.Year);
+
+        lblResumen.AutoSize = true;
+        lblResumen.ForeColor = Tema.Suave;
+        lblResumen.Margin = new Padding(10, 21, 0, 0);
+
+        var filtros = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+        filtros.Controls.Add(Flecha("◀", -1));
+        filtros.Controls.Add(lblAnio);
+        filtros.Controls.Add(Flecha("▶", 1));
+        filtros.Controls.Add(btnEsteAnio);
+        filtros.Controls.Add(lblResumen);
+
+        var btnRecargar = Tema.BotonSecundario("Recargar", 110);
+        btnRecargar.Height = 40;
+        btnRecargar.Margin = new Padding(0, 10, 0, 0);
+        btnRecargar.Click += (s, e) => Cargar(recargarPlantilla: true);
+        ayuda.SetToolTip(btnRecargar, "Ver lo que hayan marcado otras personas");
+
+        barra.Controls.Add(filtros, 0, 0);
+        barra.Controls.Add(btnRecargar, 1, 0);
+        return barra;
+    }
+
+    private Control CrearLeyenda()
+    {
+        var leyenda = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 10, 0, 0) };
+        foreach (string estado in MantenimientoServicio.Estados)
+        {
+            var (fondo, texto) = Tema.ColorEstadoCasilla(estado);
+            leyenda.Controls.Add(new Label
+            {
+                Text = $"{Simbolo(estado)}  {MantenimientoServicio.NombreEstado(estado)} ({Tecla(estado)})",
+                AutoSize = true,
+                BackColor = fondo,
+                ForeColor = texto,
+                Font = Tema.FuenteEtiqueta,
+                Padding = new Padding(6, 3, 6, 3),
+                Margin = new Padding(0, 0, 8, 0)
+            });
+        }
+        leyenda.Controls.Add(new Label
+        {
+            Text = control.ConObservaciones
+                ? "Pulsa una casilla y elige; se guarda en el momento. Esquina morada: tiene observaciones."
+                : "Pulsa una casilla y elige; se guarda en el momento.",
+            AutoSize = true,
+            ForeColor = Tema.Suave,
+            Font = Tema.FuentePequena,
+            Margin = new Padding(4, 3, 0, 0)
+        });
+        return leyenda;
+    }
+
+    // Una pestaña por zona, con el aspecto de las de planta de la rutina
+    private void CrearPestanas()
+    {
+        pestanas.SuspendLayout();
+        foreach (Control control in pestanas.Controls.Cast<Control>().ToList()) control.Dispose();
+        pestanas.Controls.Clear();
+
+        if (!plantilla.Zonas.Any(z => z.Id == zonaId)) zonaId = plantilla.Zonas.FirstOrDefault()?.Id ?? 0;
+        foreach (var zona in plantilla.Zonas)
+        {
+            int id = zona.Id;
+            var boton = new RadioButton
+            {
+                Text = zona.Nombre,
+                Appearance = Appearance.Button,
+                FlatStyle = FlatStyle.Flat,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Size = new Size(TextRenderer.MeasureText(zona.Nombre, Tema.FuenteOpcionElegida).Width + 40, 44),
+                Margin = new Padding(0, 0, 6, 6),
+                Cursor = Cursors.Hand,
+                Checked = id == zonaId
+            };
+            boton.CheckedChanged += (s, e) =>
+            {
+                ModuloRutinaCalidad.PintarPestana(boton);
+                if (!boton.Checked) return;
+                zonaId = id;
+                Construir();
+            };
+            ModuloRutinaCalidad.PintarPestana(boton);
+            pestanas.Controls.Add(boton);
+        }
+        pestanas.ResumeLayout();
+    }
+
+    // Tabla
+
+    private Control ConfigurarGrid()
+    {
+        Componentes.EstiloTabla(grid, altoFila: 34);
+        grid.Dock = DockStyle.Fill;
+        grid.CellBorderStyle = DataGridViewCellBorderStyle.Single;
+        grid.GridColor = Tema.LineaTabla;
+        grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
+        grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
+        grid.AllowUserToResizeColumns = false;
+        grid.AllowUserToOrderColumns = false;
+        grid.SelectionMode = DataGridViewSelectionMode.CellSelect;
+        grid.MultiSelect = true;
+        grid.ReadOnly = true;
+        grid.ShowCellToolTips = true;
+        grid.ColumnHeadersHeight = 52;
+        grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+        grid.DefaultCellStyle.SelectionBackColor = Tema.AcentoSuave;
+        grid.DefaultCellStyle.SelectionForeColor = Tema.Texto;
+
+        grid.CellPainting += PintarCasilla;
+        grid.KeyDown += TeclaPulsada;
+        grid.CellMouseClick += (s, e) =>
+        {
+            if (e.Button != MouseButtons.Left || ModifierKeys != Keys.None || grid.SelectedCells.Count != 1) return;
+            if (Casilla(e.RowIndex, e.ColumnIndex) is var (requisito, mes))
+                ElegirMarca(requisito, mes, e.RowIndex, e.ColumnIndex);
+        };
+        grid.CellToolTipTextNeeded += (s, e) => e.ToolTipText = TextoAyuda(e.RowIndex, e.ColumnIndex);
+        return grid;
+    }
+
+    // Rehace la tabla con los requisitos de la zona elegida y los meses del año
+    private void Construir()
+    {
+        grid.SuspendLayout();
+        grid.Rows.Clear();
+        grid.Columns.Clear();
+
+        // Frágiles: la columna ELEMENTO, escrita solo en la primera fila de cada uno, como las celdas combinadas de la hoja
+        if (control.ColumnaGrupo != null)
+        {
+            var grupo = new DataGridViewTextBoxColumn
+            {
+                HeaderText = control.ColumnaGrupo,
+                Width = AnchoGrupo,
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
+                SortMode = DataGridViewColumnSortMode.NotSortable
+            };
+            grupo.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+            grupo.DefaultCellStyle.Font = Tema.FuentePequenaNegrita;
+            grupo.DefaultCellStyle.BackColor = Tema.CabeceraTabla;
+            grupo.DefaultCellStyle.SelectionBackColor = Tema.CabeceraTabla;
+            grupo.DefaultCellStyle.Padding = new Padding(10, 6, 8, 6);
+            grupo.HeaderCell.Style.Padding = new Padding(10, 0, 4, 0);
+            grid.Columns.Add(grupo);
+        }
+
+        var requisito = new DataGridViewTextBoxColumn
+        {
+            HeaderText = control.ColumnaFilas,
+            AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+            MinimumWidth = AnchoRequisitoMinimo,
+            Frozen = false,
+            SortMode = DataGridViewColumnSortMode.NotSortable
+        };
+        requisito.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+        requisito.DefaultCellStyle.Font = control.ColumnaGrupo != null ? Tema.FuentePequena : Tema.FuentePequenaNegrita;
+        requisito.DefaultCellStyle.BackColor = Tema.CabeceraTabla;
+        requisito.DefaultCellStyle.SelectionBackColor = Tema.CabeceraTabla;
+        requisito.DefaultCellStyle.Padding = new Padding(10, 6, 8, 6);
+        requisito.HeaderCell.Style.Padding = new Padding(10, 0, 4, 0);
+        grid.Columns.Add(requisito);
+
+        for (int m = 1; m <= 12; m++)
+        {
+            var mes = new DateTime(anio, m, 1);
+            var columna = new DataGridViewTextBoxColumn
+            {
+                HeaderText = NombreMes(mes),   // la cabecera la pinta PintarCabeceraMes
+                Width = AnchoMes,
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
+                Tag = mes,
+                SortMode = DataGridViewColumnSortMode.NotSortable
+            };
+            columna.HeaderCell.ToolTipText = AyudaMes(mes);
+            grid.Columns.Add(columna);
+        }
+
+        LlenarElementos();
+        string? grupoAnterior = null;
+        foreach (var r in plantilla.Requisitos.Where(r => r.ZonaId == zonaId && (elemento == null || r.Grupo == elemento)))
+        {
+            var fila = new DataGridViewRow { Tag = r };
+            fila.CreateCells(grid);
+            if (control.ColumnaGrupo != null)
+            {
+                // Los saltos de línea de las celdas del Excel; la tabla de Windows necesita "\r\n"
+                fila.Cells[0].Value = r.Grupo != grupoAnterior ? r.Grupo?.ReplaceLineEndings("\r\n") : "";
+                fila.Cells[1].Value = r.Nombre.ReplaceLineEndings("\r\n");
+                grupoAnterior = r.Grupo;
+            }
+            else fila.Cells[0].Value = r.Nombre;
+            grid.Rows.Add(fila);
+        }
+
+        grid.ResumeLayout();
+        grid.ClearSelection();
+        ActualizarResumen();
+    }
+
+    private static string NombreMes(DateTime mes) => mes.ToString("MMMM", Componentes.Es).ToUpper();
+
+    private string AyudaMes(DateTime mes) => inspecciones.TryGetValue(mes, out var inspeccion)
+        ? $"Inspección del {inspeccion.Fecha:dd/MM/yyyy} ({inspeccion.CreadoPor})."
+        : mes > MantenimientoServicio.PrimerDia(DateTime.Today) ? "Todavía no ha llegado" : "Sin inspección";
+
+    private MantRequisito? Requisito(int fila) =>
+        fila >= 0 && fila < grid.Rows.Count ? grid.Rows[fila].Tag as MantRequisito : null;
+
+    private (MantRequisito Requisito, DateTime Mes)? Casilla(int fila, int columna)
+    {
+        if (Requisito(fila) is not MantRequisito requisito || columna < 0 || columna >= grid.Columns.Count
+            || grid.Columns[columna].Tag is not DateTime mes) return null;
+        return (requisito, mes);
+    }
+
+    private static bool HaLlegado(DateTime mes) => mes <= MantenimientoServicio.PrimerDia(DateTime.Today);
+
+    private void PintarCasilla(object? sender, DataGridViewCellPaintingEventArgs e)
+    {
+        if (e.Graphics == null) return;
+        if (e.RowIndex == -1 && e.ColumnIndex >= 0 && grid.Columns[e.ColumnIndex].Tag is DateTime mesCabecera)
+        {
+            PintarCabeceraMes(e, mesCabecera);
+            return;
+        }
+        if (Casilla(e.RowIndex, e.ColumnIndex) is not var (requisito, mes)) return;
+
+        var g = e.Graphics;
+        var r = e.CellBounds;
+        bool seleccionada = (e.State & DataGridViewElementStates.Selected) != 0;
+        var resultado = resultados.GetValueOrDefault((requisito.Id, mes));
+
+        Color fondo = !HaLlegado(mes) ? Tema.FondoSoloLectura
+            : mes == MantenimientoServicio.PrimerDia(DateTime.Today) ? FondoMesActual : Color.White;
+        Color colorTexto = Tema.Texto;
+        string texto = "";
+        if (resultado != null)
+        {
+            (fondo, colorTexto) = Tema.ColorEstadoCasilla(resultado.Estado);
+            texto = $"{Simbolo(resultado.Estado)} {MantenimientoServicio.NombreEstado(resultado.Estado)}";
+        }
+        else if (seleccionada) fondo = Tema.AcentoSuave;
+
+        using (var relleno = new SolidBrush(fondo))
+            g.FillRectangle(relleno, r);
+        using (var borde = new Pen(Tema.LineaTabla))
+        {
+            g.DrawLine(borde, r.Right - 1, r.Top, r.Right - 1, r.Bottom - 1);
+            g.DrawLine(borde, r.Left, r.Bottom - 1, r.Right - 1, r.Bottom - 1);
+        }
+        TextRenderer.DrawText(g, texto, Tema.FuenteEtiqueta, r, colorTexto,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        // Esquina morada si tiene observación, como el comentario de la rutina
+        if (resultado?.Observacion != null)
+        {
+            using var esquina = new SolidBrush(Tema.Acento);
+            g.FillPolygon(esquina, new[] { new Point(r.Right - 10, r.Top), new Point(r.Right - 1, r.Top), new Point(r.Right - 1, r.Top + 9) });
+        }
+        // Punto azul si se abrió una incidencia desde la casilla, como en la rutina
+        if (resultado?.NoConformidadId != null)
+        {
+            using var marca = new SolidBrush(Color.FromArgb(30, 80, 170));
+            g.FillEllipse(marca, r.Right - 11, r.Bottom - 11, 7, 7);
+        }
+        if (seleccionada)
+        {
+            using var marco = new Pen(Tema.Acento, 2);
+            g.DrawRectangle(marco, r.X + 1, r.Y + 1, r.Width - 3, r.Height - 3);
+        }
+        e.Handled = true;
+    }
+
+    // Nombre del mes y, debajo, la fecha de la inspección (la fila "Fecha:" de la hoja)
+    private void PintarCabeceraMes(DataGridViewCellPaintingEventArgs e, DateTime mes)
+    {
+        var g = e.Graphics!;
+        var r = e.CellBounds;
+        bool actual = mes == MantenimientoServicio.PrimerDia(DateTime.Today);
+        using (var fondo = new SolidBrush(actual ? Tema.AcentoSuave : Tema.CabeceraTabla))
+            g.FillRectangle(fondo, r);
+        using (var borde = new Pen(Tema.LineaTabla))
+        {
+            g.DrawLine(borde, r.Right - 1, r.Top, r.Right - 1, r.Bottom - 1);
+            g.DrawLine(borde, r.Left, r.Bottom - 1, r.Right - 1, r.Bottom - 1);
+        }
+        var color = actual ? Tema.Acento : Tema.Texto;
+        var arriba = new Rectangle(r.X, r.Y + 4, r.Width, r.Height / 2 - 2);
+        var abajo = new Rectangle(r.X, r.Y + r.Height / 2, r.Width, r.Height / 2 - 4);
+        TextRenderer.DrawText(g, NombreMes(mes), Tema.FuenteEtiqueta, arriba, color,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.Bottom);
+        string fecha = inspecciones.TryGetValue(mes, out var inspeccion) ? inspeccion.Fecha.ToString("dd/MM") : "";
+        TextRenderer.DrawText(g, fecha, Tema.FuenteNota, abajo, Tema.Suave,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.Top);
+        e.Handled = true;
+    }
+
+    private string TextoAyuda(int fila, int columna)
+    {
+        if (Casilla(fila, columna) is not var (requisito, mes)) return "";
+        string titulo = $"{Etiqueta(requisito)}\n{mes.ToString("MMMM yyyy", Componentes.Es)}";
+        if (resultados.TryGetValue((requisito.Id, mes), out var resultado))
+        {
+            string texto = $"{titulo}: {MantenimientoServicio.NombreEstado(resultado.Estado)} · marcado por {resultado.MarcadoPor}";
+            if (resultado.NoConformidadId != null)
+                texto += $"\nIncidencia {resultado.NumeroIncidencia ?? "abierta"} (pulsa la casilla para verla)";
+            if (resultado.Observacion != null)
+                texto += $"\nObservaciones: {resultado.Observacion}";
+            return texto;
+        }
+        return HaLlegado(mes) ? $"{titulo}: sin marcar" : $"{titulo}: todavía no ha llegado";
+    }
+
+    // Marcar casillas
+
+    private static readonly Dictionary<Keys, string> Teclas = new()
+    {
+        [Keys.C] = EstadoCasilla.Correcto,
+        [Keys.I] = EstadoCasilla.NoCorrecto
+    };
+
+    private static string Tecla(string estado) => Teclas.First(t => t.Value == estado).Key.ToString();
+
+    // Al pulsar una casilla: correcto o incorrecto, "Quitar" si ya tiene algo y la incidencia si es incorrecta
+    private void ElegirMarca(MantRequisito requisito, DateTime mes, int fila, int columna)
+    {
+        if (!HaLlegado(mes))
+        {
+            Mensajes.Aviso(this, "Mes sin llegar", "No se puede marcar un mes que todavía no ha llegado.");
+            return;
+        }
+        var resultado = resultados.GetValueOrDefault((requisito.Id, mes));
+        if (control.ConObservaciones)
+        {
+            ElegirMarcaConObservacion(requisito, mes, fila, columna, resultado);
+            return;
+        }
+        var opciones = MantenimientoServicio.Estados
+            .Select(e => (e, $"{Simbolo(e)}  {MantenimientoServicio.NombreEstado(e)}", true)).ToList();
+        if (resultado?.NoConformidadId != null)
+            opciones.Add((ClaveIncidencia, $"Ver incidencia {resultado.NumeroIncidencia}", true));
+        else if (resultado?.Estado == EstadoCasilla.NoCorrecto)
+            opciones.Add((ClaveIncidencia, "Abrir incidencia…", true));
+
+        var panel = new ElegirOpcion($"{Etiqueta(requisito)} · {mes.ToString("MMMM yyyy", Componentes.Es)}",
+            opciones, resultado?.Estado, textoQuitar: resultado != null ? "Quitar" : null);
+        var celda = grid.GetCellDisplayRectangle(columna, fila, false);
+        panel.Abrir(this, grid.PointToScreen(new Point(celda.Left, celda.Bottom)), () =>
+        {
+            if (panel.Quitar) Marcar(new[] { (requisito.Id, mes) }, null);
+            else if (panel.Elegida == ClaveIncidencia)
+            {
+                // Se abre cuando el panel ya se ha cerrado del todo
+                if (resultado?.NoConformidadId is int ncId) BeginInvoke(() => VerIncidencia(ncId));
+                else BeginInvoke(() => AbrirIncidencia(requisito, mes));
+            }
+            else if (panel.Elegida is string elegida) Marcar(new[] { (requisito.Id, mes) }, elegida);
+        });
+    }
+
+    // Frágiles: el panel lleva también la observación de la casilla; se guarda al cerrarlo
+    private void ElegirMarcaConObservacion(MantRequisito requisito, DateTime mes, int fila, int columna, MantResultado? resultado)
+    {
+        string? incidencia = resultado?.NoConformidadId != null ? $"Ver incidencia {resultado.NumeroIncidencia}"
+            : resultado?.Estado == EstadoCasilla.NoCorrecto ? "Abrir incidencia…" : null;
+        var panel = new PanelCasillaMensual($"{Etiqueta(requisito)} · {mes.ToString("MMMM yyyy", Componentes.Es)}",
+            resultado?.Estado, resultado?.Observacion, incidencia);
+        var celda = grid.GetCellDisplayRectangle(columna, fila, false);
+        panel.Abrir(this, grid.PointToScreen(new Point(celda.Left, celda.Bottom)), () =>
+        {
+            if (panel.Quitar)
+            {
+                Marcar(new[] { (requisito.Id, mes) }, null);
+                return;
+            }
+            if (panel.Estado != null && !Marcar(new[] { (requisito.Id, mes) }, panel.Estado)) return;
+            if (panel.CambioObservacion) GuardarObservacion(requisito, mes, panel.Observacion);
+            if (panel.PideIncidencia)
+            {
+                // Se abre cuando el panel ya se ha cerrado del todo
+                if (resultado?.NoConformidadId is int ncId) BeginInvoke(() => VerIncidencia(ncId));
+                else BeginInvoke(() => AbrirIncidencia(requisito, mes));
+            }
+        });
+    }
+
+    private void GuardarObservacion(MantRequisito requisito, DateTime mes, string? texto)
+    {
+        try
+        {
+            servicio.GuardarObservacion(requisito.Id, mes, texto);
+        }
+        catch (ReglaNegocioException ex)
+        {
+            Mensajes.Aviso(this, "Observación sin guardar", ex.Message);
+            return;
+        }
+        catch (DbException ex)
+        {
+            Mensajes.ErrorBaseDatos(this, "No se pudo guardar la observación.", ex);
+            return;
+        }
+        Cargar(recargarPlantilla: false);
+    }
+
+    // "BAÑADORA · Interior: 2 luminarias" en frágiles; el requisito tal cual en mantenimiento
+    private static string Etiqueta(MantRequisito r) => r.Grupo != null ? $"{r.Grupo} · {r.Nombre}" : r.Nombre;
+
+    private static string Simbolo(string estado) => estado == EstadoCasilla.NoCorrecto ? "✗" : "✓";
+
+    private MantZona? ZonaActual => plantilla.Zonas.FirstOrDefault(z => z.Id == zonaId);
+
+    private void TeclaPulsada(object? sender, KeyEventArgs e)
+    {
+        if (e.Modifiers != Keys.None) return;
+        string? estado;
+        if (Teclas.TryGetValue(e.KeyCode, out var marca)) estado = marca;
+        else if (e.KeyCode == Keys.N) estado = EstadoCasilla.NoCorrecto;
+        else if (e.KeyCode == Keys.Space) estado = EstadoCasilla.Correcto;
+        else if (e.KeyCode is Keys.Delete or Keys.Back) estado = null;
+        else return;
+
+        var seleccion = grid.SelectedCells.Cast<DataGridViewCell>()
+            .Select(c => Casilla(c.RowIndex, c.ColumnIndex))
+            .OfType<(MantRequisito Requisito, DateTime Mes)>()
+            .Where(c => HaLlegado(c.Mes))   // los meses que no han llegado se dejan fuera sin avisar
+            .Select(c => (c.Requisito.Id, c.Mes))
+            .ToList();
+        if (seleccion.Count == 0) return;
+
+        e.Handled = e.SuppressKeyPress = true;
+        Marcar(seleccion, estado);
+    }
+
+    // Pone correcto o incorrecto (null = quitar) en las casillas que cambian, y se guarda en el momento
+    // false si no se ha podido guardar
+    private bool Marcar(IReadOnlyCollection<(int RequisitoId, DateTime Mes)> casillas, string? estado)
+    {
+        var cambian = casillas.Where(c => resultados.GetValueOrDefault(c)?.Estado != estado).ToList();
+        if (cambian.Count == 0) return true;
+
+        // Una casilla con incidencia no se deja en blanco: se perdería a qué incidencia lleva
+        if (estado == null && cambian.Any(c => resultados.GetValueOrDefault(c)?.NoConformidadId != null))
+        {
+            if (cambian.Count == 1)
+            {
+                Mensajes.Aviso(this, "Casilla con incidencia",
+                    "Esta casilla tiene una incidencia abierta desde ella. Se puede cambiar a correcto, pero no dejarla en blanco.");
+                return false;
+            }
+            cambian = cambian.Where(c => resultados.GetValueOrDefault(c)?.NoConformidadId == null).ToList();
+            if (cambian.Count == 0) return false;
+        }
+
+        try
+        {
+            servicio.Marcar(cambian, estado);
+        }
+        catch (ReglaNegocioException ex)
+        {
+            Mensajes.Aviso(this, "No se puede marcar", ex.Message);
+            return false;
+        }
+        catch (DbException ex)
+        {
+            Mensajes.ErrorBaseDatos(this, "No se pudo guardar la marca.", ex);
+            return false;
+        }
+        Cargar(recargarPlantilla: false);   // así sale también la fecha de la inspección si era la primera casilla del mes
+        return true;
+    }
+
+    private void AbrirIncidencia(MantRequisito requisito, DateTime mes)
+    {
+        if (ZonaActual is not MantZona zona) return;
+        var fecha = inspecciones.GetValueOrDefault(mes)?.Fecha ?? MantenimientoServicio.FechaPropuesta(mes);
+
+        int ncId;
+        using (var ficha = new FormNoConformidad(null, servicio.BorradorIncidencia(fecha, zona, requisito)))
+        {
+            if (ficha.ShowDialog(this) != DialogResult.OK) return;
+            ncId = ficha.IdGuardado;
+        }
+
+        try
+        {
+            servicio.Vincular(requisito.Id, mes, ncId);
+        }
+        catch (Exception ex) when (ex is DbException or ReglaNegocioException)
+        {
+            Mensajes.Aviso(this, "Incidencia sin apuntar", "La incidencia se ha guardado, pero no se ha podido apuntar en la casilla.\n\n" + ex.Message);
+        }
+        Cargar(recargarPlantilla: false);
+    }
+
+    private void VerIncidencia(int id)
+    {
+        NoConformidad? nc;
+        try
+        {
+            nc = new NoConformidadServicio().ObtenerRegistro(id);
+        }
+        catch (DbException ex)
+        {
+            Mensajes.ErrorBaseDatos(this, "No se pudo cargar la incidencia.", ex);
+            return;
+        }
+        if (nc == null)
+        {
+            Mensajes.Informacion(this, "Incidencia no encontrada", "Esta incidencia ya no existe: puede que otro usuario la haya borrado.");
+            return;
+        }
+
+        using (var ficha = new FormNoConformidad(nc))
+            ficha.ShowDialog(this);
+        Cargar(recargarPlantilla: false);   // el número puede haber cambiado
+    }
+
+    // Cargar
+
+    private void Cargar(bool recargarPlantilla)
+    {
+        try
+        {
+            if (recargarPlantilla) plantilla = servicio.ObtenerPlantilla();
+            var leido = servicio.ObtenerAnio(anio);
+            resultados = leido.Resultados.ToDictionary(r => (r.RequisitoId, r.Mes.Date));
+            inspecciones = leido.Inspecciones.ToDictionary(i => i.Mes.Date);
+        }
+        catch (DbException ex)
+        {
+            Mensajes.ErrorBaseDatos(this, $"No se pudo cargar de la base de datos: {control.Titulo}.", ex);
+            return;
+        }
+
+        lblAnio.Text = anio.ToString();
+        if (recargarPlantilla) CrearPestanas();
+
+        // Se conserva lo seleccionado y la posición al volver a cargar tras marcar
+        var seleccion = grid.SelectedCells.Cast<DataGridViewCell>().Select(c => (c.RowIndex, c.ColumnIndex)).ToList();
+        int primera = grid.FirstDisplayedScrollingRowIndex;
+        Construir();
+        if (primera >= 0 && primera < grid.Rows.Count) grid.FirstDisplayedScrollingRowIndex = primera;
+        foreach (var (f, c) in seleccion)
+            if (f >= 0 && f < grid.Rows.Count && c >= 0 && c < grid.Columns.Count) grid.Rows[f].Cells[c].Selected = true;
+    }
+
+    private void CambiarAnio(int nuevo)
+    {
+        if (nuevo == anio) return;
+        anio = nuevo;
+        grid.ClearSelection();
+        Cargar(recargarPlantilla: false);
+    }
+
+    // Este año: "Diciembre: 12 de 80 revisados · 1 incorrecto"; otros años, lo del año
+    private void ActualizarResumen()
+    {
+        int total = plantilla.Requisitos.Count;
+        if (anio == DateTime.Today.Year)
+        {
+            var mes = MantenimientoServicio.PrimerDia(DateTime.Today);
+            var delMes = resultados.Values.Where(r => r.Mes == mes).ToList();
+            string nombre = mes.ToString("MMMM", Componentes.Es);
+            nombre = char.ToUpper(nombre[0]) + nombre[1..];
+            lblResumen.Text = delMes.Count == 0
+                ? $"{nombre}: sin hacer"
+                : $"{nombre}: {delMes.Count} de {total} revisados" + Incorrectos(delMes.Count(r => r.Estado == EstadoCasilla.NoCorrecto));
+        }
+        else
+        {
+            int meses = resultados.Values.Select(r => r.Mes).Distinct().Count();
+            lblResumen.Text = meses == 0
+                ? "Sin inspecciones este año"
+                : $"{meses} {(meses == 1 ? "mes" : "meses")} con inspección"
+                  + Incorrectos(resultados.Values.Count(r => r.Estado == EstadoCasilla.NoCorrecto));
+        }
+    }
+
+    private static string Incorrectos(int n) => n == 0 ? "" : $"  ·  {n} {(n == 1 ? "incorrecto" : "incorrectos")}";
+
+}

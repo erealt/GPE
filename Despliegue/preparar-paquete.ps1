@@ -17,7 +17,8 @@
 #                        no hace la copia de la base ni pone gpe_app.txt. Basta con -Servidor.
 #   -BaseLocal miGPE     base de datos local que se copia al servidor
 #   -CopiarEn            carpeta donde se copian los archivos, si desde este ordenador no se entra
-#                        por la ruta de -Instalacion (p. ej. -Instalacion por IP y -CopiarEn por nombre)
+#                        por la ruta de -Instalacion (p. ej. -Instalacion por IP y -CopiarEn por nombre).
+#                        Deja también GPE.Escritorio-nombre.application, para instalar por la ruta de -CopiarEn
 #   -Incidencias "..\INCIDENCIAS Y NO CONFORMIDADES - CALIDAD.xlsx"   lee el Excel (aquí, que hay Excel)
 #                        y lo deja en BaseDatos\incidencias.xml para cargarlo en el servidor con
 #                        importar_no_conformidades.ps1 -Datos
@@ -181,11 +182,28 @@ try {
         "-p:ApplicationVersion=$versionApp" "-p:ManifestCertificateThumbprint=$($certificado.Thumbprint)"
     if ($LASTEXITCODE -ne 0) { throw "No se pudo publicar la aplicación de escritorio." }
 
-    # Solo va lo de ClickOnce: el instalador, Application Files y el manifiesto. El manifiesto
-    # se copia el último: mientras no cambia, los ordenadores siguen con la versión anterior.
     $destino = if ($CopiarEn) { $CopiarEn.Trim().TrimEnd('\') } elseif ($Instalacion) { $Instalacion } else { Join-Path $paquete "Escritorio" }
+    $partes = @("Application Files", "setup.exe", "GPE.Escritorio.application")
+
+    # Con -CopiarEn (instalación por IP, copia por nombre) se deja también GPE.Escritorio-nombre.application,
+    # con los mismos archivos pero que se instala y actualiza por el nombre: para los equipos que
+    # entran a la carpeta por nombre y no por IP. Un mismo ordenador solo puede tener una de las dos.
+    if ($CopiarEn) {
+        $mage = Get-ChildItem (Join-Path ${env:ProgramFiles(x86)} "Microsoft SDKs\Windows") -Recurse -Filter mage.exe -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1
+        if (-not $mage) { throw "No encuentro mage.exe (viene con Visual Studio, en Microsoft SDKs\Windows)." }
+        $manifiestoNombre = Join-Path $temporal "GPE.Escritorio-nombre.application"
+        Copy-Item (Join-Path $temporal "GPE.Escritorio.application") $manifiestoNombre
+        $urlNombre = "file:" + ($destino -replace '\\', '/') + "/GPE.Escritorio-nombre.application"
+        & $mage.FullName -Update $manifiestoNombre -ProviderUrl $urlNombre -Algorithm sha256RSA -CertHash $certificado.Thumbprint | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "No se pudo firmar GPE.Escritorio-nombre.application." }
+        $partes += "GPE.Escritorio-nombre.application"
+    }
+
+    # Solo va lo de ClickOnce: el instalador, Application Files y los manifiestos. Los manifiestos
+    # se copian los últimos: mientras no cambian, los ordenadores siguen con la versión anterior.
     New-Item -ItemType Directory $destino -Force | Out-Null
-    foreach ($parte in "Application Files", "setup.exe", "GPE.Escritorio.application") {
+    foreach ($parte in $partes) {
         Copy-Item (Join-Path $temporal $parte) $destino -Recurse -Force
     }
 } finally {
@@ -196,6 +214,7 @@ try {
         Remove-Item -Force
 }
 Write-Host "Publicada la versión $versionApp en $destino. Se instala desde $urlInstalacion\setup.exe"
+if ($CopiarEn) { Write-Host "Los equipos que entran por nombre: $destino\GPE.Escritorio-nombre.application" }
 }
 
 if ($SoloEscritorio) {

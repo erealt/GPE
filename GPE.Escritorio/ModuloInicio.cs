@@ -160,11 +160,38 @@ public class ModuloInicio : UserControl
         }
     }
 
+    public static string? ResumenAccionesPendientes()
+    {
+        try
+        {
+            var lista = new AccionPendienteServicio().ObtenerTodas();
+            int fuera = lista.Count(a => a.Fecha < DateTime.Today);
+            return $"{lista.Count} {(lista.Count == 1 ? "pendiente" : "pendientes")}"
+                + (fuera > 0 ? $"  ·  ⚠ {fuera} fuera de plazo" : "");
+        }
+        catch (DbException)
+        {
+            return null;
+        }
+    }
+
     public static string? ResumenRutina()
     {
         try
         {
             return new RutinaServicio().ResumenHoy();
+        }
+        catch (DbException)
+        {
+            return null;
+        }
+    }
+
+    public static string? ResumenControlMensual(ControlMensual control)
+    {
+        try
+        {
+            return new MantenimientoServicio(control).ResumenMes();
         }
         catch (DbException)
         {

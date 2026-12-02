@@ -51,6 +51,45 @@ public class FormPrincipal : Form
         if (devoluciones != null) PrepararAvisoPendientes(devoluciones);
         if (Sesion.VeCalidad) PrepararAvisoCertificados();
         if (Sesion.VeCalidad) PrepararAvisoAccionesHechas();
+        if (Sesion.VeCalidad) PrepararAvisoMantenimiento();
+    }
+
+    // Mantenimiento de instalaciones y frágiles: un mes después de la última inspección (hecha el 2/12, el 2/1) a
+    // quien ve Calidad le sale un recuadro abajo a la derecha cada vez que abre GPE, hasta que se haga la siguiente.
+    // Si tocan los dos, un solo recuadro con los dos textos. Como el de certificados: si hay otra ventana abierta, se espera.
+    private bool avisoMantenimientoPendiente;
+
+    private void PrepararAvisoMantenimiento()
+    {
+        avisoMantenimientoPendiente = true;
+        Shown += (s, e) => BeginInvoke(MostrarAvisoMantenimiento);
+        Activated += (s, e) => { if (avisoMantenimientoPendiente) BeginInvoke(MostrarAvisoMantenimiento); };
+    }
+
+    private void MostrarAvisoMantenimiento()
+    {
+        if (!avisoMantenimientoPendiente
+            || Application.OpenForms.Cast<Form>().Any(f => f != this && f != avisoAcciones)) return;
+        avisoMantenimientoPendiente = false;
+
+        var tocan = new List<(ControlMensual Control, string Texto)>();
+        try
+        {
+            foreach (var control in ControlMensual.Todos)
+                if (new MantenimientoServicio(control).AvisoInspeccion() is string texto)
+                    tocan.Add((control, texto));
+        }
+        catch (DbException)
+        {
+            return;
+        }
+        if (tocan.Count == 0) return;
+
+        // "Ver" abre el primero que toca
+        var aviso = new FormAvisoEsquina(tocan.Count == 1 ? tocan[0].Control.Titulo : "Revisiones mensuales",
+            string.Join("\n\n", tocan.Select(t => t.Texto)), seQuitaSolo: false);
+        aviso.VerPulsado += (s, e) => Mostrar(modulos.First(m => m.Nombre == tocan[0].Control.NombreModulo));
+        aviso.MostrarEn(this);
     }
 
     // Acciones de NC que los trabajadores marcan hechas desde la web: a quien ve Calidad le sale un
@@ -207,10 +246,21 @@ public class FormPrincipal : Form
                 ModuloInicio.ResumenNoConformidades,
                 () => new ModuloNoConformidades()));
 
+            lista.Add(new Modulo("Acciones pendientes",
+                "Las acciones sin hacer de todos los responsables: filtrar por responsable y cambiarlo.",
+                ModuloInicio.ResumenAccionesPendientes,
+                () => new ModuloAccionesPendientes()));
+
             lista.Add(new Modulo("Rutina de calidad",
                 "Chequeos diarios y PCC del supervisor de calidad al recorrer la fábrica.",
                 ModuloInicio.ResumenRutina,
                 () => new ModuloRutinaCalidad()));
+
+            foreach (var control in ControlMensual.Todos)
+                lista.Add(new Modulo(control.NombreModulo,
+                    control.Descripcion,
+                    () => ModuloInicio.ResumenControlMensual(control),
+                    () => new ModuloMantenimiento(control)));
 
             lista.Add(new Modulo("Control de agua",
                 "Cloro y organolépticos de los puntos de agua (MT-RG09).",

@@ -1,0 +1,292 @@
+@page "/pendientes"
+@layout LayoutTrabajadores
+@inject NavigationManager Navegacion
+
+<PageTitle>Acciones pendientes</PageTitle>
+
+@* La pantalla "Acciones pendientes" del escritorio (ModuloAccionesPendientes) para el móvil: las acciones
+   sin hacer de todos los responsables (como "Mis acciones", pero de todos), filtrar por responsable y
+   prioridad, y en cada una cambiar la acción, la prioridad y el responsable. Calidad y Administración,
+   como el control diario. *@
+
+<div class="cabecera">
+    <div>
+        <h1>Acciones pendientes</h1>
+        <p class="suave">Acciones sin hacer de todos los responsables.</p>
+    </div>
+</div>
+
+@if (cambiada != null)
+{
+    <div class="aviso bien">@cambiada</div>
+}
+@if (error != null)
+{
+    <div class="aviso error">@error</div>
+}
+
+@if (acciones == null)
+{
+    @if (error == null)
+    {
+        <p class="suave">Cargando...</p>
+    }
+}
+else if (acciones.FirstOrDefault(x => x.Id == elegida) is not { } a)
+{
+    <div class="tarjeta filtros pendientes-filtros">
+        <label>
+            Responsable
+            <select @bind="filtroResponsable">
+                <option value="@Todos">Todos (@acciones.Count)</option>
+                @foreach (var (nombre, cuantas) in Responsables())
+                {
+                    <option value="@(nombre ?? SinResponsable)">@(nombre ?? "(sin responsable)") (@cuantas)</option>
+                }
+            </select>
+        </label>
+        <label>
+            Prioridad
+            <select @bind="filtroPrioridad">
+                <option value="@Todos">Todas</option>
+                @foreach (var p in PrioridadAccion.Todas)
+                {
+                    <option value="@p">@p</option>
+                }
+                <option value="@SinPrioridad">(sin prioridad)</option>
+            </select>
+        </label>
+    </div>
+
+    var lista = Filtradas();
+    @if (lista.Count == 0)
+    {
+        <div class="tarjeta vacio">No hay acciones pendientes con estos filtros.</div>
+    }
+    else
+    {
+        <p class="suave contador">@lista.Count @(lista.Count == 1 ? "acción pendiente" : "acciones pendientes") · pulsa una para verla</p>
+        @foreach (var p in lista)
+        {
+            <button class="tarjeta fila-accion @("prioridad-" + ColorPrioridad(p.Prioridad))" @onclick="() => Elegir(p.Id)">
+                <span class="accion-cabecera">
+                    <span class="numero">@Registro(p.TipoRegistro, p.NumeroNc)</span>
+                    <span class="etiqueta @ColorPrioridad(p.Prioridad)">@(p.Prioridad ?? "Sin prioridad")</span>
+                </span>
+                <span class="fila-problema">@p.Problema</span>
+                <span class="fila-pie">
+                    <span><strong>@(p.Responsable ?? "Sin responsable")</strong> · @(p.Clase == ClaseAccion.Inmediata ? "Inmediata" : "Correctora")</span>
+                    @if (p.Fecha != null)
+                    {
+                        <span class="@(p.Fecha < DateTime.Today ? "fuera-plazo" : "")">
+                            @(p.Fecha < DateTime.Today ? "Fuera de plazo · " : "Antes del ")@p.Fecha.Value.ToString("dd/MM/yyyy")
+                        </span>
+                    }
+                </span>
+            </button>
+        }
+    }
+}
+else
+{
+    <button class="secundario volver" @onclick="VolverALista">← Volver a la lista</button>
+    <div class="tarjeta accion-trabajador @("prioridad-" + ColorPrioridad(a.Prioridad))">
+        <div class="accion-cabecera">
+            <span class="numero">@Registro(a.TipoRegistro, a.NumeroNc)</span>
+            <span class="etiqueta @ColorPrioridad(a.Prioridad)">@(a.Prioridad ?? "Sin prioridad")</span>
+        </div>
+        <p class="pequeno suave">Detectada el @a.FechaDetectado.ToString("dd/MM/yyyy")</p>
+
+        <div class="etiqueta-dato">QUÉ HA PASADO</div>
+        <p class="accion-texto">@a.Problema</p>
+        <hr class="separador-accion" />
+
+        <div class="etiqueta-dato">@(a.Clase == ClaseAccion.Inmediata ? "ACCIÓN INMEDIATA" : "ACCIÓN CORRECTORA")</div>
+        <textarea class="pendiente-accion" rows="4" @bind="textoAccion" @bind:event="oninput" disabled="@guardando"></textarea>
+        @if (textoAccion.Trim().ReplaceLineEndings("\n") != a.Accion.Trim().ReplaceLineEndings("\n"))
+        {
+            <div class="pendiente-botones">
+                <button class="principal" disabled="@guardando" @onclick="() => CambiarAccion(a)">@(guardando ? "Guardando..." : "Guardar acción")</button>
+                <button class="secundario" disabled="@guardando" @onclick="() => textoAccion = a.Accion">Deshacer</button>
+            </div>
+        }
+        @if (a.Fecha != null)
+        {
+            <p class="pequeno @(a.Fecha < DateTime.Today ? "fuera-plazo" : "suave")">
+                Hacer antes del @a.Fecha.Value.ToString("dd/MM/yyyy")@(a.Fecha < DateTime.Today ? " · fuera de plazo" : "")
+            </p>
+        }
+
+        <div class="etiqueta-dato">PRIORIDAD</div>
+        <div class="estados prioridades">
+            @foreach (var p in PrioridadAccion.Todas)
+            {
+                <button class="estado @(a.Prioridad == p ? "marcado " + ColorPrioridad(p) : "")" disabled="@guardando"
+                        @onclick="() => CambiarPrioridad(a, a.Prioridad == p ? null : p)">@p</button>
+            }
+        </div>
+        <p class="pequeno suave">Pulsa otra para cambiarla; pulsar la que tiene la deja sin prioridad.</p>
+
+        <div class="etiqueta-dato">RESPONSABLE</div>
+        <select class="pendiente-responsable" value="@(a.Responsable ?? "")" disabled="@guardando"
+                @onchange="e => CambiarResponsable(a, e.Value as string)">
+            @if (a.Responsable == null)
+            {
+                <option value="">Sin responsable</option>
+            }
+            @foreach (var persona in personas)
+            {
+                <option value="@persona">@persona</option>
+            }
+            @if (a.Responsable != null && !personas.Contains(a.Responsable))
+            {
+                <option value="@a.Responsable">@a.Responsable</option>
+            }
+        </select>
+        <p class="pequeno suave">Se guarda al elegirlo y al nuevo responsable le llega el correo de acción asignada.</p>
+    </div>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> EstadoSesion { get; set; } = default!;
+
+    private const string Todos = "*";
+    private const string SinResponsable = "-";
+    private const string SinPrioridad = "-";
+
+    private readonly AccionPendienteServicio servicio = new();
+    private Usuario? usuario;        // el cambio queda a su nombre en el historial
+
+    private List<AccionPendiente>? acciones;
+    private List<string> personas = new();   // lista PERSONA, la de responsables de la ficha
+    private string filtroResponsable = Todos;
+    private string filtroPrioridad = Todos;
+    private int? elegida;            // la que se está viendo; null = la lista
+    private string textoAccion = "";   // lo que hay que hacer, mientras se edita
+    private string? error;
+    private string? cambiada;
+    private bool guardando;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var sesion = (await EstadoSesion).User;
+        if (!TrabajadorActual.HaEntrado(sesion))
+        {
+            Navegacion.NavigateTo("acciones/entrar?volver=%2Fpendientes");
+            return;
+        }
+        // Como en el escritorio, es de calidad (y Administración lo ve todo)
+        if (!TrabajadorActual.VeControl(sesion))
+        {
+            Navegacion.NavigateTo(TrabajadorActual.Inicio(sesion).TrimStart('/'));
+            return;
+        }
+        usuario = TrabajadorActual.Usuario(sesion);
+        Cargar();
+        try
+        {
+            personas = (new NoConformidadServicio().ObtenerListas().GetValueOrDefault(ListaCalidad.Persona) ?? new())
+                .Select(o => o.Valor).ToList();
+        }
+        catch (DbException ex)
+        {
+            error = "No se ha podido leer la lista de responsables. " + ex.Message;
+        }
+    }
+
+    private void Cargar()
+    {
+        try
+        {
+            acciones = servicio.ObtenerTodas();
+        }
+        catch (DbException ex)
+        {
+            error = "No se han podido cargar las acciones. Comprueba la conexión y recarga la página. " + ex.Message;
+        }
+    }
+
+    // Los responsables que tienen alguna pendiente, con cuántas (null = sin responsable, al final)
+    private List<(string? Nombre, int Cuantas)> Responsables() => acciones!
+        .GroupBy(x => x.Responsable)
+        .OrderBy(g => g.Key == null).ThenBy(g => g.Key)
+        .Select(g => (g.Key, g.Count()))
+        .ToList();
+
+    private List<AccionPendiente> Filtradas() => acciones!
+        .Where(x => filtroResponsable == Todos || (x.Responsable ?? SinResponsable) == filtroResponsable)
+        .Where(x => filtroPrioridad == Todos || (x.Prioridad ?? SinPrioridad) == filtroPrioridad)
+        .ToList();
+
+    private void Elegir(int id)
+    {
+        elegida = id;
+        textoAccion = acciones?.FirstOrDefault(x => x.Id == id)?.Accion ?? "";
+        cambiada = null;
+        error = null;
+    }
+
+    private void VolverALista()
+    {
+        elegida = null;
+        error = null;
+    }
+
+    // Responsable, prioridad y acción se guardan cada uno por su lado y se sigue en la misma acción
+    private Task CambiarResponsable(AccionPendiente accion, string? nuevo) =>
+        string.IsNullOrEmpty(nuevo) || nuevo == accion.Responsable
+            ? Task.CompletedTask
+            : Guardar(accion, () => servicio.CambiarResponsable(new[] { accion.Id }, nuevo), $"ahora el responsable es {nuevo}.");
+
+    private Task CambiarPrioridad(AccionPendiente accion, string? prioridad) =>
+        Guardar(accion, () => servicio.CambiarPrioridad(new[] { accion.Id }, prioridad),
+            prioridad == null ? "sin prioridad." : $"prioridad {prioridad.ToLower()}.");
+
+    private Task CambiarAccion(AccionPendiente accion) =>
+        Guardar(accion, () => servicio.CambiarAccion(accion.Id, textoAccion), "acción guardada.");
+
+    private async Task Guardar(AccionPendiente accion, Func<int> cambiar, string hecho)
+    {
+        guardando = true;
+        error = null;
+        cambiada = null;
+        await Task.Yield();   // para que se vea "Guardando..." mientras tanto
+        try
+        {
+            int cambiadas;
+            using (Sesion.Como(usuario!))
+                cambiadas = cambiar();
+            if (cambiadas == 0)
+            {
+                error = "No se ha cambiado: puede que alguien la haya hecho o cerrado mientras tanto.";
+                elegida = null;
+            }
+            else
+                cambiada = $"{Registro(accion.TipoRegistro, accion.NumeroNc)}: {hecho}";
+        }
+        catch (Exception ex) when (ex is ReglaNegocioException or DbException)
+        {
+            error = ex is DbException ? "No se ha podido guardar. Prueba otra vez. " + ex.Message : ex.Message;
+        }
+        finally
+        {
+            guardando = false;
+        }
+        Cargar();
+        if (acciones?.FirstOrDefault(x => x.Id == elegida) is { } recargada)
+            textoAccion = recargada.Accion;
+    }
+
+    private static string Registro(string tipoRegistro, string? numero) =>
+        (tipoRegistro == "INCIDENCIA" ? "Incidencia" : tipoRegistro == "MEJORA" ? "Mejora" : "NC")
+        + (numero != null ? " " + numero : "");
+
+    // Alta en rojo, media en naranja, baja en verde
+    private static string ColorPrioridad(string? prioridad) => prioridad switch
+    {
+        "Alta" => "roja",
+        "Media" => "naranja",
+        "Baja" => "verde",
+        _ => "gris"
+    };
+}

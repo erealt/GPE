@@ -22,7 +22,7 @@
                 <div class="menu-usuario">
                     <span class="suave">@TrabajadorActual.Nombre(context.User)</span>
                     @* Recarga entera: salir no es una página de Blazor *@
-                    <button class="secundario" @onclick='() => Navegacion.NavigateTo("acciones/salir" + (Seccion is "control" or "agua" or "almacen" ? "?volver=%2F" + Seccion : ""), forceLoad: true)'>Salir</button>
+                    <button class="secundario" @onclick='() => Navegacion.NavigateTo("acciones/salir" + (Seccion is "control" or "agua" or "mantenimiento" or "fragiles" or "pendientes" or "almacen" ? "?volver=%2F" + Seccion : ""), forceLoad: true)'>Salir</button>
                 </div>
 
                 @if (TrabajadorActual.VeAcciones(context.User))
@@ -31,8 +31,11 @@
                 }
                 @if (TrabajadorActual.VeControl(context.User))
                 {
+                    <a class="@Activo("pendientes")" href="pendientes" @onclick="CerrarEnMovil">Acciones pendientes</a>
                     <a class="@Activo("control")" href="control" @onclick="CerrarEnMovil">Control diario</a>
                     <a class="@Activo("agua")" href="agua" @onclick="CerrarEnMovil">Control de agua</a>
+                    <a class="@Activo("mantenimiento")" href="mantenimiento" @onclick="CerrarEnMovil">Mantenimiento</a>
+                    <a class="@Activo("fragiles")" href="fragiles" @onclick="CerrarEnMovil">Frágiles</a>
                 }
                 @if (TrabajadorActual.VeAlmacen(context.User))
                 {
@@ -75,7 +78,7 @@
 @code {
     private bool menuAlternado;
 
-    // "acciones", "control", "agua", "almacen" o "deca" según la página (la de entrar con ?volver=/control cuenta como control)
+    // "acciones", "control", "agua", "mantenimiento", "fragiles", "pendientes", "almacen" o "deca" según la página (la de entrar con ?volver=/control cuenta como control)
     private string Seccion
     {
         get
@@ -85,6 +88,12 @@
                 return "control";
             if (ruta.StartsWith("agua") || ruta.Contains("volver=%2Fagua", StringComparison.OrdinalIgnoreCase))
                 return "agua";
+            if (ruta.StartsWith("mantenimiento") || ruta.Contains("volver=%2Fmantenimiento", StringComparison.OrdinalIgnoreCase))
+                return "mantenimiento";
+            if (ruta.StartsWith("fragiles") || ruta.Contains("volver=%2Ffragiles", StringComparison.OrdinalIgnoreCase))
+                return "fragiles";
+            if (ruta.StartsWith("pendientes") || ruta.Contains("volver=%2Fpendientes", StringComparison.OrdinalIgnoreCase))
+                return "pendientes";
             if (ruta.StartsWith("almacen") || ruta.Contains("volver=%2Falmacen", StringComparison.OrdinalIgnoreCase))
                 return "almacen";
             if (ruta.StartsWith("acciones"))
@@ -97,6 +106,9 @@
     {
         "control" => "Control diario",
         "agua" => "Control de agua",
+        "mantenimiento" => "Mantenimiento",
+        "fragiles" => "Frágiles",
+        "pendientes" => "Acciones pendientes",
         "acciones" => "Mis acciones",
         "almacen" => "Almacén",
         _ => "DeCA"
@@ -106,7 +118,7 @@
     private string Ancho => Seccion switch
     {
         "control" => "ancha",
-        "acciones" or "almacen" => "estrecha",
+        "acciones" or "pendientes" or "almacen" => "estrecha",
         _ => ""
     };
 

@@ -7,7 +7,8 @@
 --   ana            contraseña ana@produccion          Trabajador   (Ana López, encargada de producción)
 --   lidia          contraseña lidia@envasado          Trabajador   (Lidia Martínez, encargada de envasado final)
 --   cati           contraseña cati@limpieza           Trabajador   (Cati Cantos, encargada de limpieza)
---   antonioraul    contraseña antonioRaul@planta      Trabajador   (Antonio Raúl, jefe de planta)
+--   antonioraul    contraseña antonioRaul@planta      todos los roles, como admin (Antonio Raúl, jefe de planta:
+--                                                     lo ve todo en el escritorio y sus acciones en la web; 01/12)
 -- El nombre tiene que ser igual que en la lista de responsables (PERSONA, personas_responsables.sql):
 -- así le salen sus acciones. Un usuario puede tener varios roles separados por comas.
 -- Se quitan los de prueba estela, calidad y almacen. Quedan transporte y trabajador (Prueba1234).
@@ -38,7 +39,7 @@ INSERT INTO @usuarios (usuario, nombre, email, rol, clave) VALUES
      N'PBKDF2-SHA256$100000$UuSzAoXxd4s/HOVsvpqmvQ==$2Gvmk17fyXg/W6mQQuo0TiGuViRHRn3X27Q+7NzcCb0='),
     (N'cati',         N'Cati Cantos',   N'estelaretin10+cati@gmail.com',         N'Trabajador',
      N'PBKDF2-SHA256$100000$dMvdWG2LXKi8pgs/XE+CtA==$M8lcD4QwxWOy/Oj0k+0/GxjfQ8hT9JEYN7k/skn86tI='),
-    (N'antonioraul',  N'Antonio Raúl',  N'estelaretin10+antonioraul@gmail.com',  N'Trabajador',
+    (N'antonioraul',  N'Antonio Raúl',  N'estelaretin10+antonioraul@gmail.com',  NULL,         -- NULL: todos los roles
      N'PBKDF2-SHA256$100000$nHfIxzIABL7SfPw7sS7oow==$tg/aJ6mOCtxdkNuOG0Ymum1TIT+imKlbP31uEWklBWg=');
 
 -- Cada usuario con cada uno de sus roles (NULL: todos)
