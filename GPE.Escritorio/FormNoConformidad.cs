@@ -51,10 +51,16 @@ public class FormNoConformidad : Form
 
     // Solo incidencias
     // Parámetro (De almacén, De obrador...) y, debajo, una de sus opciones (26/11)
-    private readonly SelectorOpciones selectorParametro = new();
-    private readonly SelectorOpciones selectorMcPccBpm = new() { Varios = true };
-    private Control campoMcPccBpm = null!;   // solo con un parámetro elegido
-    private readonly Label lblMcPccBpm = new();
+    private readonly SelectorOpciones selectorParametro = new() { Varios = true };   // varios desde el 02/12
+    // Debajo, un bloque de MC / PCC / BPM por cada parámetro marcado (02/12)
+    private readonly TableLayoutPanel panelMcPccBpm = new()
+    {
+        Dock = DockStyle.Fill,
+        AutoSize = true,
+        ColumnCount = 1,
+        Margin = new Padding(0)
+    };
+    private readonly List<(string? Parametro, SelectorOpciones Selector)> selectoresMcPccBpm = new();
     // Puede haber varios operarios (25/11): se eligen en un panel y se guardan separados por comas
     private readonly Button btnOperarios = Tema.BotonSecundario("", 300);
     private string? operarios;
@@ -63,10 +69,17 @@ public class FormNoConformidad : Form
     private readonly TextBox[] txtPreguntas = NuevasCajas();
     private readonly TextBox[] txtRespuestas = NuevasCajas();
     // Causa raíz: grupo y subgrupo como botones a la vista (26/11)
-    private readonly SelectorOpciones selectorCausaRaiz = new();
-    private readonly SelectorOpciones selectorSubgrupo = new() { Varios = true };   // subgrupos de la causa raíz (25/11; varios desde el 30/11)
-    private Control campoSubgrupo = null!;   // solo con un grupo elegido
-    private Label lblSubgrupo = null!;
+    private readonly SelectorOpciones selectorCausaRaiz = new() { Varios = true };   // varios grupos desde el 02/12
+    // Debajo, los subgrupos de cada grupo marcado, uno o varios de cada uno (25/11; varios desde el 30/11;
+    // un bloque por grupo desde el 02/12)
+    private readonly TableLayoutPanel panelSubgrupos = new()
+    {
+        Dock = DockStyle.Fill,
+        AutoSize = true,
+        ColumnCount = 1,
+        Margin = new Padding(0)
+    };
+    private readonly List<SelectorOpciones> selectoresSubgrupo = new();
     private readonly ComboBox cmbCapitulo = new();
     private readonly TextBox txtAnalisis = new();
     // Textos libres de antes de los 5 porqués: solo se ven en los registros que los tienen
@@ -147,21 +160,19 @@ public class FormNoConformidad : Form
         // La barra de fases se pone al día con lo que decide cada fase
         foreach (var texto in new[] { txtProblema, txtCausa, txtAnalisis }.Concat(txtPreguntas).Concat(txtRespuestas))
             texto.TextChanged += (s, e) => ActualizarFases();
-        // Otro grupo: sus subgrupos, sin ninguno elegido
+        // Otro grupo marcado o desmarcado: los subgrupos de los que quedan, con lo que ya tenían marcado
         selectorCausaRaiz.Cambiado += (s, e) =>
         {
             hayCambios = true;
-            LlenarSubgrupos(null);
+            LlenarSubgrupos(SubgruposMarcados());
             ActualizarFases();
         };
-        selectorSubgrupo.Cambiado += (s, e) => hayCambios = true;
-        // Otro parámetro: sus opciones, sin ninguna elegida
+        // Otro parámetro marcado o desmarcado: las opciones de los que quedan, con lo que ya tenían marcado
         selectorParametro.Cambiado += (s, e) =>
         {
             hayCambios = true;
-            LlenarMcPccBpm(null);
+            MostrarMcPccBpm(RepartoActual());
         };
-        selectorMcPccBpm.Cambiado += (s, e) => hayCambios = true;
         dtpFin.ValueChanged += (s, e) => ActualizarFases();
         tablaInmediatas.Cambiado += (s, e) => ActualizarFases();
         tablaCorrectoras.Cambiado += (s, e) => ActualizarFases();
@@ -250,9 +261,9 @@ public class FormNoConformidad : Form
         }
         btnOperarios.Enabled = false;
         selectorCausaRaiz.Enabled = false;
-        selectorSubgrupo.Enabled = false;
+        panelSubgrupos.Enabled = false;
         selectorParametro.Enabled = false;
-        selectorMcPccBpm.Enabled = false;
+        panelMcPccBpm.Enabled = false;
         tablaInmediatas.SoloLectura = true;
         tablaCorrectoras.SoloLectura = true;
         tablaSeguimientos.SoloLectura = true;
@@ -411,39 +422,102 @@ public class FormNoConformidad : Form
     {
         // Un grupo guardado que ya no está en la lista se sigue viendo
         var grupos = CausasRaiz.Todas.ToList();
-        if (causa != null && !grupos.Contains(causa)) grupos.Add(causa);
+        grupos.AddRange(VariasOpciones.Separar(causa).Where(g => !grupos.Contains(g)));
         selectorCausaRaiz.Mostrar(grupos, causa);
     }
 
-    // Los subgrupos del grupo elegido en la causa raíz; sin grupo no se ven
+    // Un bloque por grupo marcado, con sus subgrupos; sin grupo no se ve nada. Los subgrupos guardados
+    // que ya no son de ningún grupo de la lista se ven en el primero
     private void LlenarSubgrupos(string? subgrupo)
     {
-        string? grupo = selectorCausaRaiz.Valor;
-        var subgrupos = CausasRaiz.Subgrupos(grupo).ToList();
-        subgrupos.AddRange(VariasOpciones.Separar(subgrupo).Where(s => !subgrupos.Contains(s)));
-        selectorSubgrupo.Mostrar(subgrupos, subgrupo);
-        lblSubgrupo.Text = $"Subgrupo de {grupo}";
-        campoSubgrupo.Visible = grupo != null;
+        var grupos = VariasOpciones.Separar(selectorCausaRaiz.Valor);
+        var marcados = VariasOpciones.Separar(subgrupo);
+        var sueltos = marcados.Where(s => CausasRaiz.GrupoDe(s) == null).ToList();
+
+        panelSubgrupos.SuspendLayout();
+        foreach (Control control in panelSubgrupos.Controls.Cast<Control>().ToList())
+            control.Dispose();
+        panelSubgrupos.RowStyles.Clear();
+        panelSubgrupos.RowCount = grupos.Count;
+        selectoresSubgrupo.Clear();
+        for (int i = 0; i < grupos.Count; i++)
+        {
+            var opciones = CausasRaiz.Subgrupos(grupos[i]).ToList();
+            var suyos = marcados.Where(s => opciones.Contains(s, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (i == 0)
+            {
+                opciones.AddRange(sueltos);
+                suyos.AddRange(sueltos);
+            }
+            var selector = new SelectorOpciones { Varios = true };
+            selector.Mostrar(opciones, VariasOpciones.Unir(suyos));
+            selector.Cambiado += (s, e) => hayCambios = true;
+            selectoresSubgrupo.Add(selector);
+            panelSubgrupos.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            panelSubgrupos.Controls.Add(CampoDependiente(new Label { Text = $"Subgrupo de {grupos[i]}" }, selector), 0, i);
+        }
+        panelSubgrupos.Visible = grupos.Count > 0;
+        panelSubgrupos.ResumeLayout();
     }
+
+    // Los subgrupos marcados de todos los grupos, juntos (como se guardan)
+    private string? SubgruposMarcados() =>
+        VariasOpciones.Unir(selectoresSubgrupo.SelectMany(s => VariasOpciones.Separar(s.Valor)));
 
     // Parámetros de las incidencias (lista fija). Uno guardado que ya no está en la lista se sigue viendo
     private void LlenarParametros(string? parametro)
     {
         var parametros = ParametrosIncidencia.Todos.ToList();
-        if (parametro != null && !parametros.Contains(parametro)) parametros.Add(parametro);
+        parametros.AddRange(VariasOpciones.Separar(parametro).Where(p => !parametros.Contains(p)));
         selectorParametro.Mostrar(parametros, parametro);
     }
 
-    // Las opciones del parámetro elegido; sin parámetro solo se ven si el registro ya tenía una
-    private void LlenarMcPccBpm(string? opcion)
+    // Un bloque por parámetro marcado, con sus opciones; sin parámetro solo se ve si el registro ya tenía
+    // alguna (las propuestas de la rutina, las de antes)
+    private void LlenarMcPccBpm(string? opcion) =>
+        MostrarMcPccBpm(ParametrosIncidencia.Repartir(selectorParametro.Valor, opcion));
+
+    // Tras marcar o desmarcar un parámetro: cada uno que sigue marcado conserva lo suyo, los nuevos salen
+    // vacíos y lo del que se desmarca se quita. Lo que no tenía parámetro pasa al primero
+    private List<(string? Parametro, List<string> Opciones)> RepartoActual()
     {
-        string? parametro = selectorParametro.Valor;
-        var opciones = ParametrosIncidencia.Opciones(parametro).ToList();
-        opciones.AddRange(VariasOpciones.Separar(opcion).Where(o => !opciones.Contains(o)));
-        selectorMcPccBpm.Mostrar(opciones, opcion);
-        lblMcPccBpm.Text = parametro == null ? "MC / PCC / BPM" : $"MC / PCC / BPM · {parametro}";
-        campoMcPccBpm.Visible = parametro != null || opcion != null;
+        List<string> De(string? parametro) => selectoresMcPccBpm.Where(s => s.Parametro == parametro)
+            .SelectMany(s => VariasOpciones.Separar(s.Selector.Valor)).ToList();
+        var reparto = VariasOpciones.Separar(selectorParametro.Valor).Select(p => ((string?)p, De(p))).ToList();
+        if (reparto.Count == 0) reparto.Add((null, new List<string>()));
+        reparto[0].Item2.AddRange(De(null));
+        return reparto;
     }
+
+    private void MostrarMcPccBpm(List<(string? Parametro, List<string> Opciones)> reparto)
+    {
+        panelMcPccBpm.SuspendLayout();
+        foreach (Control control in panelMcPccBpm.Controls.Cast<Control>().ToList())
+            control.Dispose();
+        panelMcPccBpm.RowStyles.Clear();
+        panelMcPccBpm.RowCount = reparto.Count;
+        selectoresMcPccBpm.Clear();
+        for (int i = 0; i < reparto.Count; i++)
+        {
+            var (parametro, marcadas) = reparto[i];
+            if (parametro == null && marcadas.Count == 0) continue;
+            var opciones = ParametrosIncidencia.Opciones(parametro).ToList();
+            opciones.AddRange(marcadas.Where(o => !opciones.Contains(o, StringComparer.OrdinalIgnoreCase)));
+            var selector = new SelectorOpciones { Varios = true };
+            selector.Mostrar(opciones, VariasOpciones.Unir(marcadas));
+            selector.Cambiado += (s, e) => hayCambios = true;
+            selectoresMcPccBpm.Add((parametro, selector));
+            var etiqueta = new Label { Text = parametro == null ? "MC / PCC / BPM" : $"MC / PCC / BPM · {parametro}" };
+            panelMcPccBpm.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            panelMcPccBpm.Controls.Add(CampoDependiente(etiqueta, selector), 0, i);
+        }
+        panelMcPccBpm.Visible = selectoresMcPccBpm.Count > 0;
+        panelMcPccBpm.ResumeLayout();
+    }
+
+    // Lo marcado en todos los bloques, como se guarda (con el parámetro delante si hay más de uno)
+    private string? McPccBpmMarcados() =>
+        ParametrosIncidencia.Unir(selectoresMcPccBpm.Select(s => (s.Parametro, VariasOpciones.Separar(s.Selector.Valor))));
 
     private static TextBox[] NuevasCajas() =>
         Enumerable.Range(0, NoConformidad.NumeroPorQues).Select(_ => new TextBox { MaxLength = 1000 }).ToArray();
@@ -626,9 +700,8 @@ public class FormNoConformidad : Form
         var campoCausaRaiz = campos.Campo("Causa raíz", selectorCausaRaiz);
         rejilla.Controls.Add(campoCausaRaiz, 0, 1);
         rejilla.SetColumnSpan(campoCausaRaiz, 2);
-        campoSubgrupo = CrearCampoSubgrupo();
-        rejilla.Controls.Add(campoSubgrupo, 0, 2);
-        rejilla.SetColumnSpan(campoSubgrupo, 2);
+        rejilla.Controls.Add(panelSubgrupos, 0, 2);
+        rejilla.SetColumnSpan(panelSubgrupos, 2);
         rejilla.Controls.Add(campos.Campo("Capítulo de la norma", cmbCapitulo), 0, 3);
 
         campoCausaAnterior = campos.Campo("Descripción de la causa (texto de antes de los 5 porqués)", txtCausa);
@@ -640,12 +713,6 @@ public class FormNoConformidad : Form
 
         tarjeta.Controls.Add(rejilla);
         return tarjeta;
-    }
-
-    private Control CrearCampoSubgrupo()
-    {
-        lblSubgrupo = new Label();
-        return CampoDependiente(lblSubgrupo, selectorSubgrupo);
     }
 
     // Opciones que dependen de lo elegido encima (subgrupo, opción del parámetro), con una raya de
@@ -728,9 +795,8 @@ public class FormNoConformidad : Form
         var campoParametro = campos.Campo("Parámetro", selectorParametro);
         rejilla.Controls.Add(campoParametro, 0, 0);
         rejilla.SetColumnSpan(campoParametro, 3);
-        campoMcPccBpm = CampoDependiente(lblMcPccBpm, selectorMcPccBpm);
-        rejilla.Controls.Add(campoMcPccBpm, 0, 1);
-        rejilla.SetColumnSpan(campoMcPccBpm, 3);
+        rejilla.Controls.Add(panelMcPccBpm, 0, 1);
+        rejilla.SetColumnSpan(panelMcPccBpm, 3);
         btnOperarios.Height = cmbCapitulo.Height + 4;
         btnOperarios.TextAlign = ContentAlignment.MiddleLeft;
         btnOperarios.AutoEllipsis = true;
@@ -1120,7 +1186,7 @@ public class FormNoConformidad : Form
                 SeguridadNo => false,
                 _ => null
             },
-            McPccBpm: selectorMcPccBpm.Valor,
+            McPccBpm: McPccBpmMarcados(),
             Parametro: selectorParametro.Valor,
             Operario: operarios,
             CapituloNorma: Valor(cmbCapitulo),
@@ -1129,7 +1195,7 @@ public class FormNoConformidad : Form
             HorasManoObra: horas,
             PorQues: LeerPorQues(),
             CausaRaiz: selectorCausaRaiz.Valor,
-            CausaRaizSubgrupo: selectorSubgrupo.Valor,
+            CausaRaizSubgrupo: SubgruposMarcados(),
             Version: original?.Version,
             Lote: txtLote.Text);
     }
@@ -1155,8 +1221,9 @@ public class FormNoConformidad : Form
                 [nameof(NoConformidad.SeguridadAlimentaria)] = cmbSeguridad,
                 [nameof(NoConformidad.Problema)] = txtProblema,
                 [nameof(NoConformidad.Operario)] = btnOperarios,
-                [nameof(NoConformidad.McPccBpm)] = selectorMcPccBpm,
-                [nameof(NoConformidad.CausaRaizSubgrupo)] = selectorSubgrupo,
+                // Los de debajo no tienen etiqueta de error propia: sale en la de encima
+                [nameof(NoConformidad.McPccBpm)] = selectorParametro,
+                [nameof(NoConformidad.CausaRaizSubgrupo)] = selectorCausaRaiz,
                 [nameof(NoConformidad.FechaPrevista)] = dtpPrevista,
                 [nameof(NoConformidad.FechaFin)] = dtpFin,
                 [nameof(NoConformidad.CosteEconomico)] = txtCoste,

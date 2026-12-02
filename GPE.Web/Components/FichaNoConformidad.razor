@@ -107,17 +107,21 @@
         <section class="ficha-tarjeta">
             <h3>Clasificación</h3>
             <p class="suave pequeno">El parámetro y, dentro de él, el MC, PCC o buena práctica a la que afecta</p>
-            @* Parámetro y, debajo, sus opciones, con botones como la causa raíz (26/11) *@
+            @* Parámetro y, debajo, sus opciones (26/11). Varios parámetros desde el 02/12, cada uno con su bloque *@
             <div class="campo">
                 <span class="etiqueta-campo" id="etiqueta-parametro">Parámetro</span>
-                @Botones("parametro", "etiqueta-parametro", ConGuardado(ParametrosIncidencia.Todos, f.Parametro), f.Parametro, ElegirParametro)
+                @Casillas("etiqueta-parametro", ConGuardadas(ParametrosIncidencia.Todos, f.Parametro), f.Parametro, ElegirParametros)
             </div>
-            @if (f.Parametro != null || f.McPccBpm != null)
+            @{ var repartoMc = ParametrosIncidencia.Repartir(f.Parametro, f.McPccBpm); }
+            @for (int p = 0; p < repartoMc.Count; p++)
             {
-                <div class="campo subgrupos">
-                    <span class="etiqueta-campo" id="etiqueta-mc-pcc-bpm">MC / PCC / BPM@(f.Parametro == null ? "" : $" · {f.Parametro}")</span>
-                    @Casillas("etiqueta-mc-pcc-bpm", ConGuardadas(ParametrosIncidencia.Opciones(f.Parametro), f.McPccBpm),
-                              f.McPccBpm, o => f.McPccBpm = o)
+                var (parametroBloque, marcadasBloque) = repartoMc[p];
+                if (parametroBloque == null && marcadasBloque.Count == 0) continue;
+                var etiquetaMc = $"etiqueta-mc-pcc-bpm-{p}";
+                <div class="campo subgrupos" @key="@(parametroBloque ?? "")">
+                    <span class="etiqueta-campo" id="@etiquetaMc">MC / PCC / BPM@(parametroBloque == null ? "" : $" · {parametroBloque}")</span>
+                    @Casillas(etiquetaMc, ConGuardadas(ParametrosIncidencia.Opciones(parametroBloque), VariasOpciones.Unir(marcadasBloque)),
+                              VariasOpciones.Unir(marcadasBloque), o => CambiarMcPccBpm(parametroBloque, o))
                 </div>
             }
             <div class="rejilla-ficha">
@@ -218,14 +222,20 @@
         @* Grupo y subgrupo a la vista, con un clic, como el tipo de registro (26/11) *@
         <div class="campo">
             <span class="etiqueta-campo" id="etiqueta-causa-raiz">Causa raíz</span>
-            @Botones("causa-raiz", "etiqueta-causa-raiz", ConGuardado(CausasRaiz.Todas, f.CausaRaiz), f.CausaRaiz, ElegirCausaRaiz)
+            @Casillas("etiqueta-causa-raiz", ConGuardadas(CausasRaiz.Todas, f.CausaRaiz), f.CausaRaiz, ElegirCausasRaiz)
         </div>
-        @if (f.CausaRaiz != null)
+        @* Varios grupos desde el 02/12: un bloque de subgrupos por cada uno *@
+        @{ var gruposMarcados = VariasOpciones.Separar(f.CausaRaiz); }
+        @for (int g = 0; g < gruposMarcados.Count; g++)
         {
-            <div class="campo subgrupos">
-                <span class="etiqueta-campo" id="etiqueta-subgrupo">Subgrupo de @f.CausaRaiz</span>
-                @Casillas("etiqueta-subgrupo", ConGuardadas(CausasRaiz.Subgrupos(f.CausaRaiz), f.CausaRaizSubgrupo),
-                          f.CausaRaizSubgrupo, s => f.CausaRaizSubgrupo = s)
+            var grupo = gruposMarcados[g];
+            var opcionesGrupo = SubgruposDe(grupo, g == 0);
+            var etiquetaGrupo = $"etiqueta-subgrupo-{g}";
+            <div class="campo subgrupos" @key="grupo">
+                <span class="etiqueta-campo" id="@etiquetaGrupo">Subgrupo de @grupo</span>
+                @Casillas(etiquetaGrupo, opcionesGrupo,
+                          VariasOpciones.Unir(VariasOpciones.Separar(f.CausaRaizSubgrupo).Where(s => opcionesGrupo.Contains(s, StringComparer.OrdinalIgnoreCase))),
+                          s => CambiarSubgrupos(opcionesGrupo, s))
             </div>
         }
         <div class="rejilla-ficha">
@@ -480,14 +490,29 @@
     private sealed record FotoEnMovil(string Nombre, long Tamano);
 
     // Al cambiar de grupo se vacía el subgrupo: el de antes es de otro grupo
-    private void ElegirCausaRaiz(string? grupo)
+    // Al desmarcar un grupo se quitan sus subgrupos; los de los demás se quedan
+    private void ElegirCausasRaiz(string? grupos)
     {
-        if (f.CausaRaiz != grupo)
-        {
-            f.CausaRaiz = grupo;
-            f.CausaRaizSubgrupo = null;
-        }
+        var lista = VariasOpciones.Separar(grupos);
+        f.CausaRaiz = grupos;
+        f.CausaRaizSubgrupo = lista.Count == 0 ? null : VariasOpciones.Unir(VariasOpciones.Separar(f.CausaRaizSubgrupo)
+            .Where(s => CausasRaiz.GrupoDe(s) is not string grupo || lista.Contains(grupo, StringComparer.OrdinalIgnoreCase)));
     }
+
+    // Los subgrupos de un grupo; el primero también lleva los guardados que ya no son de ningún grupo
+    private List<string> SubgruposDe(string grupo, bool primero)
+    {
+        var lista = CausasRaiz.Subgrupos(grupo).ToList();
+        if (primero)
+            lista.AddRange(VariasOpciones.Separar(f.CausaRaizSubgrupo).Where(s => CausasRaiz.GrupoDe(s) == null));
+        return lista;
+    }
+
+    // Los marcados en un bloque sustituyen a los de ese bloque; los de los otros grupos se quedan
+    private void CambiarSubgrupos(List<string> opcionesGrupo, string? marcados) =>
+        f.CausaRaizSubgrupo = VariasOpciones.Unir(VariasOpciones.Separar(f.CausaRaizSubgrupo)
+            .Where(s => !opcionesGrupo.Contains(s, StringComparer.OrdinalIgnoreCase))
+            .Concat(VariasOpciones.Separar(marcados)));
 
     // Cambia la clave del desplegable de operarios para que vuelva a "Añadir otro…"
     private int anadidosOperario;
@@ -531,24 +556,8 @@
         }
     };
 
-    // Opciones a la vista como botones, la primera "Sin indicar" (null): causa raíz, parámetro...
-    private RenderFragment Botones(string nombre, string etiquetaId, IEnumerable<string> opciones, string? elegida,
-        Action<string?> elegir) => __builder =>
-    {
-        <div class="opciones" role="radiogroup" aria-labelledby="@etiquetaId">
-            @foreach (string? opcion in opciones.Prepend(null))
-            {
-                <label class="opcion">
-                    <input type="radio" name="@nombre" checked="@(elegida == opcion)" disabled="@guardando"
-                           @onchange="() => elegir(opcion)" />
-                    @(opcion ?? "Sin indicar")
-                </label>
-            }
-        </div>
-    };
-
-    // Como Botones, pero se pueden marcar varias (30/11): subgrupos y MC. elegidas va unida con VariasOpciones;
-    // "Sin indicar" las quita todas
+    // Opciones a la vista, se pueden marcar varias (30/11; parámetro y causa raíz desde el 02/12).
+    // elegidas va unida con VariasOpciones; "Sin indicar" las quita todas
     private RenderFragment Casillas(string etiquetaId, IEnumerable<string> opciones, string? elegidas,
         Action<string?> cambiar) => __builder =>
     {
@@ -573,22 +582,29 @@
         </div>
     };
 
-    // La lista y, si el valor guardado ya no está en ella (registro antiguo), también él, para no perderlo
-    private static IEnumerable<string> ConGuardado(IEnumerable<string> lista, string? guardado) =>
-        guardado == null || lista.Contains(guardado) ? lista : lista.Append(guardado);
-
-    // Lo mismo con varias opciones unidas con VariasOpciones
+    // La lista y, si alguno guardado ya no está en ella (registro antiguo), también él, para no perderlo
     private static IEnumerable<string> ConGuardadas(IEnumerable<string> lista, string? guardadas) =>
         lista.Concat(VariasOpciones.Separar(guardadas).Where(g => !lista.Contains(g))).ToList();
 
-    // Al cambiar de parámetro se vacía la opción: la de antes es de otro parámetro
-    private void ElegirParametro(string? parametro)
+    // Al marcar o desmarcar un parámetro, cada uno que sigue marcado conserva lo suyo, los nuevos salen
+    // vacíos y lo del que se desmarca se quita. Lo que no tenía parámetro pasa al primero
+    private void ElegirParametros(string? parametros)
     {
-        if (f.Parametro != parametro)
-        {
-            f.Parametro = parametro;
-            f.McPccBpm = null;
-        }
+        var antes = ParametrosIncidencia.Repartir(f.Parametro, f.McPccBpm);
+        List<string> De(string? parametro) => antes.Where(r => r.Parametro == parametro).SelectMany(r => r.Opciones).ToList();
+        var reparto = VariasOpciones.Separar(parametros).Select(p => ((string?)p, De(p))).ToList();
+        if (reparto.Count == 0) reparto.Add((null, new List<string>()));
+        reparto[0].Item2.AddRange(De(null));
+        f.Parametro = parametros;
+        f.McPccBpm = ParametrosIncidencia.Unir(reparto);
+    }
+
+    // Lo marcado en un bloque sustituye a lo de ese parámetro; lo de los otros se queda
+    private void CambiarMcPccBpm(string? parametro, string? marcadas)
+    {
+        var reparto = ParametrosIncidencia.Repartir(f.Parametro, f.McPccBpm)
+            .Select(r => r.Parametro == parametro ? (r.Parametro, VariasOpciones.Separar(marcadas)) : r).ToList();
+        f.McPccBpm = ParametrosIncidencia.Unir(reparto);
     }
 
     private RenderFragment ListaAcciones(string clase, string vacia, string anadir) => __builder =>

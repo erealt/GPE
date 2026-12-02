@@ -155,8 +155,11 @@ public class NoConformidadServicio
             Lote = Limpio(nc.Lote),
             // El parámetro y su MC: de las incidencias y, desde el 26/11, también de las NC
             // Puede haber varios MC y varios subgrupos (30/11), unidos con VariasOpciones
-            McPccBpm = esIncidencia || esNc ? VariasOpciones.Unir(VariasOpciones.Separar(nc.McPccBpm)) : null,
-            Parametro = esIncidencia || esNc ? Limpio(nc.Parametro) : null,
+            // Varios parámetros desde el 02/12, cada opción con el suyo delante si hay más de uno
+            McPccBpm = esIncidencia || esNc
+                ? ParametrosIncidencia.Unir(ParametrosIncidencia.Repartir(nc.Parametro, nc.McPccBpm))
+                : null,
+            Parametro = esIncidencia || esNc ? VariasOpciones.Unir(VariasOpciones.Separar(nc.Parametro)) : null,
             Operario = esIncidencia || esNc ? UnirOperarios(Operarios(nc.Operario)) : null,
             CapituloNorma = Limpio(nc.CapituloNorma),
             AnalisisCausaRaiz = Limpio(nc.AnalisisCausaRaiz),
@@ -167,8 +170,9 @@ public class NoConformidadServicio
                     ? new PorQue(Limpio(p.Pregunta), Limpio(p.Respuesta))
                     : new PorQue(null, null))
                 .ToList(),
-            CausaRaiz = Limpio(nc.CausaRaiz),
-            // El subgrupo solo con su grupo
+            // Varios grupos desde el 02/12 (Personas; Equipos), con los subgrupos de todos en su columna
+            CausaRaiz = VariasOpciones.Unir(VariasOpciones.Separar(nc.CausaRaiz)),
+            // Los subgrupos solo con algún grupo
             CausaRaizSubgrupo = Limpio(nc.CausaRaiz) == null ? null : VariasOpciones.Unir(VariasOpciones.Separar(nc.CausaRaizSubgrupo)),
             // Solo cuenta en las NC de un proveedor de la lista (para su nota de reclamaciones)
             SeguridadAlimentaria = esNc && nc.ProveedorId != null ? nc.SeguridadAlimentaria : null

@@ -30,6 +30,7 @@ public class FormAnalisisNc : Form
     private const string SinIndicar = "(sin indicar)";
     private const string AgruparOperario = "Operario";
     private const string AgruparMc = "MC/PCC/BPM";
+    private const string AgruparCausa = "Causa raíz";
     private const string TodosLosValores = "Todos";
     private const int ColTipo = 2, ColEstado = 5;
 
@@ -70,7 +71,7 @@ public class FormAnalisisNc : Form
             new(AgruparOperario, nc => nc.Operario, TipoRegistro.Incidencia),
             new("Origen", nc => nc.Origen == null ? null : nombresOrigen.GetValueOrDefault(nc.Origen, nc.Origen), null),
             // Personal, Equipos... Los registros de antes de los 5 porqués salen como "(sin indicar)"
-            new("Causa raíz", nc => nc.CausaRaiz, null)
+            new(AgruparCausa, nc => nc.CausaRaiz, null)
         };
 
         Text = "Análisis de no conformidades";
@@ -358,9 +359,10 @@ public class FormAnalisisNc : Form
     private List<string> Grupos(NoConformidad nc)
     {
         var opcion = (OpcionAgrupar)cmbAgrupar.SelectedItem!;
-        // Con varios operarios o varios MC (30/11), el registro cuenta en cada uno
+        // Con varios operarios, varios MC (30/11) o varias causas raíz (02/12), el registro cuenta en cada uno
         var varios = opcion.Nombre == AgruparOperario ? NoConformidadServicio.Operarios(opcion.Valor(nc))
-            : opcion.Nombre == AgruparMc ? VariasOpciones.Separar(opcion.Valor(nc))
+            : opcion.Nombre == AgruparMc ? VariasOpciones.Separar(opcion.Valor(nc)).Select(ParametrosIncidencia.Opcion).Distinct().ToList()
+            : opcion.Nombre == AgruparCausa ? VariasOpciones.Separar(opcion.Valor(nc))
             : null;
         if (varios == null) return [Valor(opcion, nc)];
         return varios.Count == 0 ? [SinIndicar] : varios;

@@ -56,4 +56,55 @@ public static class ParametrosIncidencia
     // Las opciones de un parámetro (vacío si no hay parámetro o no es de la lista)
     public static IReadOnlyList<string> Opciones(string? parametro) =>
         lista.FirstOrDefault(p => p.Parametro == parametro).Opciones ?? Array.Empty<string>();
+
+    // Varios parámetros (02/12/2026): parametro guarda los marcados ("Limpieza; Mantenimiento") y, como hay
+    // opciones que están en varios (MC12, Buenas prácticas...), con más de uno cada opción de mc_pcc_bpm
+    // lleva delante su parámetro: "Limpieza: MC12 - ...; Mantenimiento: Fallos en el equipo".
+    // Con uno solo se guarda como antes, sin nada delante.
+    private const string SeparadorParametro = ": ";
+
+    // Las opciones marcadas de cada parámetro marcado, en el orden de los parámetros. Las que no llevan
+    // parámetro delante (registros de antes, propuestas de la rutina) van al primero que las tiene en su
+    // lista o, si no, al primero. Sin ningún parámetro marcado, todas van a uno con Parametro null
+    public static List<(string? Parametro, List<string> Opciones)> Repartir(string? parametros, string? opciones)
+    {
+        var marcados = VariasOpciones.Separar(parametros);
+        var reparto = marcados.Select(p => ((string?)p, new List<string>())).ToList();
+        if (reparto.Count == 0) reparto.Add((null, new List<string>()));
+        foreach (string item in VariasOpciones.Separar(opciones))
+        {
+            var (parametro, opcion) = Partir(item);
+            int i = parametro == null ? -1
+                : marcados.FindIndex(p => string.Equals(p, parametro, StringComparison.OrdinalIgnoreCase));
+            if (i < 0) i = marcados.FindIndex(p => Opciones(p).Contains(opcion, StringComparer.OrdinalIgnoreCase));
+            if (i < 0) i = 0;
+            if (!reparto[i].Item2.Contains(opcion, StringComparer.OrdinalIgnoreCase)) reparto[i].Item2.Add(opcion);
+        }
+        return reparto;
+    }
+
+    // Al revés que Repartir: lo que se guarda en mc_pcc_bpm
+    public static string? Unir(IEnumerable<(string? Parametro, List<string> Opciones)> reparto)
+    {
+        var conOpciones = reparto.ToList();
+        bool varios = conOpciones.Count(r => r.Parametro != null) > 1;
+        return VariasOpciones.Unir(conOpciones.SelectMany(r => r.Opciones.Select(o =>
+            varios && r.Parametro != null ? r.Parametro + SeparadorParametro + o : o)));
+    }
+
+    // La opción sin el parámetro de delante (para contarlas en el análisis)
+    public static string Opcion(string item) => Partir(item).Opcion;
+
+    private static (string? Parametro, string Opcion) Partir(string item)
+    {
+        int corte = item.IndexOf(SeparadorParametro, StringComparison.Ordinal);
+        if (corte > 0)
+        {
+            string parametro = item[..corte];
+            // Solo si lo de delante es un parámetro de la lista
+            if (Todos.Contains(parametro, StringComparer.OrdinalIgnoreCase))
+                return (parametro, item[(corte + SeparadorParametro.Length)..].Trim());
+        }
+        return (null, item);
+    }
 }

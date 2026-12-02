@@ -50,4 +50,26 @@ public static class CausasRaiz
     // Los subgrupos de un grupo (vacío si no hay grupo o no es de la lista)
     public static IReadOnlyList<string> Subgrupos(string? grupo) =>
         grupo != null && subgrupos.TryGetValue(grupo, out var lista) ? lista : Array.Empty<string>();
+
+    // Desde el 02/12 se pueden marcar varios grupos, cada uno con sus subgrupos, y los subgrupos de todos
+    // se guardan juntos: el grupo de cada uno se sabe por la lista (no se repite ninguno entre grupos).
+    // null si no es de ninguno (uno guardado que ya no está en la lista)
+    public static string? GrupoDe(string subgrupo) =>
+        subgrupos.FirstOrDefault(g => g.Value.Contains(subgrupo, StringComparer.OrdinalIgnoreCase)).Key;
+
+    // Texto para el PDF y las listas: "Personas: a; b / Equipos: c". Los subgrupos que no son de
+    // ningún grupo marcado van con el primero
+    public static string? Texto(string? grupos, string? subgruposMarcados)
+    {
+        var lista = VariasOpciones.Separar(grupos);
+        if (lista.Count == 0) return null;
+        var marcados = VariasOpciones.Separar(subgruposMarcados);
+        var sueltos = marcados.Where(s => !lista.Contains(GrupoDe(s) ?? "", StringComparer.OrdinalIgnoreCase)).ToList();
+        return string.Join(" / ", lista.Select((grupo, i) =>
+        {
+            var suyos = marcados.Where(s => string.Equals(GrupoDe(s), grupo, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (i == 0) suyos.AddRange(sueltos);
+            return suyos.Count == 0 ? grupo : $"{grupo}: {VariasOpciones.Unir(suyos)}";
+        }));
+    }
 }
