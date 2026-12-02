@@ -292,7 +292,7 @@ public static class ExcelCalidad
         hojaXml.Save();
     }
 
-    private static Cell Celda(object? valor) => valor switch
+    internal static Cell Celda(object? valor) => valor switch
     {
         null => new Cell(),
         DateTime fecha => new Cell { CellValue = new CellValue(fecha.ToOADate().ToString(CultureInfo.InvariantCulture)) },
@@ -316,7 +316,7 @@ public static class ExcelCalidad
     }
 
     // Líneas que ocupa un texto en una columna de ese ancho (en caracteres)
-    private static int LineasEnCelda(string texto, double ancho)
+    internal static int LineasEnCelda(string texto, double ancho)
     {
         int porLinea = Math.Max(1, (int)(ancho * 1.1));
         return texto.Split('\n').Sum(l => Math.Max(1, (int)Math.Ceiling(l.Length / (double)porLinea)));
@@ -463,7 +463,7 @@ public static class ExcelCalidad
         return (Columna(limpia[..i]), int.Parse(limpia[i..], CultureInfo.InvariantCulture));
     }
 
-    private static int Columna(string referencia)
+    internal static int Columna(string referencia)
     {
         int c = 0;
         foreach (char letra in referencia.TakeWhile(char.IsLetter))
@@ -471,7 +471,7 @@ public static class ExcelCalidad
         return c;
     }
 
-    private static string Letra(int columna)
+    internal static string Letra(int columna)
     {
         string letras = "";
         for (; columna > 0; columna = (columna - 1) / 26)

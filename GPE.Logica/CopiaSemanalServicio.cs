@@ -4,6 +4,7 @@ namespace GPE.Logica;
 
 // Copia semanal en el servidor (GPE.Avisos --copia-semanal), por si un día la aplicación falla:
 // - el Excel de calidad (incidencias y NC, y controles de agua) con su formato, en su carpeta compartida (GPE_COPIA_EXCEL)
+// - el Excel del control de frágiles (CP-RG02), en la misma carpeta
 // - la copia de seguridad de la base de datos (.bak), en la carpeta de copias de SQL Server y, si se indica,
 //   también en otra carpeta (GPE_COPIA_BASE)
 // De cada una se guardan las últimas semanas y las anteriores se borran.
@@ -12,9 +13,11 @@ public static class CopiaSemanalServicio
     public const int SemanasGuardadas = 8;
 
     private const string NombreExcel = "INCIDENCIAS Y NO CONFORMIDADES - CALIDAD (copia del ";
+    private const string NombreFragiles = "CONTROL FRAGILES CP-RG02 (copia del ";
     private const string NombreBase = "GPE-semanal-";
 
     public static string Plantilla => Path.Combine(AppContext.BaseDirectory, "Plantilla", "MT-RG09.xlsx");
+    public static string PlantillaFragiles => Path.Combine(AppContext.BaseDirectory, "Plantilla", "CP-RG02.xlsx");
 
     // Devuelve dónde ha dejado el Excel, cuántos registros lleva y cuántos controles de agua
     public static (string Ruta, int Registros, int ControlesAgua) CopiarExcel()
@@ -32,6 +35,29 @@ public static class CopiaSemanalServicio
             File.Copy(temporal, ruta, overwrite: true);
             BorrarAntiguas(carpeta, NombreExcel + "*.xlsx");
             return (ruta, registros, agua);
+        }
+        finally
+        {
+            File.Delete(temporal);
+        }
+    }
+
+    // El control de frágiles en su Excel, con una hoja nueva por cada mes de la aplicación (ExcelFragiles).
+    // Devuelve dónde lo ha dejado y los nombres de las hojas nuevas.
+    public static (string Ruta, List<string> HojasNuevas) CopiarFragiles()
+    {
+        string carpeta = Carpeta("GPE_COPIA_EXCEL")
+            ?? throw new InvalidOperationException("Falta la variable GPE_COPIA_EXCEL (carpeta de calidad donde se deja el Excel).");
+        Directory.CreateDirectory(carpeta);
+
+        string temporal = Path.Combine(Path.GetTempPath(), $"GPE-fragiles-{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            var hojas = ExcelFragiles.Generar(PlantillaFragiles, temporal);
+            string ruta = Path.Combine(carpeta, $"{NombreFragiles}{DateTime.Today:yyyy-MM-dd}).xlsx");
+            File.Copy(temporal, ruta, overwrite: true);
+            BorrarAntiguas(carpeta, NombreFragiles + "*.xlsx");
+            return (ruta, hojas);
         }
         finally
         {

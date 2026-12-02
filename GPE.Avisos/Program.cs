@@ -35,6 +35,19 @@ if (args.Contains("--copia-semanal"))
         todoBien = false;
     }
 
+    try
+    {
+        var (ruta, hojas) = CopiaSemanalServicio.CopiarFragiles();
+        Log(hojas.Count == 0
+            ? $"Copia semanal: frágiles sin meses nuevos en la aplicación, en {ruta}"
+            : $"Copia semanal: frágiles con la(s) hoja(s) nueva(s) {string.Join(", ", hojas)} en {ruta}");
+    }
+    catch (Exception ex)
+    {
+        Log("ERROR en la copia semanal de frágiles: " + ex.Message);
+        todoBien = false;
+    }
+
     if (!args.Contains("--sin-base"))
     try
     {
