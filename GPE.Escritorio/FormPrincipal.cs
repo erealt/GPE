@@ -54,9 +54,9 @@ public class FormPrincipal : Form
         if (Sesion.VeCalidad) PrepararAvisoMantenimiento();
     }
 
-    // Mantenimiento de instalaciones: un mes después de la última inspección (hecha el 2/12, el 2/1) a quien ve
-    // Calidad le sale un recuadro abajo a la derecha cada vez que abre GPE, hasta que se haga la siguiente.
-    // Como el de certificados: si hay otra ventana abierta, se espera.
+    // Mantenimiento de instalaciones y frágiles: un mes después de la última inspección (hecha el 2/12, el 2/1) a
+    // quien ve Calidad le sale un recuadro abajo a la derecha cada vez que abre GPE, hasta que se haga la siguiente.
+    // Si tocan los dos, un solo recuadro con los dos textos. Como el de certificados: si hay otra ventana abierta, se espera.
     private bool avisoMantenimientoPendiente;
 
     private void PrepararAvisoMantenimiento()
@@ -72,19 +72,23 @@ public class FormPrincipal : Form
             || Application.OpenForms.Cast<Form>().Any(f => f != this && f != avisoAcciones)) return;
         avisoMantenimientoPendiente = false;
 
-        string? texto;
+        var tocan = new List<(ControlMensual Control, string Texto)>();
         try
         {
-            texto = new MantenimientoServicio().AvisoInspeccion();
+            foreach (var control in ControlMensual.Todos)
+                if (new MantenimientoServicio(control).AvisoInspeccion() is string texto)
+                    tocan.Add((control, texto));
         }
         catch (DbException)
         {
             return;
         }
-        if (texto == null) return;
+        if (tocan.Count == 0) return;
 
-        var aviso = new FormAvisoEsquina("Mantenimiento de instalaciones", texto, seQuitaSolo: false);
-        aviso.VerPulsado += (s, e) => Mostrar(modulos.First(m => m.Nombre == "Mantenimiento"));
+        // "Ver" abre el primero que toca
+        var aviso = new FormAvisoEsquina(tocan.Count == 1 ? tocan[0].Control.Titulo : "Revisiones mensuales",
+            string.Join("\n\n", tocan.Select(t => t.Texto)), seQuitaSolo: false);
+        aviso.VerPulsado += (s, e) => Mostrar(modulos.First(m => m.Nombre == tocan[0].Control.NombreModulo));
         aviso.MostrarEn(this);
     }
 
@@ -252,10 +256,11 @@ public class FormPrincipal : Form
                 ModuloInicio.ResumenRutina,
                 () => new ModuloRutinaCalidad()));
 
-            lista.Add(new Modulo("Mantenimiento",
-                "Control mensual de las instalaciones por zonas (MT-RG21).",
-                ModuloInicio.ResumenMantenimiento,
-                () => new ModuloMantenimiento()));
+            foreach (var control in ControlMensual.Todos)
+                lista.Add(new Modulo(control.NombreModulo,
+                    control.Descripcion,
+                    () => ModuloInicio.ResumenControlMensual(control),
+                    () => new ModuloMantenimiento(control)));
 
             lista.Add(new Modulo("Control de agua",
                 "Cloro y organolépticos de los puntos de agua (MT-RG09).",

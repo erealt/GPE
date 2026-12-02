@@ -664,11 +664,19 @@ label.boton-foto.secundario { color: var(--texto); border-color: var(--borde); }
 /* ---------- Mantenimiento de instalaciones (/mantenimiento): un mes, por zonas ---------- */
 
 .mant-filtros label { min-width: 200px; }
-.mant-cuenta { margin-left: 6px; font-size: 12px; font-weight: 600; opacity: .7; }
+/* Nombres de zona largos (los de frágiles): en dos líneas si no caben */
+.mant-zonas .revision { height: auto; min-height: 42px; padding-top: 6px; padding-bottom: 6px; white-space: normal; line-height: 1.2; }
+.mant-elemento { display: block; margin-bottom: 12px; }
+.mant-observacion { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; resize: vertical; font: inherit; }
+.mant-elemento select { display: block; width: 100%; margin-top: 4px; }
+.mant-cuenta { white-space: nowrap; margin-left: 6px; font-size: 12px; font-weight: 600; opacity: .7; }
 .mant-lista { display: flex; flex-direction: column; gap: 10px; }
+.mant-grupo { margin: 10px 0 0; font-size: 14px; letter-spacing: .02em; color: var(--suave); }
 .mant-requisito { padding: 12px 14px; margin: 0; }
 .mant-requisito.mant-incorrecto { border-left: 6px solid var(--error); }
-.mant-texto { margin: 0 0 10px; font-weight: 600; line-height: 1.3; }
+/* Los textos de frágiles llevan saltos de línea, como en las celdas del Excel */
+.mant-texto { margin: 0 0 10px; font-weight: 600; line-height: 1.3; white-space: pre-line; }
+.mant-grupo { white-space: pre-line; }
 .mant-requisito .estados { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mant-requisito .estado { height: 48px; border: 2px solid var(--borde); background: white; color: var(--texto); font-size: 15px; }
 .mant-requisito .estado.ok, .mant-requisito .estado.no { border-color: currentColor; }

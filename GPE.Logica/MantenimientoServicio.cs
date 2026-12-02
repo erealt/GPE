@@ -1,12 +1,21 @@
-using GPE.Datos;
+﻿using GPE.Datos;
 
 namespace GPE.Logica;
 
-// Mantenimiento de instalaciones (Excel MT-RG21): una inspección al mes, por zonas. Cada requisito queda
-// correcto o incorrecto ese mes. Se guarda al marcar, sin botón "Guardar".
+// Controles de una inspección al mes, por zonas: el mantenimiento de instalaciones (Excel MT-RG21) y el
+// control de frágiles (Excel CP-RG02). Cada fila queda correcta o incorrecta ese mes. Se guarda al marcar,
+// sin botón "Guardar".
 public class MantenimientoServicio
 {
-    private readonly MantenimientoRepositorio repositorio = new();
+    private readonly MantenimientoRepositorio repositorio;
+
+    public ControlMensual Control { get; }
+
+    public MantenimientoServicio(ControlMensual control)
+    {
+        Control = control;
+        repositorio = new MantenimientoRepositorio(control.Prefijo);
+    }
 
     public static readonly string[] Estados = { EstadoCasilla.Correcto, EstadoCasilla.NoCorrecto };
 
@@ -35,7 +44,7 @@ public class MantenimientoServicio
     {
         var ultima = repositorio.UltimaInspeccion()?.Date;
         if (ultima == null || ultima.Value.AddMonths(1) > DateTime.Today) return null;
-        return $"Toca la inspección mensual de las instalaciones (MT-RG21): la última fue el {ultima:dd/MM/yyyy}.";
+        return $"Toca {Control.QueToca} ({Control.Codigo}): la última fue el {ultima:dd/MM/yyyy}.";
     }
 
     // Día que se pone a la inspección de un mes al marcar la primera casilla: hoy si es ese mes;
@@ -69,13 +78,27 @@ public class MantenimientoServicio
         repositorio.CambiarFecha(PrimerDia(mes), fecha, usuarioId);
     }
 
-    public static NoConformidad BorradorIncidencia(DateTime fecha, MantZona zona, MantRequisito requisito) =>
+    public NoConformidad BorradorIncidencia(DateTime fecha, MantZona zona, MantRequisito requisito) =>
         new(Id: 0, TipoRegistro: TipoRegistro.Incidencia, Numero: null, FechaDetectado: fecha.Date,
             Origen: null, Seccion: "INSTALACIONES", Tipo: null,
-            Problema: $"Mantenimiento de instalaciones (MT-RG21), {zona.Nombre}: {requisito.Nombre} INCORRECTO.",
+            Problema: $"{Control.Titulo} ({Control.Codigo}), {zona.Nombre}: "
+                + (requisito.Grupo != null ? $"{requisito.Grupo}, " : "") + $"{requisito.Nombre} INCORRECTO.",
             DescripcionCausa: null, FechaPrevista: null, FechaFin: null,
             Cliente: null, Proveedor: null, McPccBpm: null, Parametro: "Mantenimiento", Operario: null,
             CapituloNorma: null, AnalisisCausaRaiz: null, CosteEconomico: null, HorasManoObra: null);
+
+    public const int LargoObservacion = 1000;
+
+    // Observación de una casilla ya marcada (correcto o incorrecto). Vacía = se quita.
+    public void GuardarObservacion(int requisitoId, DateTime mes, string? observacion)
+    {
+        Usuario();
+        string? texto = string.IsNullOrWhiteSpace(observacion) ? null : observacion.Trim();
+        if (texto?.Length > LargoObservacion)
+            throw new ReglaNegocioException($"La observación no puede pasar de {LargoObservacion} caracteres.");
+        if (!repositorio.GuardarObservacion(requisitoId, PrimerDia(mes), texto))
+            throw new ReglaNegocioException("Marca primero correcto o incorrecto; después se puede escribir la observación.");
+    }
 
     public void Vincular(int requisitoId, DateTime mes, int noConformidadId)
     {

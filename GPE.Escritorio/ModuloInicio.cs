@@ -187,11 +187,11 @@ public class ModuloInicio : UserControl
         }
     }
 
-    public static string? ResumenMantenimiento()
+    public static string? ResumenControlMensual(ControlMensual control)
     {
         try
         {
-            return new MantenimientoServicio().ResumenMes();
+            return new MantenimientoServicio(control).ResumenMes();
         }
         catch (DbException)
         {

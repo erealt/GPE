@@ -1,12 +1,13 @@
-using GPE.Datos;
+﻿using GPE.Datos;
 using GPE.Logica;
 using System.Data.Common;
 
 namespace GPE.Escritorio;
 
-// Mantenimiento de instalaciones (Excel MT-RG21): una inspección al mes. Una pestaña por zona y, dentro,
-// los requisitos en filas y los meses del año en columnas, como la hoja. Cada casilla, correcto o incorrecto;
-// desde una incorrecta se abre la incidencia, como en la rutina de calidad. Se guarda al marcar.
+// Controles de una inspección al mes por zonas, según el ControlMensual: mantenimiento de instalaciones
+// (Excel MT-RG21) y frágiles (Excel CP-RG02). Una pestaña por zona y, dentro, las filas de la hoja y los meses
+// del año en columnas. Cada casilla, correcto o incorrecto; desde una incorrecta se abre la incidencia, como
+// en la rutina de calidad. Se guarda al marcar.
 public class ModuloMantenimiento : UserControl
 {
     private const int AnchoRequisitoMinimo = 360;
@@ -16,7 +17,10 @@ public class ModuloMantenimiento : UserControl
         .Max(m => TextRenderer.MeasureText(NombreMes(new DateTime(2000, m, 1)), Tema.FuenteEtiqueta).Width) + 14;
     private const string ClaveIncidencia = "INCIDENCIA";
 
-    private readonly MantenimientoServicio servicio = new();
+    private const int AnchoGrupo = 230;
+
+    private readonly ControlMensual control;
+    private readonly MantenimientoServicio servicio;
     private PlantillaMantenimiento plantilla = new(new(), new());
     private int anio = DateTime.Today.Year;
     private int zonaId;
@@ -31,8 +35,10 @@ public class ModuloMantenimiento : UserControl
 
     private static readonly Color FondoMesActual = Color.FromArgb(250, 248, 255);
 
-    public ModuloMantenimiento()
+    public ModuloMantenimiento(ControlMensual control)
     {
+        this.control = control;
+        servicio = new MantenimientoServicio(control);
         Dock = DockStyle.Fill;
         Controls.Add(CrearContenido());
         Load += (s, e) => Cargar(recargarPlantilla: true);
@@ -50,34 +56,80 @@ public class ModuloMantenimiento : UserControl
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 95));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 80));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));   // pestañas: si no caben, en varias filas
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));   // filtro por elemento (solo frágiles)
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowCount = 6;
 
         pestanas.Dock = DockStyle.Fill;
-        pestanas.WrapContents = false;
-        pestanas.Padding = new Padding(0, 6, 0, 0);
+        pestanas.AutoSize = true;
+        pestanas.WrapContents = true;
+        pestanas.Padding = new Padding(0, 6, 0, 6);
 
         layout.Controls.Add(CrearCabecera(), 0, 0);
         layout.Controls.Add(CrearBarra(), 0, 1);
         layout.Controls.Add(CrearLeyenda(), 0, 2);
         layout.Controls.Add(pestanas, 0, 3);
-        layout.Controls.Add(ConfigurarGrid(), 0, 4);
+        if (control.ColumnaGrupo != null) layout.Controls.Add(CrearFiltroElemento(), 0, 4);
+        layout.Controls.Add(ConfigurarGrid(), 0, 5);
         return layout;
     }
 
-    private static Control CrearCabecera()
+    // Filtro por elemento (LINEA 1, AWEMA MINI 2...) de la zona elegida
+    private const string TodosLosElementos = "Todos";
+    private readonly ComboBox cmbElemento = new();
+    private string? elemento;          // null = todos
+    private int zonaDeLosElementos = -1;
+    private bool llenandoElementos;
+
+    private Control CrearFiltroElemento()
+    {
+        cmbElemento.Width = 420;
+        cmbElemento.DropDownStyle = ComboBoxStyle.DropDownList;
+        cmbElemento.MaxDropDownItems = 25;
+        cmbElemento.SelectedIndexChanged += (s, e) =>
+        {
+            if (llenandoElementos) return;
+            elemento = cmbElemento.SelectedItem as string is string elegido && elegido != TodosLosElementos ? elegido : null;
+            grid.ClearSelection();
+            Construir();
+        };
+        var panel = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8) };
+        panel.Controls.Add(Componentes.CampoFiltro(
+            char.ToUpper(control.ColumnaGrupo![0]) + control.ColumnaGrupo[1..].ToLower(), cmbElemento));
+        return panel;
+    }
+
+    // Al cambiar de zona, sus elementos; el elegido se mantiene si sigue en la lista
+    private void LlenarElementos()
+    {
+        if (control.ColumnaGrupo == null) return;
+        var grupos = plantilla.Requisitos.Where(r => r.ZonaId == zonaId && r.Grupo != null)
+            .Select(r => r.Grupo!).Distinct().ToList();
+        if (zonaDeLosElementos != zonaId || (elemento != null && !grupos.Contains(elemento))) elemento = null;
+        zonaDeLosElementos = zonaId;
+
+        llenandoElementos = true;
+        cmbElemento.Items.Clear();
+        cmbElemento.Items.Add(TodosLosElementos);
+        cmbElemento.Items.AddRange(grupos.ToArray<object>());
+        cmbElemento.SelectedItem = elemento ?? TodosLosElementos;
+        llenandoElementos = false;
+    }
+
+    private Control CrearCabecera()
     {
         var titulos = new Panel { Dock = DockStyle.Fill };
         titulos.Controls.Add(new Label
         {
-            Text = "Control mensual de las instalaciones, por zonas (MT-RG21).",
+            Text = control.Descripcion,
             Dock = DockStyle.Top,
             Height = 28,
             ForeColor = Tema.Suave
         });
         titulos.Controls.Add(new Label
         {
-            Text = "Mantenimiento de instalaciones",
+            Text = control.Titulo,
             Dock = DockStyle.Top,
             Height = 50,
             Font = Tema.FuenteTitulo,
@@ -140,7 +192,7 @@ public class ModuloMantenimiento : UserControl
         return barra;
     }
 
-    private static Control CrearLeyenda()
+    private Control CrearLeyenda()
     {
         var leyenda = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 10, 0, 0) };
         foreach (string estado in MantenimientoServicio.Estados)
@@ -159,7 +211,9 @@ public class ModuloMantenimiento : UserControl
         }
         leyenda.Controls.Add(new Label
         {
-            Text = "Pulsa una casilla y elige; se guarda en el momento.",
+            Text = control.ConObservaciones
+                ? "Pulsa una casilla y elige; se guarda en el momento. Esquina morada: tiene observaciones."
+                : "Pulsa una casilla y elige; se guarda en el momento.",
             AutoSize = true,
             ForeColor = Tema.Suave,
             Font = Tema.FuentePequena,
@@ -186,7 +240,7 @@ public class ModuloMantenimiento : UserControl
                 FlatStyle = FlatStyle.Flat,
                 TextAlign = ContentAlignment.MiddleCenter,
                 Size = new Size(TextRenderer.MeasureText(zona.Nombre, Tema.FuenteOpcionElegida).Width + 40, 44),
-                Margin = new Padding(0, 0, 6, 0),
+                Margin = new Padding(0, 0, 6, 6),
                 Cursor = Cursors.Hand,
                 Checked = id == zonaId
             };
@@ -243,16 +297,35 @@ public class ModuloMantenimiento : UserControl
         grid.Rows.Clear();
         grid.Columns.Clear();
 
+        // Frágiles: la columna ELEMENTO, escrita solo en la primera fila de cada uno, como las celdas combinadas de la hoja
+        if (control.ColumnaGrupo != null)
+        {
+            var grupo = new DataGridViewTextBoxColumn
+            {
+                HeaderText = control.ColumnaGrupo,
+                Width = AnchoGrupo,
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
+                SortMode = DataGridViewColumnSortMode.NotSortable
+            };
+            grupo.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+            grupo.DefaultCellStyle.Font = Tema.FuentePequenaNegrita;
+            grupo.DefaultCellStyle.BackColor = Tema.CabeceraTabla;
+            grupo.DefaultCellStyle.SelectionBackColor = Tema.CabeceraTabla;
+            grupo.DefaultCellStyle.Padding = new Padding(10, 6, 8, 6);
+            grupo.HeaderCell.Style.Padding = new Padding(10, 0, 4, 0);
+            grid.Columns.Add(grupo);
+        }
+
         var requisito = new DataGridViewTextBoxColumn
         {
-            HeaderText = "REQUISITOS",
+            HeaderText = control.ColumnaFilas,
             AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
             MinimumWidth = AnchoRequisitoMinimo,
             Frozen = false,
             SortMode = DataGridViewColumnSortMode.NotSortable
         };
         requisito.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-        requisito.DefaultCellStyle.Font = Tema.FuentePequenaNegrita;
+        requisito.DefaultCellStyle.Font = control.ColumnaGrupo != null ? Tema.FuentePequena : Tema.FuentePequenaNegrita;
         requisito.DefaultCellStyle.BackColor = Tema.CabeceraTabla;
         requisito.DefaultCellStyle.SelectionBackColor = Tema.CabeceraTabla;
         requisito.DefaultCellStyle.Padding = new Padding(10, 6, 8, 6);
@@ -274,11 +347,20 @@ public class ModuloMantenimiento : UserControl
             grid.Columns.Add(columna);
         }
 
-        foreach (var r in plantilla.Requisitos.Where(r => r.ZonaId == zonaId))
+        LlenarElementos();
+        string? grupoAnterior = null;
+        foreach (var r in plantilla.Requisitos.Where(r => r.ZonaId == zonaId && (elemento == null || r.Grupo == elemento)))
         {
             var fila = new DataGridViewRow { Tag = r };
             fila.CreateCells(grid);
-            fila.Cells[0].Value = r.Nombre;
+            if (control.ColumnaGrupo != null)
+            {
+                // Los saltos de línea de las celdas del Excel; la tabla de Windows necesita "\r\n"
+                fila.Cells[0].Value = r.Grupo != grupoAnterior ? r.Grupo?.ReplaceLineEndings("\r\n") : "";
+                fila.Cells[1].Value = r.Nombre.ReplaceLineEndings("\r\n");
+                grupoAnterior = r.Grupo;
+            }
+            else fila.Cells[0].Value = r.Nombre;
             grid.Rows.Add(fila);
         }
 
@@ -341,10 +423,16 @@ public class ModuloMantenimiento : UserControl
         TextRenderer.DrawText(g, texto, Tema.FuenteEtiqueta, r, colorTexto,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        // Esquina morada si tiene observación, como el comentario de la rutina
+        if (resultado?.Observacion != null)
+        {
+            using var esquina = new SolidBrush(Tema.Acento);
+            g.FillPolygon(esquina, new[] { new Point(r.Right - 10, r.Top), new Point(r.Right - 1, r.Top), new Point(r.Right - 1, r.Top + 9) });
+        }
         // Punto azul si se abrió una incidencia desde la casilla, como en la rutina
         if (resultado?.NoConformidadId != null)
         {
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             using var marca = new SolidBrush(Color.FromArgb(30, 80, 170));
             g.FillEllipse(marca, r.Right - 11, r.Bottom - 11, 7, 7);
         }
@@ -383,12 +471,14 @@ public class ModuloMantenimiento : UserControl
     private string TextoAyuda(int fila, int columna)
     {
         if (Casilla(fila, columna) is not var (requisito, mes)) return "";
-        string titulo = $"{requisito.Nombre}\n{mes.ToString("MMMM yyyy", Componentes.Es)}";
+        string titulo = $"{Etiqueta(requisito)}\n{mes.ToString("MMMM yyyy", Componentes.Es)}";
         if (resultados.TryGetValue((requisito.Id, mes), out var resultado))
         {
             string texto = $"{titulo}: {MantenimientoServicio.NombreEstado(resultado.Estado)} · marcado por {resultado.MarcadoPor}";
             if (resultado.NoConformidadId != null)
                 texto += $"\nIncidencia {resultado.NumeroIncidencia ?? "abierta"} (pulsa la casilla para verla)";
+            if (resultado.Observacion != null)
+                texto += $"\nObservaciones: {resultado.Observacion}";
             return texto;
         }
         return HaLlegado(mes) ? $"{titulo}: sin marcar" : $"{titulo}: todavía no ha llegado";
@@ -413,6 +503,11 @@ public class ModuloMantenimiento : UserControl
             return;
         }
         var resultado = resultados.GetValueOrDefault((requisito.Id, mes));
+        if (control.ConObservaciones)
+        {
+            ElegirMarcaConObservacion(requisito, mes, fila, columna, resultado);
+            return;
+        }
         var opciones = MantenimientoServicio.Estados
             .Select(e => (e, $"{Simbolo(e)}  {MantenimientoServicio.NombreEstado(e)}", true)).ToList();
         if (resultado?.NoConformidadId != null)
@@ -420,7 +515,7 @@ public class ModuloMantenimiento : UserControl
         else if (resultado?.Estado == EstadoCasilla.NoCorrecto)
             opciones.Add((ClaveIncidencia, "Abrir incidencia…", true));
 
-        var panel = new ElegirOpcion($"{requisito.Nombre} · {mes.ToString("MMMM yyyy", Componentes.Es)}",
+        var panel = new ElegirOpcion($"{Etiqueta(requisito)} · {mes.ToString("MMMM yyyy", Componentes.Es)}",
             opciones, resultado?.Estado, textoQuitar: resultado != null ? "Quitar" : null);
         var celda = grid.GetCellDisplayRectangle(columna, fila, false);
         panel.Abrir(this, grid.PointToScreen(new Point(celda.Left, celda.Bottom)), () =>
@@ -435,6 +530,54 @@ public class ModuloMantenimiento : UserControl
             else if (panel.Elegida is string elegida) Marcar(new[] { (requisito.Id, mes) }, elegida);
         });
     }
+
+    // Frágiles: el panel lleva también la observación de la casilla; se guarda al cerrarlo
+    private void ElegirMarcaConObservacion(MantRequisito requisito, DateTime mes, int fila, int columna, MantResultado? resultado)
+    {
+        string? incidencia = resultado?.NoConformidadId != null ? $"Ver incidencia {resultado.NumeroIncidencia}"
+            : resultado?.Estado == EstadoCasilla.NoCorrecto ? "Abrir incidencia…" : null;
+        var panel = new PanelCasillaMensual($"{Etiqueta(requisito)} · {mes.ToString("MMMM yyyy", Componentes.Es)}",
+            resultado?.Estado, resultado?.Observacion, incidencia);
+        var celda = grid.GetCellDisplayRectangle(columna, fila, false);
+        panel.Abrir(this, grid.PointToScreen(new Point(celda.Left, celda.Bottom)), () =>
+        {
+            if (panel.Quitar)
+            {
+                Marcar(new[] { (requisito.Id, mes) }, null);
+                return;
+            }
+            if (panel.Estado != null && !Marcar(new[] { (requisito.Id, mes) }, panel.Estado)) return;
+            if (panel.CambioObservacion) GuardarObservacion(requisito, mes, panel.Observacion);
+            if (panel.PideIncidencia)
+            {
+                // Se abre cuando el panel ya se ha cerrado del todo
+                if (resultado?.NoConformidadId is int ncId) BeginInvoke(() => VerIncidencia(ncId));
+                else BeginInvoke(() => AbrirIncidencia(requisito, mes));
+            }
+        });
+    }
+
+    private void GuardarObservacion(MantRequisito requisito, DateTime mes, string? texto)
+    {
+        try
+        {
+            servicio.GuardarObservacion(requisito.Id, mes, texto);
+        }
+        catch (ReglaNegocioException ex)
+        {
+            Mensajes.Aviso(this, "Observación sin guardar", ex.Message);
+            return;
+        }
+        catch (DbException ex)
+        {
+            Mensajes.ErrorBaseDatos(this, "No se pudo guardar la observación.", ex);
+            return;
+        }
+        Cargar(recargarPlantilla: false);
+    }
+
+    // "BAÑADORA · Interior: 2 luminarias" en frágiles; el requisito tal cual en mantenimiento
+    private static string Etiqueta(MantRequisito r) => r.Grupo != null ? $"{r.Grupo} · {r.Nombre}" : r.Nombre;
 
     private static string Simbolo(string estado) => estado == EstadoCasilla.NoCorrecto ? "✗" : "✓";
 
@@ -463,10 +606,11 @@ public class ModuloMantenimiento : UserControl
     }
 
     // Pone correcto o incorrecto (null = quitar) en las casillas que cambian, y se guarda en el momento
-    private void Marcar(IReadOnlyCollection<(int RequisitoId, DateTime Mes)> casillas, string? estado)
+    // false si no se ha podido guardar
+    private bool Marcar(IReadOnlyCollection<(int RequisitoId, DateTime Mes)> casillas, string? estado)
     {
         var cambian = casillas.Where(c => resultados.GetValueOrDefault(c)?.Estado != estado).ToList();
-        if (cambian.Count == 0) return;
+        if (cambian.Count == 0) return true;
 
         // Una casilla con incidencia no se deja en blanco: se perdería a qué incidencia lleva
         if (estado == null && cambian.Any(c => resultados.GetValueOrDefault(c)?.NoConformidadId != null))
@@ -475,10 +619,10 @@ public class ModuloMantenimiento : UserControl
             {
                 Mensajes.Aviso(this, "Casilla con incidencia",
                     "Esta casilla tiene una incidencia abierta desde ella. Se puede cambiar a correcto, pero no dejarla en blanco.");
-                return;
+                return false;
             }
             cambian = cambian.Where(c => resultados.GetValueOrDefault(c)?.NoConformidadId == null).ToList();
-            if (cambian.Count == 0) return;
+            if (cambian.Count == 0) return false;
         }
 
         try
@@ -488,14 +632,15 @@ public class ModuloMantenimiento : UserControl
         catch (ReglaNegocioException ex)
         {
             Mensajes.Aviso(this, "No se puede marcar", ex.Message);
-            return;
+            return false;
         }
         catch (DbException ex)
         {
-            Mensajes.ErrorBaseDatos(this, "No se pudo guardar el mantenimiento.", ex);
-            return;
+            Mensajes.ErrorBaseDatos(this, "No se pudo guardar la marca.", ex);
+            return false;
         }
         Cargar(recargarPlantilla: false);   // así sale también la fecha de la inspección si era la primera casilla del mes
+        return true;
     }
 
     private void AbrirIncidencia(MantRequisito requisito, DateTime mes)
@@ -504,7 +649,7 @@ public class ModuloMantenimiento : UserControl
         var fecha = inspecciones.GetValueOrDefault(mes)?.Fecha ?? MantenimientoServicio.FechaPropuesta(mes);
 
         int ncId;
-        using (var ficha = new FormNoConformidad(null, MantenimientoServicio.BorradorIncidencia(fecha, zona, requisito)))
+        using (var ficha = new FormNoConformidad(null, servicio.BorradorIncidencia(fecha, zona, requisito)))
         {
             if (ficha.ShowDialog(this) != DialogResult.OK) return;
             ncId = ficha.IdGuardado;
@@ -557,7 +702,7 @@ public class ModuloMantenimiento : UserControl
         }
         catch (DbException ex)
         {
-            Mensajes.ErrorBaseDatos(this, "No se pudo cargar el mantenimiento de la base de datos.", ex);
+            Mensajes.ErrorBaseDatos(this, $"No se pudo cargar de la base de datos: {control.Titulo}.", ex);
             return;
         }
 

@@ -57,6 +57,12 @@ CREATE TABLE MANT_RESULTADO (
     CONSTRAINT FK_mant_resultado_nc FOREIGN KEY (no_conformidad_id) REFERENCES NO_CONFORMIDAD(id),
     CONSTRAINT FK_mant_resultado_usuario FOREIGN KEY (creado_por) REFERENCES USUARIO(id)
 );
+
+-- Columnas del control de frágiles, que usa el mismo programa: en esta hoja se quedan vacías
+IF COL_LENGTH('MANT_REQUISITO', 'grupo') IS NULL
+    ALTER TABLE MANT_REQUISITO ADD grupo NVARCHAR(200) NULL;
+IF COL_LENGTH('MANT_RESULTADO', 'observacion') IS NULL
+    ALTER TABLE MANT_RESULTADO ADD observacion NVARCHAR(1000) NULL;
 GO
 
 -- Historial: igual que los de la rutina
