@@ -70,6 +70,14 @@ public class MantenimientoRepositorio
         return new MantenimientoAnio(resultados, inspecciones);
     }
 
+    // Día de la última inspección (null si no hay ninguna)
+    public DateTime? UltimaInspeccion()
+    {
+        using var conexion = Conexion.Abrir();
+        using var comando = new SqlCommand("SELECT MAX(fecha) FROM MANT_INSPECCION;", conexion);
+        return comando.ExecuteScalar() is DateTime fecha ? fecha : null;
+    }
+
     // Cuántas casillas hay marcadas ese mes
     public int ContarMarcadas(DateTime mes)
     {

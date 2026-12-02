@@ -720,7 +720,7 @@ else
         {
             return;
         }
-        if (clave == null) return;
+        if (clave == null || clave.Contains("|mant|")) return;   // los de /mantenimiento son de esa página
 
         // Solo si es de esta persona y de hoy (casilla en NO o ya registrada); si no, ya no sirve
         var partes = clave.Split('|');

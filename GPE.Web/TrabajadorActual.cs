@@ -5,7 +5,7 @@ namespace GPE.Web;
 
 // Quién ha entrado en la web (lo guarda la cookie al entrar, en /acciones/iniciar-sesion).
 // Entran con su usuario del escritorio (tabla USUARIO) y sus roles deciden qué ven:
-// Trabajador, sus acciones; Calidad, el control diario y el de agua; Administración, todo (también
+// Trabajador, sus acciones; Calidad, el control diario, el de agua y el mantenimiento; Administración, todo (también
 // el DeCA); Almacén, la llegada y revisión de la mercancía. Transporte o sin rol no tienen nada
 // en la web y no pueden entrar.
 public static class TrabajadorActual
@@ -50,7 +50,7 @@ public static class TrabajadorActual
     // Si puede ver la página a la que iba después de entrar
     public static bool PuedeVer(ClaimsPrincipal usuario, string pagina) => pagina switch
     {
-        "/control" or "/agua" => VeControl(usuario),
+        "/control" or "/agua" or "/mantenimiento" => VeControl(usuario),
         "/almacen" => VeAlmacen(usuario),
         _ => VeAcciones(usuario)
     };

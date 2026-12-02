@@ -9,8 +9,12 @@ namespace GPE.Escritorio;
 // desde una incorrecta se abre la incidencia, como en la rutina de calidad. Se guarda al marcar.
 public class ModuloMantenimiento : UserControl
 {
-    private const int AnchoMes = 84, AnchoRequisitoMinimo = 360;
-    private const string ClaveIncidencia = "INCIDENCIA", ClaveTodoCorrecto = "TODO", ClaveFecha = "FECHA";
+    private const int AnchoRequisitoMinimo = 360;
+
+    // Todas las columnas igual de anchas, las que necesite el mes más largo (SEPTIEMBRE)
+    private static readonly int AnchoMes = Enumerable.Range(1, 12)
+        .Max(m => TextRenderer.MeasureText(NombreMes(new DateTime(2000, m, 1)), Tema.FuenteEtiqueta).Width) + 14;
+    private const string ClaveIncidencia = "INCIDENCIA";
 
     private readonly MantenimientoServicio servicio = new();
     private PlantillaMantenimiento plantilla = new(new(), new());
@@ -144,7 +148,7 @@ public class ModuloMantenimiento : UserControl
             var (fondo, texto) = Tema.ColorEstadoCasilla(estado);
             leyenda.Controls.Add(new Label
             {
-                Text = $"{OpcionesCasilla.Simbolo(estado)}  {MantenimientoServicio.NombreEstado(estado)} ({Tecla(estado)})",
+                Text = $"{Simbolo(estado)}  {MantenimientoServicio.NombreEstado(estado)} ({Tecla(estado)})",
                 AutoSize = true,
                 BackColor = fondo,
                 ForeColor = texto,
@@ -155,8 +159,7 @@ public class ModuloMantenimiento : UserControl
         }
         leyenda.Controls.Add(new Label
         {
-            Text = "Pulsa una casilla y elige; se guarda en el momento. Pulsa un mes para marcarlo entero " +
-                   "o cambiar la fecha de la inspección.",
+            Text = "Pulsa una casilla y elige; se guarda en el momento.",
             AutoSize = true,
             ForeColor = Tema.Suave,
             Font = Tema.FuentePequena,
@@ -229,11 +232,6 @@ public class ModuloMantenimiento : UserControl
             if (Casilla(e.RowIndex, e.ColumnIndex) is var (requisito, mes))
                 ElegirMarca(requisito, mes, e.RowIndex, e.ColumnIndex);
         };
-        grid.ColumnHeaderMouseClick += (s, e) =>
-        {
-            if (e.Button == MouseButtons.Left && grid.Columns[e.ColumnIndex].Tag is DateTime mes)
-                OpcionesMes(mes, e.ColumnIndex);
-        };
         grid.CellToolTipTextNeeded += (s, e) => e.ToolTipText = TextoAyuda(e.RowIndex, e.ColumnIndex);
         return grid;
     }
@@ -292,8 +290,8 @@ public class ModuloMantenimiento : UserControl
     private static string NombreMes(DateTime mes) => mes.ToString("MMMM", Componentes.Es).ToUpper();
 
     private string AyudaMes(DateTime mes) => inspecciones.TryGetValue(mes, out var inspeccion)
-        ? $"Inspección del {inspeccion.Fecha:dd/MM/yyyy} ({inspeccion.CreadoPor}). Pulsa para más opciones."
-        : mes > MantenimientoServicio.PrimerDia(DateTime.Today) ? "Todavía no ha llegado" : "Sin inspección. Pulsa para más opciones.";
+        ? $"Inspección del {inspeccion.Fecha:dd/MM/yyyy} ({inspeccion.CreadoPor})."
+        : mes > MantenimientoServicio.PrimerDia(DateTime.Today) ? "Todavía no ha llegado" : "Sin inspección";
 
     private MantRequisito? Requisito(int fila) =>
         fila >= 0 && fila < grid.Rows.Count ? grid.Rows[fila].Tag as MantRequisito : null;
@@ -329,7 +327,7 @@ public class ModuloMantenimiento : UserControl
         if (resultado != null)
         {
             (fondo, colorTexto) = Tema.ColorEstadoCasilla(resultado.Estado);
-            texto = $"{OpcionesCasilla.Simbolo(resultado.Estado)} {MantenimientoServicio.NombreEstado(resultado.Estado)}";
+            texto = $"{Simbolo(resultado.Estado)} {MantenimientoServicio.NombreEstado(resultado.Estado)}";
         }
         else if (seleccionada) fondo = Tema.AcentoSuave;
 
@@ -416,7 +414,7 @@ public class ModuloMantenimiento : UserControl
         }
         var resultado = resultados.GetValueOrDefault((requisito.Id, mes));
         var opciones = MantenimientoServicio.Estados
-            .Select(e => (e, $"{OpcionesCasilla.Simbolo(e)}  {MantenimientoServicio.NombreEstado(e)}", true)).ToList();
+            .Select(e => (e, $"{Simbolo(e)}  {MantenimientoServicio.NombreEstado(e)}", true)).ToList();
         if (resultado?.NoConformidadId != null)
             opciones.Add((ClaveIncidencia, $"Ver incidencia {resultado.NumeroIncidencia}", true));
         else if (resultado?.Estado == EstadoCasilla.NoCorrecto)
@@ -438,29 +436,7 @@ public class ModuloMantenimiento : UserControl
         });
     }
 
-    // Al pulsar un mes: todo correcto (lo que esté en blanco en esta zona) o cambiar la fecha de la inspección
-    private void OpcionesMes(DateTime mes, int columna)
-    {
-        if (!HaLlegado(mes))
-        {
-            Mensajes.Aviso(this, "Mes sin llegar", "No se puede marcar un mes que todavía no ha llegado.");
-            return;
-        }
-        var vacias = grid.Rows.Cast<DataGridViewRow>().Select(f => f.Tag).OfType<MantRequisito>()
-            .Where(r => !resultados.ContainsKey((r.Id, mes))).Select(r => (r.Id, mes)).ToList();
-        var opciones = new List<(string, string, bool)>
-        {
-            (ClaveTodoCorrecto, vacias.Count > 0 ? $"✓  Correcto lo que está en blanco ({vacias.Count})" : "✓  No hay nada en blanco", vacias.Count > 0),
-            (ClaveFecha, "Fecha de la inspección…", true)
-        };
-        var panel = new ElegirOpcion($"{mes.ToString("MMMM yyyy", Componentes.Es)} · {ZonaActual?.Nombre}", opciones, null);
-        var cabecera = grid.GetCellDisplayRectangle(columna, -1, false);
-        panel.Abrir(this, grid.PointToScreen(new Point(cabecera.Left, cabecera.Bottom)), () =>
-        {
-            if (panel.Elegida == ClaveTodoCorrecto) Marcar(vacias, EstadoCasilla.Correcto);
-            else if (panel.Elegida == ClaveFecha) BeginInvoke(() => CambiarFecha(mes));
-        });
-    }
+    private static string Simbolo(string estado) => estado == EstadoCasilla.NoCorrecto ? "✗" : "✓";
 
     private MantZona? ZonaActual => plantilla.Zonas.FirstOrDefault(z => z.Id == zonaId);
 
@@ -520,28 +496,6 @@ public class ModuloMantenimiento : UserControl
             return;
         }
         Cargar(recargarPlantilla: false);   // así sale también la fecha de la inspección si era la primera casilla del mes
-    }
-
-    private void CambiarFecha(DateTime mes)
-    {
-        var actual = inspecciones.GetValueOrDefault(mes)?.Fecha ?? MantenimientoServicio.FechaPropuesta(mes);
-        using var formulario = new FormFechaInspeccion(mes, actual);
-        if (formulario.ShowDialog(this) != DialogResult.OK) return;
-        try
-        {
-            servicio.CambiarFecha(mes, formulario.Fecha);
-        }
-        catch (ReglaNegocioException ex)
-        {
-            Mensajes.Aviso(this, "No se puede cambiar", ex.Message);
-            return;
-        }
-        catch (DbException ex)
-        {
-            Mensajes.ErrorBaseDatos(this, "No se pudo guardar la fecha de la inspección.", ex);
-            return;
-        }
-        Cargar(recargarPlantilla: false);
     }
 
     private void AbrirIncidencia(MantRequisito requisito, DateTime mes)
@@ -653,43 +607,4 @@ public class ModuloMantenimiento : UserControl
 
     private static string Incorrectos(int n) => n == 0 ? "" : $"  ·  {n} {(n == 1 ? "incorrecto" : "incorrectos")}";
 
-    // Ventanita para la fecha de la inspección de un mes (solo días de ese mes, hasta hoy)
-    private sealed class FormFechaInspeccion : Form
-    {
-        private readonly DateTimePicker dtpFecha = new();
-        public DateTime Fecha => dtpFecha.Value.Date;
-
-        public FormFechaInspeccion(DateTime mes, DateTime actual)
-        {
-            Text = "Fecha de la inspección";
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            StartPosition = FormStartPosition.CenterParent;
-            AutoSize = true;
-            AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            BackColor = Tema.Fondo;
-            Font = Tema.Fuente;
-
-            var ultimo = mes.AddMonths(1).AddDays(-1);
-            dtpFecha.Format = DateTimePickerFormat.Short;
-            dtpFecha.MinDate = mes;
-            dtpFecha.MaxDate = ultimo < DateTime.Today ? ultimo : DateTime.Today;
-            dtpFecha.Value = actual < dtpFecha.MinDate ? dtpFecha.MinDate : actual > dtpFecha.MaxDate ? dtpFecha.MaxDate : actual;
-            dtpFecha.Width = 160;
-
-            var layout = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, Padding = new Padding(30, 20, 30, 10) };
-            string nombre = mes.ToString("MMMM yyyy", Componentes.Es);
-            layout.Controls.Add(new CamposFormulario().Campo($"Día de la inspección de {nombre}", dtpFecha));
-
-            var btnGuardar = Tema.BotonPrincipal("Guardar", 130);
-            btnGuardar.DialogResult = DialogResult.OK;
-            var btnCancelar = Tema.BotonSecundario("Cancelar", 130);
-            btnCancelar.DialogResult = DialogResult.Cancel;
-            AcceptButton = btnGuardar;
-            CancelButton = btnCancelar;
-            layout.Controls.Add(Componentes.Acciones(btnGuardar, btnCancelar));
-            Controls.Add(layout);
-        }
-    }
 }

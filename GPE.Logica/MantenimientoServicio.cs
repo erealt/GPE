@@ -19,11 +19,23 @@ public class MantenimientoServicio
 
     public static DateTime PrimerDia(DateTime dia) => new(dia.Year, dia.Month, 1);
 
-    // "Este mes: sin hacer" o "Este mes: 80 revisados", para la tarjeta del inicio
-    public string ResumenMes()
+    // "Próxima: 02/01/2027" o "⚠ Toca desde el 02/01/2027", para la tarjeta del inicio
+    public string ResumenMes() => ProximaInspeccion() switch
     {
-        int marcadas = repositorio.ContarMarcadas(PrimerDia(DateTime.Today));
-        return marcadas == 0 ? "Este mes: sin hacer" : $"Este mes: {marcadas} {(marcadas == 1 ? "revisado" : "revisados")}";
+        null => "Sin inspecciones todavía",
+        DateTime proxima when proxima <= DateTime.Today => $"⚠ Toca desde el {proxima:dd/MM/yyyy}",
+        DateTime proxima => $"Próxima: {proxima:dd/MM/yyyy}"
+    };
+
+    // Un mes después de la última inspección: si se hizo el 2/12, el 2/1. null si no hay ninguna.
+    public DateTime? ProximaInspeccion() => repositorio.UltimaInspeccion()?.Date.AddMonths(1);
+
+    // Texto del aviso si ya ha pasado un mes desde la última inspección; null si todavía no toca
+    public string? AvisoInspeccion()
+    {
+        var ultima = repositorio.UltimaInspeccion()?.Date;
+        if (ultima == null || ultima.Value.AddMonths(1) > DateTime.Today) return null;
+        return $"Toca la inspección mensual de las instalaciones (MT-RG21): la última fue el {ultima:dd/MM/yyyy}.";
     }
 
     // Día que se pone a la inspección de un mes al marcar la primera casilla: hoy si es ese mes;

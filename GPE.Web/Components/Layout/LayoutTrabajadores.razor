@@ -22,7 +22,7 @@
                 <div class="menu-usuario">
                     <span class="suave">@TrabajadorActual.Nombre(context.User)</span>
                     @* Recarga entera: salir no es una página de Blazor *@
-                    <button class="secundario" @onclick='() => Navegacion.NavigateTo("acciones/salir" + (Seccion is "control" or "agua" or "almacen" ? "?volver=%2F" + Seccion : ""), forceLoad: true)'>Salir</button>
+                    <button class="secundario" @onclick='() => Navegacion.NavigateTo("acciones/salir" + (Seccion is "control" or "agua" or "mantenimiento" or "almacen" ? "?volver=%2F" + Seccion : ""), forceLoad: true)'>Salir</button>
                 </div>
 
                 @if (TrabajadorActual.VeAcciones(context.User))
@@ -33,6 +33,7 @@
                 {
                     <a class="@Activo("control")" href="control" @onclick="CerrarEnMovil">Control diario</a>
                     <a class="@Activo("agua")" href="agua" @onclick="CerrarEnMovil">Control de agua</a>
+                    <a class="@Activo("mantenimiento")" href="mantenimiento" @onclick="CerrarEnMovil">Mantenimiento</a>
                 }
                 @if (TrabajadorActual.VeAlmacen(context.User))
                 {
@@ -85,6 +86,8 @@
                 return "control";
             if (ruta.StartsWith("agua") || ruta.Contains("volver=%2Fagua", StringComparison.OrdinalIgnoreCase))
                 return "agua";
+            if (ruta.StartsWith("mantenimiento") || ruta.Contains("volver=%2Fmantenimiento", StringComparison.OrdinalIgnoreCase))
+                return "mantenimiento";
             if (ruta.StartsWith("almacen") || ruta.Contains("volver=%2Falmacen", StringComparison.OrdinalIgnoreCase))
                 return "almacen";
             if (ruta.StartsWith("acciones"))
@@ -97,6 +100,7 @@
     {
         "control" => "Control diario",
         "agua" => "Control de agua",
+        "mantenimiento" => "Mantenimiento",
         "acciones" => "Mis acciones",
         "almacen" => "Almacén",
         _ => "DeCA"
