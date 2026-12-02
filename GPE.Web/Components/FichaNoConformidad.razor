@@ -116,7 +116,8 @@
             @for (int p = 0; p < repartoMc.Count; p++)
             {
                 var (parametroBloque, marcadasBloque) = repartoMc[p];
-                if (parametroBloque == null && marcadasBloque.Count == 0) continue;
+                // Sin parámetro o un parámetro sin opciones (Instalaciones): sin bloque
+                if (marcadasBloque.Count == 0 && ParametrosIncidencia.Opciones(parametroBloque).Count == 0) continue;
                 var etiquetaMc = $"etiqueta-mc-pcc-bpm-{p}";
                 <div class="campo subgrupos" @key="@(parametroBloque ?? "")">
                     <span class="etiqueta-campo" id="@etiquetaMc">MC / PCC / BPM@(parametroBloque == null ? "" : $" · {parametroBloque}")</span>

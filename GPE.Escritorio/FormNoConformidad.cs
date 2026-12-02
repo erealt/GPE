@@ -500,9 +500,9 @@ public class FormNoConformidad : Form
         for (int i = 0; i < reparto.Count; i++)
         {
             var (parametro, marcadas) = reparto[i];
-            if (parametro == null && marcadas.Count == 0) continue;
             var opciones = ParametrosIncidencia.Opciones(parametro).ToList();
             opciones.AddRange(marcadas.Where(o => !opciones.Contains(o, StringComparer.OrdinalIgnoreCase)));
+            if (opciones.Count == 0) continue;   // sin parámetro o un parámetro sin opciones (Instalaciones)
             var selector = new SelectorOpciones { Varios = true };
             selector.Mostrar(opciones, VariasOpciones.Unir(marcadas));
             selector.Cambiado += (s, e) => hayCambios = true;
