@@ -355,7 +355,14 @@
     private Ficha f = new();
     private List<FilaAccion> acciones = new();
     private readonly List<ArchivoNuevo> fotos = new();
-    private int fotosGuardadas;   // las que ya tiene un registro guardado: se quedan, las nuevas se añaden
+    // Nombre y tamaño de cada foto tal como salió del móvil (antes de reducirla): así está en el
+    // borrador del móvil, y con eso se reconoce allí al quitarla
+    private readonly Dictionary<ArchivoNuevo, FotoEnMovil> origenFotos = new(ReferenceEqualityComparer.Instance);
+    private int fotosGuardadas;
+
+    // Las fotos de la cámara salen de varios MB: se reducen en el propio móvil antes de mandarlas,
+    // si no, con 3 o 4 la página se queda cargando mucho rato (y van igual de grandes en el correo)
+    private const int LadoMaximoFoto = 1920;   // las que ya tiene un registro guardado: se quedan, las nuevas se añaden
 
     // Lo que se guarda en el móvil (las fotos van aparte)
     private sealed record Guardado(Ficha Ficha, List<FilaAccion> Acciones);
@@ -470,13 +477,16 @@
         {
             var (nombre, tamano) = (enMovil[i].Nombre, enMovil[i].Tamano);
             // Ya está si la página no se recargó y llegó al servidor
-            if (fotos.Any(x => x.NombreArchivo == nombre && x.Contenido.Length == tamano)) continue;
-            if (NoConformidadServicio.ErrorFoto(nombre, tamano) != null) continue;
-            var referencia = await JS.InvokeAsync<IJSStreamReference>("gpe.borradorNc.foto", ClaveBorrador, i);
+            if (origenFotos.Values.Contains(enMovil[i])) continue;
+            if (NoConformidadServicio.ErrorFoto(nombre, 0) != null) continue;
+            // El móvil la devuelve ya reducida (en JPG)
+            var referencia = await JS.InvokeAsync<IJSStreamReference>("gpe.borradorNc.foto", ClaveBorrador, i, LadoMaximoFoto);
             await using var flujo = await referencia.OpenReadStreamAsync(NoConformidadServicio.TamanoMaximoFoto);
             using var memoria = new MemoryStream();
             await flujo.CopyToAsync(memoria);
-            fotos.Add(new ArchivoNuevo(nombre, memoria.ToArray()));
+            var foto = new ArchivoNuevo(Path.ChangeExtension(nombre, ".jpg"), memoria.ToArray());
+            fotos.Add(foto);
+            origenFotos[foto] = enMovil[i];
             hay = true;
         }
 
@@ -532,10 +542,11 @@
     private async Task QuitarFoto(ArchivoNuevo foto)
     {
         fotos.Remove(foto);
+        if (!origenFotos.Remove(foto, out var origen)) origen = new FotoEnMovil(foto.NombreArchivo, foto.Contenido.Length);
         if (ClaveBorrador == null) return;
         try
         {
-            await JS.InvokeVoidAsync("gpe.borradorNc.quitarFoto", ClaveBorrador, foto.NombreArchivo, foto.Contenido.Length);
+            await JS.InvokeVoidAsync("gpe.borradorNc.quitarFoto", ClaveBorrador, origen.Nombre, origen.Tamano);
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
         {
@@ -840,14 +851,22 @@
         {
             foreach (var archivo in e.GetMultipleFiles(20))
             {
-                if (NoConformidadServicio.ErrorFoto(archivo.Name, archivo.Size) is string error)
+                // El tamaño se mira después de reducirla
+                if (NoConformidadServicio.ErrorFoto(archivo.Name, 0) is string error)
                 {
                     errorFotos = error;
                     continue;
                 }
-                using var memoria = new MemoryStream();
-                await archivo.OpenReadStream(NoConformidadServicio.TamanoMaximoFoto).CopyToAsync(memoria);
-                fotos.Add(new ArchivoNuevo(archivo.Name, memoria.ToArray()));
+                var (nombre, contenido) = await LeerReducida(archivo);
+                if (NoConformidadServicio.ErrorFoto(nombre, contenido.Length) is string grande)
+                {
+                    errorFotos = grande;
+                    continue;
+                }
+                var foto = new ArchivoNuevo(nombre, contenido);
+                fotos.Add(foto);
+                origenFotos[foto] = new FotoEnMovil(archivo.Name, archivo.Size);
+                StateHasChanged();   // que se vea cada una según llega
             }
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException)
@@ -859,6 +878,25 @@
             leyendoFotos = false;
             selecciones++;
         }
+    }
+
+    // La foto reducida a LadoMaximoFoto en JPG; si el móvil no puede reducirla, tal cual
+    private static async Task<(string Nombre, byte[] Contenido)> LeerReducida(IBrowserFile archivo)
+    {
+        try
+        {
+            var reducida = await archivo.RequestImageFileAsync("image/jpeg", LadoMaximoFoto, LadoMaximoFoto);
+            using var memoria = new MemoryStream();
+            await reducida.OpenReadStream(NoConformidadServicio.TamanoMaximoFoto).CopyToAsync(memoria);
+            if (memoria.Length > 0)
+                return (Path.ChangeExtension(archivo.Name, ".jpg"), memoria.ToArray());
+        }
+        catch (Exception ex) when (ex is JSException or IOException or InvalidOperationException)
+        {
+        }
+        using var original = new MemoryStream();
+        await archivo.OpenReadStream(NoConformidadServicio.TamanoMaximoFoto).CopyToAsync(original);
+        return (archivo.Name, original.ToArray());
     }
 
     private static string Tamano(long bytes) =>
