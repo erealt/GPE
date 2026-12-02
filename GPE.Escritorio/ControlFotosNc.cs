@@ -6,7 +6,8 @@ namespace GPE.Escritorio;
 
 // Fotos de la ficha de calidad. A diferencia de las devoluciones, no se guardan al momento:
 // se guardan con "Guardar" junto con el resto de la ficha (y así también vale para un registro nuevo).
-// Las fotos del móvil llegan al ordenador por OneDrive: "Añadir fotos" abre su carpeta de la cámara.
+// "Añadir fotos" abre Google Fotos para elegirlas (GoogleFotos.cs) si está configurado; si no, la carpeta de
+// la cámara de OneDrive. "Del ordenador" elige archivos del disco, empezando en esa carpeta de OneDrive.
 public class ControlFotosNc : UserControl
 {
     private readonly NoConformidadServicio servicio = new();
@@ -18,6 +19,8 @@ public class ControlFotosNc : UserControl
     private readonly ListView lista = new();
     private readonly Label lblAyuda = new();
     private readonly Button btnAnadir = Tema.BotonSecundario("+  Añadir fotos", 160);
+    private readonly Button btnOrdenador = Tema.BotonSecundario("Del ordenador", 140);
+    private readonly bool conGoogleFotos = GoogleFotos.Configurada;
     private readonly Button btnVer = Tema.BotonSecundario("Ver", 90);
     private readonly Button btnQuitar = Tema.BotonSecundario("Quitar", 90);
     private bool soloLectura;
@@ -38,6 +41,7 @@ public class ControlFotosNc : UserControl
         {
             soloLectura = value;
             btnAnadir.Visible = btnQuitar.Visible = !value;
+            btnOrdenador.Visible = !value && conGoogleFotos;
             lista.AllowDrop = !value;
             lblAyuda.Visible = !value;
         }
@@ -80,17 +84,25 @@ public class ControlFotosNc : UserControl
         lblAyuda.Height = 26;
         lblAyuda.ForeColor = Tema.Suave;
         lblAyuda.Font = Tema.FuentePequena;
-        lblAyuda.Text = "Las fotos del móvil llegan solas a OneDrive. Pulsa \"Añadir fotos\" o arrástralas aquí. " +
-                        "Se guardan al guardar la ficha.";
+        lblAyuda.Text = conGoogleFotos
+            ? "\"Añadir fotos\" abre Google Fotos para elegirlas. También se pueden arrastrar aquí. Se guardan al guardar la ficha."
+            : "Las fotos del móvil llegan solas a OneDrive. Pulsa \"Añadir fotos\" o arrástralas aquí. " +
+              "Se guardan al guardar la ficha.";
 
         var botones = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 50, Padding = new Padding(0, 10, 0, 0) };
-        foreach (var boton in new[] { btnAnadir, btnVer, btnQuitar })
+        btnOrdenador.Visible = conGoogleFotos;
+        foreach (var boton in new[] { btnAnadir, btnOrdenador, btnVer, btnQuitar })
         {
             boton.Height = 36;
             boton.Margin = new Padding(0, 0, 8, 0);
             botones.Controls.Add(boton);
         }
-        btnAnadir.Click += (s, e) => Elegir();
+        btnAnadir.Click += (s, e) =>
+        {
+            if (conGoogleFotos) ElegirGoogleFotos();
+            else Elegir();
+        };
+        btnOrdenador.Click += (s, e) => Elegir();
         btnVer.Click += (s, e) => Ver();
         btnQuitar.Click += (s, e) => Quitar();
 
@@ -141,6 +153,13 @@ public class ControlFotosNc : UserControl
         if (CarpetaOneDrive() is string carpeta) dialogo.InitialDirectory = carpeta;
         if (dialogo.ShowDialog(this) != DialogResult.OK) return;
         Anadir(dialogo.FileNames);
+    }
+
+    private void ElegirGoogleFotos()
+    {
+        using var ventana = new FormGoogleFotos();
+        if (ventana.ShowDialog(this) == DialogResult.OK && ventana.Rutas.Count > 0)
+            Anadir(ventana.Rutas);
     }
 
     // La carpeta de la cámara de OneDrive (la app del móvil sube ahí las fotos); si no está, OneDrive
