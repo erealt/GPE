@@ -279,7 +279,11 @@ public class ModuloAccionesPendientes : UserControl
         cmbResponsable.BeginUpdate();
         cmbResponsable.Items.Clear();
         cmbResponsable.Items.Add(new OpcionResponsable(Todos, acciones.Count, EsTodos: true));
-        foreach (var grupo in acciones.GroupBy(a => a.Responsable)
+        // Una acción de varios responsables cuenta para cada uno
+        foreach (var grupo in acciones
+                     .SelectMany(a => ResponsablesAccion.Separar(a.Responsable) is { Count: > 0 } lista
+                         ? lista.Cast<string?>() : new string?[] { null })
+                     .GroupBy(nombre => nombre, StringComparer.OrdinalIgnoreCase)
                      .OrderBy(g => g.Key == null).ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase))
             cmbResponsable.Items.Add(new OpcionResponsable(grupo.Key, grupo.Count()));
 
@@ -335,7 +339,8 @@ public class ModuloAccionesPendientes : UserControl
 
         return acciones.Where(a =>
                 (texto == "" || Contiene(a.NumeroNc) || Contiene(a.Accion) || Contiene(a.Problema))
-                && (responsable == null || responsable.EsTodos || a.Responsable == responsable.Nombre)
+                && (responsable == null || responsable.EsTodos
+                    || (responsable.Nombre == null ? a.Responsable == null : ResponsablesAccion.Incluye(a.Responsable, responsable.Nombre)))
                 && (prioridad == Todas || a.Prioridad == (prioridad == SinPrioridad ? null : prioridad)))
             .ToList();
     }

@@ -127,23 +127,12 @@ else
         </div>
         <p class="pequeno suave">Pulsa otra para cambiarla; pulsar la que tiene la deja sin prioridad.</p>
 
-        <div class="etiqueta-dato">RESPONSABLE</div>
-        <select class="pendiente-responsable" value="@(a.Responsable ?? "")" disabled="@guardando"
-                @onchange="e => CambiarResponsable(a, e.Value as string)">
-            @if (a.Responsable == null)
-            {
-                <option value="">Sin responsable</option>
-            }
-            @foreach (var persona in personas)
-            {
-                <option value="@persona">@persona</option>
-            }
-            @if (a.Responsable != null && !personas.Contains(a.Responsable))
-            {
-                <option value="@a.Responsable">@a.Responsable</option>
-            }
-        </select>
-        <p class="pequeno suave">Se guarda al elegirlo y al nuevo responsable le llega el correo de acción asignada.</p>
+        <div class="etiqueta-dato">RESPONSABLES</div>
+        <div class="pendiente-responsable">
+            <ElegirPersonas Valor="@a.Responsable" ValorChanged="v => CambiarResponsables(a, v)" Opciones="@personas"
+                            Desactivado="@guardando" Vacio="Sin responsable" SoloAnadir="true" />
+        </div>
+        <p class="pequeno suave">Puede haber varios. Se guarda al elegirlo y a los nuevos les llega el correo de acción asignada.</p>
     </div>
 }
 
@@ -206,15 +195,18 @@ else
         }
     }
 
-    // Los responsables que tienen alguna pendiente, con cuántas (null = sin responsable, al final)
+    // Los responsables que tienen alguna pendiente, con cuántas (null = sin responsable, al final).
+    // Una acción de varios cuenta para cada uno.
     private List<(string? Nombre, int Cuantas)> Responsables() => acciones!
-        .GroupBy(x => x.Responsable)
+        .SelectMany(x => ResponsablesAccion.Separar(x.Responsable) is { Count: > 0 } lista ? lista.Cast<string?>() : new string?[] { null })
+        .GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
         .OrderBy(g => g.Key == null).ThenBy(g => g.Key)
         .Select(g => (g.Key, g.Count()))
         .ToList();
 
     private List<AccionPendiente> Filtradas() => acciones!
-        .Where(x => filtroResponsable == Todos || (x.Responsable ?? SinResponsable) == filtroResponsable)
+        .Where(x => filtroResponsable == Todos
+                    || (filtroResponsable == SinResponsable ? x.Responsable == null : ResponsablesAccion.Incluye(x.Responsable, filtroResponsable)))
         .Where(x => filtroPrioridad == Todos || (x.Prioridad ?? SinPrioridad) == filtroPrioridad)
         .ToList();
 
@@ -233,10 +225,11 @@ else
     }
 
     // Responsable, prioridad y acción se guardan cada uno por su lado y se sigue en la misma acción
-    private Task CambiarResponsable(AccionPendiente accion, string? nuevo) =>
-        string.IsNullOrEmpty(nuevo) || nuevo == accion.Responsable
+    private Task CambiarResponsables(AccionPendiente accion, string? nuevos) =>
+        string.IsNullOrEmpty(nuevos) || nuevos == accion.Responsable
             ? Task.CompletedTask
-            : Guardar(accion, () => servicio.CambiarResponsable(new[] { accion.Id }, nuevo), $"ahora el responsable es {nuevo}.");
+            : Guardar(accion, () => servicio.CambiarResponsables(new[] { accion.Id }, ResponsablesAccion.Separar(nuevos)),
+                ResponsablesAccion.Separar(nuevos).Count == 1 ? $"ahora el responsable es {nuevos}." : $"ahora los responsables son {nuevos}.");
 
     private Task CambiarPrioridad(AccionPendiente accion, string? prioridad) =>
         Guardar(accion, () => servicio.CambiarPrioridad(new[] { accion.Id }, prioridad),

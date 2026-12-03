@@ -1,0 +1,48 @@
+@* Uno o varios responsables de una acción, como los operarios causantes de la ficha: se eligen de uno en
+   uno en el desplegable y salen debajo con su ✕. Valor va con los nombres separados por ", ". *@
+@{ var elegidos = ResponsablesAccion.Separar(Valor); }
+<select @key="anadidos" @onchange="Anadir" disabled="@Desactivado">
+    <option value="">@(elegidos.Count == 0 ? Vacio : "Añadir otro…")</option>
+    @foreach (var p in Opciones)
+    {
+        @if (!elegidos.Contains(p, StringComparer.OrdinalIgnoreCase))
+        {
+            <option value="@p">@p</option>
+        }
+    }
+</select>
+@foreach (var p in elegidos)
+{
+    <span class="operario-elegido">
+        @p
+        @if (!SoloAnadir || elegidos.Count > 1)
+        {
+            <button type="button" class="quitar" title="Quitar" disabled="@Desactivado"
+                    @onclick="() => Quitar(p)" @onclick:preventDefault>✕</button>
+        }
+    </span>
+}
+
+@code {
+    [Parameter] public string? Valor { get; set; }
+    [Parameter] public EventCallback<string?> ValorChanged { get; set; }
+    [Parameter] public List<string> Opciones { get; set; } = new();
+    [Parameter] public bool Desactivado { get; set; }
+    [Parameter] public string Vacio { get; set; } = "";
+    // No se puede quitar el último (en "Acciones pendientes" una acción no se queda sin responsable)
+    [Parameter] public bool SoloAnadir { get; set; }
+
+    // Cambia la clave del desplegable para que vuelva a "Añadir otro…"
+    private int anadidos;
+
+    private async Task Anadir(ChangeEventArgs e)
+    {
+        anadidos++;
+        if (e.Value is string nombre && nombre != "")
+            await ValorChanged.InvokeAsync(ResponsablesAccion.Unir(ResponsablesAccion.Separar(Valor).Append(nombre)));
+    }
+
+    private Task Quitar(string nombre) =>
+        ValorChanged.InvokeAsync(ResponsablesAccion.Unir(
+            ResponsablesAccion.Separar(Valor).Where(p => !p.Equals(nombre, StringComparison.OrdinalIgnoreCase))));
+}

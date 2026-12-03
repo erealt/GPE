@@ -13,7 +13,9 @@ public class TablaAcciones : TableLayoutPanel
     private readonly string clase;
     private bool EsSeguimiento => clase == ClaseAccion.Seguimiento;
     private readonly DataGridView grid = new();
-    private readonly DataGridViewComboBoxColumn colResponsable = new();
+    // Uno o varios (02/12), separados por ", ": se eligen en un panel al pulsar la celda
+    private readonly DataGridViewTextBoxColumn colResponsable = new();
+    private readonly List<string> personas;
     private readonly DataGridViewComboBoxColumn colPrioridad = new();
     private readonly Label lblVacia = new();
     private readonly Label lblError = CamposFormulario.EtiquetaError();
@@ -31,6 +33,7 @@ public class TablaAcciones : TableLayoutPanel
     public TablaAcciones(string clase, IEnumerable<string> personas, string textoVacia)
     {
         this.clase = clase;
+        this.personas = personas.ToList();
 
         Dock = DockStyle.Fill;
         AutoSize = true;
@@ -39,7 +42,7 @@ public class TablaAcciones : TableLayoutPanel
         Margin = new Padding(0);
         ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
-        ConfigurarGrid(personas);
+        ConfigurarGrid();
         ConfigurarCalendario();
 
         lblVacia.Text = textoVacia;
@@ -73,7 +76,7 @@ public class TablaAcciones : TableLayoutPanel
         }
     }
 
-    private void ConfigurarGrid(IEnumerable<string> personas)
+    private void ConfigurarGrid()
     {
         Componentes.EstiloTabla(grid);
         grid.Dock = DockStyle.Top;
@@ -97,14 +100,12 @@ public class TablaAcciones : TableLayoutPanel
         grid.Columns.Add(ColumnaTexto(EsSeguimiento ? "COMPROBACIÓN" : "ACCIÓN", 40, 1000));
         grid.Columns.Add(ColumnaTexto("FECHA", 13, 10));
 
-        colResponsable.HeaderText = "RESPONSABLE";
+        colResponsable.HeaderText = "RESPONSABLES";
         colResponsable.FillWeight = 18;
-        colResponsable.FlatStyle = FlatStyle.Flat;
-        colResponsable.DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing;
+        colResponsable.ReadOnly = true;
         colResponsable.SortMode = DataGridViewColumnSortMode.NotSortable;
-        colResponsable.Items.Add("");   // sin responsable
-        foreach (string persona in personas)
-            colResponsable.Items.Add(persona);
+        colResponsable.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+        colResponsable.ToolTipText = "Pulsa para elegir uno o varios";
         grid.Columns.Add(colResponsable);
 
         // Solo en inmediatas y correctoras. Fija: no se puede dejar un valor que no sea de la lista.
@@ -168,12 +169,23 @@ public class TablaAcciones : TableLayoutPanel
         grid.CellClick += (s, e) =>
         {
             if (e.RowIndex >= 0 && e.ColumnIndex == ColFecha) AbrirCalendario(e.RowIndex);
+            if (e.RowIndex >= 0 && e.ColumnIndex == ColResponsable) ElegirResponsables(e.RowIndex);
         };
         // Desde el teclado, como en los desplegables: F4 o Alt+↓
         grid.EditingControlShowing += (s, e) =>
         {
             e.Control.KeyDown -= TeclaCalendario;
             if (grid.CurrentCell?.ColumnIndex == ColFecha) e.Control.KeyDown += TeclaCalendario;
+        };
+        // Los responsables no se escriben: Intro, espacio o F4 abren el panel para elegirlos
+        grid.KeyDown += (s, e) =>
+        {
+            if (grid.CurrentCell is not { ColumnIndex: ColResponsable } celda) return;
+            if (e.KeyCode is Keys.Enter or Keys.Space or Keys.F4 || (e.Alt && e.KeyCode == Keys.Down))
+            {
+                e.Handled = true;
+                ElegirResponsables(celda.RowIndex);
+            }
         };
         grid.CellContentClick += (s, e) =>
         {
@@ -183,8 +195,29 @@ public class TablaAcciones : TableLayoutPanel
             AvisarCambio();
         };
         grid.RowHeightChanged += (s, e) => AjustarAlto();
-        // Un responsable que no esté en la lista no debe sacar el cuadro de error de Windows
+        // Un valor que no esté en la lista (prioridad) no debe sacar el cuadro de error de Windows
         grid.DataError += (s, e) => e.ThrowException = false;
+    }
+
+    private void ElegirResponsables(int fila)
+    {
+        if (SoloLectura || fila < 0 || fila >= grid.Rows.Count) return;
+        grid.EndEdit();
+
+        var celda = grid.Rows[fila].Cells[ColResponsable];
+        var actuales = ResponsablesAccion.Separar(celda.Value as string);
+        // Los que ya no están en la lista se quedan, para no perderlos
+        var nombres = personas.ToList();
+        nombres.InsertRange(0, actuales.Where(a => !nombres.Contains(a, StringComparer.OrdinalIgnoreCase)));
+
+        var panel = new ElegirVarios("Responsables de la acción", nombres, actuales);
+        var rect = grid.GetCellDisplayRectangle(ColResponsable, fila, false);
+        panel.Abrir(grid, grid.PointToScreen(new Point(rect.Left, rect.Bottom)), () =>
+        {
+            if (panel.Elegidas == null || fila >= grid.Rows.Count) return;
+            string nuevos = ResponsablesAccion.Unir(panel.Elegidas) ?? "";
+            if (nuevos != (celda.Value as string ?? "")) celda.Value = nuevos;   // CellValueChanged avisa del cambio
+        });
     }
 
     private static DataGridViewTextBoxColumn ColumnaTexto(string titulo, float peso, int maximo) => new()
@@ -261,10 +294,6 @@ public class TablaAcciones : TableLayoutPanel
         grid.Rows.Clear();
         foreach (var accion in acciones.Where(a => a.Clase == clase))
         {
-            // Un responsable que ya no está en la lista se añade para no perderlo
-            if (accion.Responsable != null && !colResponsable.Items.Contains(accion.Responsable))
-                colResponsable.Items.Add(accion.Responsable);
-
             int i = grid.Rows.Add(accion.Hecha, accion.Accion, accion.Fecha?.ToString("dd/MM/yyyy") ?? "",
                 accion.Responsable ?? "", accion.Prioridad ?? "", accion.Observaciones ?? "");
             grid.Rows[i].Tag = accion.Id;

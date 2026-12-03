@@ -245,7 +245,7 @@ public class NoConformidadServicio
         {
             Accion = accion.Accion.Trim(),
             Fecha = accion.Fecha?.Date,
-            Responsable = Limpio(accion.Responsable),
+            Responsable = ResponsablesAccion.Unir(ResponsablesAccion.Separar(accion.Responsable)),
             Observaciones = Limpio(accion.Observaciones),
             // Los seguimientos no llevan prioridad
             Prioridad = accion.Clase == ClaseAccion.Seguimiento ? null : Limpio(accion.Prioridad)

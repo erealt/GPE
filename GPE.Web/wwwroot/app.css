@@ -672,7 +672,8 @@ label.boton-foto.secundario { color: var(--texto); border-color: var(--borde); }
 .pendientes-filtros { display: flex; flex-wrap: wrap; gap: 12px; }
 .pendientes-filtros label { flex: 1 1 200px; }
 .pendientes-filtros select { display: block; width: 100%; margin-top: 4px; }
-.pendiente-accion, .pendiente-responsable { display: block; width: 100%; margin: 6px 0 4px; font: inherit; font-size: 16px; }
+.pendiente-accion, .pendiente-responsable select { display: block; width: 100%; margin: 6px 0 4px; font: inherit; font-size: 16px; }
+.pendiente-responsable { display: flex; flex-direction: column; gap: 4px; }
 .pendiente-accion { resize: vertical; font-weight: 600; }
 .pendiente-botones { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; margin-bottom: 6px; }
 .prioridades { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 4px; }

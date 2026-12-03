@@ -3,15 +3,15 @@ using Microsoft.Data.SqlClient;
 namespace GPE.Datos;
 
 // Web de los trabajadores: sus acciones de NC/incidencias pendientes y marcarlas hechas.
-// Las acciones son de una persona de la lista PERSONA (NC_ACCION.responsable); en la web se busca
+// Las acciones son de una o varias personas de la lista PERSONA (NC_ACCION.responsable); en la web se busca
 // por el nombre del usuario que ha entrado (USUARIO.nombre).
 public class TrabajadorWebRepositorio
 {
     // Las mismas que reciben el correo: inmediatas y correctoras sin hacer, de registros sin cerrar
-    private const string Pendientes = @"
+    private const string Pendientes = $@"
         FROM NC_ACCION a
         JOIN NO_CONFORMIDAD n ON n.id = a.no_conformidad_id
-        WHERE a.responsable = @persona
+        WHERE {ResponsablesAccion.EsDePersona}
           AND a.hecha = 0
           AND a.clase IN (N'INMEDIATA', N'CORRECTORA')
           AND n.fecha_fin IS NULL";
@@ -67,7 +67,7 @@ public class TrabajadorWebRepositorio
     // La fecha en que se marcó hecha sale del historial: las que ya venían hechas del Excel no salen.
     public List<AccionHecha> ObtenerHechas(string persona, int dias)
     {
-        const string sql = @"
+        const string sql = $@"
             SELECT a.id, n.numero, n.tipo_registro, n.problema, a.clase, a.accion, h.cuando
             FROM NC_ACCION a
             JOIN NO_CONFORMIDAD n ON n.id = a.no_conformidad_id
@@ -78,7 +78,7 @@ public class TrabajadorWebRepositorio
                   AND hc.registro_id = a.id
                   AND JSON_VALUE(hc.valores_nuevos, '$.hecha') = 'true'
                   AND ISNULL(JSON_VALUE(hc.valores_anteriores, '$.hecha'), 'false') = 'false') h
-            WHERE a.responsable = @persona
+            WHERE {ResponsablesAccion.EsDePersona}
               AND a.hecha = 1
               AND a.clase IN (N'INMEDIATA', N'CORRECTORA')
               AND h.cuando >= DATEADD(DAY, -@dias, CAST(GETDATE() AS DATE))
@@ -106,12 +106,12 @@ public class TrabajadorWebRepositorio
     // Si no, null: así no se pueden ver las de otras fichas cambiando el número en la dirección.
     public (string NombreArchivo, byte[] Contenido)? ObtenerFoto(int fotoId, string persona)
     {
-        const string sql = @"
+        const string sql = $@"
             SELECT f.nombre_archivo, f.contenido
             FROM NC_FOTO f
             WHERE f.id = @id
               AND EXISTS (SELECT 1 FROM NC_ACCION a
-                          WHERE a.no_conformidad_id = f.no_conformidad_id AND a.responsable = @persona);";
+                          WHERE a.no_conformidad_id = f.no_conformidad_id AND {ResponsablesAccion.EsDePersona});";
 
         using var conexion = Conexion.Abrir();
         using var comando = new SqlCommand(sql, conexion);
@@ -130,7 +130,7 @@ public class TrabajadorWebRepositorio
     {
         // UPDLOCK: si se pulsa dos veces, la segunda espera y ya no la encuentra pendiente.
         // problema = problema no cambia ningún dato (el historial no apunta nada), solo la versión.
-        const string sql = @"
+        const string sql = $@"
             SET XACT_ABORT ON;
             BEGIN TRANSACTION;
 
@@ -140,7 +140,7 @@ public class TrabajadorWebRepositorio
                 FROM NC_ACCION a WITH (UPDLOCK)
                 JOIN NO_CONFORMIDAD n ON n.id = a.no_conformidad_id
                 WHERE a.id = @id
-                  AND a.responsable = @persona
+                  AND {ResponsablesAccion.EsDePersona}
                   AND a.hecha = 0
                   AND a.clase IN (N'INMEDIATA', N'CORRECTORA')
                   AND n.fecha_fin IS NULL);

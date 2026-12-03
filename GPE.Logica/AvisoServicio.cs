@@ -138,7 +138,7 @@ public static class AvisoServicio
             catch (Exception)
             {
                 // Sin conexión o sin acceso a la cuenta: se vuelven a intentar la próxima vez
-                foreach (var accion in acciones) repositorioAcciones.QuitarAviso(accion.AccionId);
+                foreach (var accion in acciones) repositorioAcciones.QuitarAviso(accion.AccionId, accion.Responsable);
                 throw;
             }
 
@@ -159,7 +159,7 @@ public static class AvisoServicio
                     }
                     catch (Exception ex) when (ex is not DbException)
                     {
-                        foreach (var accion in lista) repositorioAcciones.QuitarAviso(accion.AccionId);
+                        foreach (var accion in lista) repositorioAcciones.QuitarAviso(accion.AccionId, accion.Responsable);
                     }
                 }
                 cliente.Disconnect(true);

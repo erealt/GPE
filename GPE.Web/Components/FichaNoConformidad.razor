@@ -643,14 +643,8 @@
                 <div class="accion-datos">
                     <label><span>Fecha</span><input type="date" @bind="a.Fecha" disabled="@guardando" /></label>
                     <label>
-                        <span>Responsable</span>
-                        <select @bind="a.Responsable" disabled="@guardando">
-                            <option value=""></option>
-                            @foreach (var p in personas)
-                            {
-                                <option value="@p">@p</option>
-                            }
-                        </select>
+                        <span>Responsables</span>
+                        <ElegirPersonas @bind-Valor="a.Responsable" Opciones="@personas" Desactivado="@guardando" />
                     </label>
                     @if (!seguimiento)
                     {
