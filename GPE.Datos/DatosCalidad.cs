@@ -115,6 +115,16 @@ public static class PrioridadAccion
         Baja => 2,
         _ => 3
     };
+
+    // Fecha límite al poner la prioridad (03/12): alta el mismo día, media una semana y baja un mes.
+    // Pasada esa fecha, la acción sale como fuera de plazo.
+    public static DateTime? Plazo(string? prioridad, DateTime dia) => prioridad switch
+    {
+        Alta => dia.Date,
+        Media => dia.Date.AddDays(7),
+        Baja => dia.Date.AddMonths(1),
+        _ => null
+    };
 }
 
 // Acción inmediata, correctora o seguimiento (NC_ACCION). Id = 0 si es nueva.

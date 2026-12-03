@@ -3,11 +3,9 @@ using Microsoft.Data.SqlClient;
 namespace GPE.Datos;
 
 // Pantalla "Acciones pendientes" del escritorio: las acciones sin hacer de todos los responsables
-// (lo mismo que cada trabajador ve en el móvil, pero de todos) y cambiarles el responsable.
 public class AccionPendienteRepositorio
 {
-    // Las mismas que salen en el móvil y en el correo: inmediatas y correctoras sin hacer, de registros sin cerrar.
-    // Aquí también las que no tienen responsable, para poder ponérselo.
+
     private const string Pendientes = @"
         FROM NC_ACCION a
         JOIN NO_CONFORMIDAD n ON n.id = a.no_conformidad_id
@@ -50,16 +48,17 @@ public class AccionPendienteRepositorio
     public int CambiarResponsable(IEnumerable<int> accionIds, string responsable) =>
         Cambiar("responsable", accionIds, responsable, -1);
 
-    // Lo mismo con la prioridad (null = sin prioridad)
+    
+    // Al poner prioridad, la fecha pasa a ser su plazo contado desde hoy; al quitarla, la fecha se queda
     public int CambiarPrioridad(IEnumerable<int> accionIds, string? prioridad) =>
-        Cambiar("prioridad", accionIds, prioridad, 20);
+        Cambiar("prioridad", accionIds, prioridad, 20, PrioridadAccion.Plazo(prioridad, DateTime.Today));
 
-    // Y con el texto de la acción (lo que hay que hacer)
+
     public int CambiarAccion(int accionId, string accion) =>
         Cambiar("accion", new[] { accionId }, accion, -1);
 
-    // columna es siempre una de las de arriba, nunca un dato de fuera. largo -1 = NVARCHAR(MAX).
-    private static int Cambiar(string columna, IEnumerable<int> accionIds, string? valor, int largo)
+
+    private static int Cambiar(string columna, IEnumerable<int> accionIds, string? valor, int largo, DateTime? fecha = null)
     {
         string sql = $@"
             SET XACT_ABORT ON;
@@ -67,7 +66,7 @@ public class AccionPendienteRepositorio
 
             DECLARE @cambiadas TABLE (accion_id INT, no_conformidad_id INT);
 
-            UPDATE a SET {columna} = @valor
+            UPDATE a SET {columna} = @valor, fecha = ISNULL(@fecha, a.fecha)
             OUTPUT inserted.id, inserted.no_conformidad_id INTO @cambiadas
             {Pendientes}
               AND a.id IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@ids, ','))
@@ -84,6 +83,7 @@ public class AccionPendienteRepositorio
         using var comando = new SqlCommand(sql, conexion);
         comando.Parameters.AddWithValue("@ids", string.Join(",", accionIds));
         comando.Parameters.Add("@valor", System.Data.SqlDbType.NVarChar, largo).Value = (object?)valor ?? DBNull.Value;
+        comando.Parameters.Add("@fecha", System.Data.SqlDbType.Date).Value = (object?)fecha ?? DBNull.Value;
         return (int)comando.ExecuteScalar();
     }
 }

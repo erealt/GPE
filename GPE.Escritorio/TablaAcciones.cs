@@ -153,16 +153,20 @@ public class TablaAcciones : TableLayoutPanel
             e.CellStyle.Font = color == null ? Tema.Fuente : Tema.FuenteNegrita;
         };
 
-        // La casilla cuenta en cuanto se marca, sin tener que salir de la celda
+        // La casilla y la prioridad cuentan en cuanto se eligen, sin tener que salir de la celda
         grid.CurrentCellDirtyStateChanged += (s, e) =>
         {
-            if (grid.IsCurrentCellDirty && grid.CurrentCell?.ColumnIndex == ColHecha)
+            if (grid.IsCurrentCellDirty && grid.CurrentCell?.ColumnIndex is ColHecha or ColPrioridad)
                 grid.CommitEdit(DataGridViewDataErrorContexts.Commit);
         };
         grid.CellValueChanged += (s, e) =>
         {
             if (e.RowIndex < 0 || cargando) return;
             grid.Rows[e.RowIndex].Cells[e.ColumnIndex].ErrorText = "";
+            // Al poner la prioridad, la fecha pasa a ser su plazo (alta hoy, media una semana, baja un mes)
+            if (e.ColumnIndex == ColPrioridad
+                && PrioridadAccion.Plazo(grid.Rows[e.RowIndex].Cells[ColPrioridad].Value as string, DateTime.Today) is DateTime plazo)
+                grid.Rows[e.RowIndex].Cells[ColFecha].Value = plazo.ToString("dd/MM/yyyy");
             AvisarCambio();
         };
         grid.CellEndEdit += (s, e) => FormatearFecha(e.RowIndex, e.ColumnIndex);

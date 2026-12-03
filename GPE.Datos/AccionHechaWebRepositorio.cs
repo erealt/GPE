@@ -7,7 +7,7 @@ namespace GPE.Datos;
 public class AccionHechaWebRepositorio
 {
     // Los que ese usuario no ha visto todavía, del más antiguo al más nuevo.
-    // Solo los del último mes: así a un usuario nuevo de calidad no le salen todos los antiguos.
+    // Solo los del último mes
     public List<AccionHechaWeb> ObtenerSinVer(int usuarioId, int dias)
     {
         const string sql = @"
@@ -71,7 +71,7 @@ public record AccionHechaWeb(
     string? NumeroNc,
     string TipoRegistro)
 {
-    // "No conformidad 558", "Incidencia 840"
+    
     public string Registro => $"{GPE.Datos.TipoRegistro.Nombre(TipoRegistro)} {NumeroNc ?? "(sin número)"}";
 
     public string NombreClase => Clase == "INMEDIATA" ? "acción inmediata" : "acción correctora";
