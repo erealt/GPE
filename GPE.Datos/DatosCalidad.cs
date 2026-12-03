@@ -138,20 +138,3 @@ public record AccionNc(
     bool Hecha,
     string? Prioridad = null);
 
-// Acción de calidad para avisar a su responsable por correo (al asignarla y en el resumen diario)
-public record AccionPendienteAviso(
-    int AccionId,
-    int NoConformidadId,
-    string Destinatario,
-    string Responsable,
-    string? NumeroNc,
-    string TipoRegistro,
-    string Problema,
-    string Clase,
-    string Accion,
-    DateTime? Fecha,
-    string? Prioridad,
-    // Clasificación de la incidencia (vacía en las no conformidades)
-    string? McPccBpm = null,
-    string? Parametro = null,
-    string? Operario = null);

@@ -369,7 +369,6 @@ public class NoConformidadServicio
         if (nc.Id == 0)
         {
             int id = repositorio.Insertar(nc with { Numero = null }, lista, serie, usuario.Id, fotos);
-            AvisoServicio.EnviarAsignacionesEnSegundoPlano();   // a los responsables nuevos de las acciones
             return id;
         }
 
@@ -381,7 +380,6 @@ public class NoConformidadServicio
         if (!repositorio.Actualizar(nc, lista, Renumerar(anterior, serie) ? serie : null, usuario.Id, fotos, quitadas))
             throw new ReglaNegocioException(
                 repositorio.ObtenerRegistro(nc.Id) == null ? MensajeBorrado : MensajeModificado);
-        AvisoServicio.EnviarAsignacionesEnSegundoPlano();
         return nc.Id;
     }
 

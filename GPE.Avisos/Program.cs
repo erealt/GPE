@@ -1,7 +1,7 @@
 using GPE.Logica;
 
 // Tarea diaria sin abrir GPE (tarea programada, ver README): envía los avisos pendientes y los
-// resúmenes diarios, y borra los PDF del DeCA de más de un año.
+// resúmenes diarios de devoluciones, y borra los PDF del DeCA de más de un año.
 // Log en %LOCALAPPDATA%\GPE\avisos.log; si algo falla sale con código 1 para que la tarea reintente.
 // Con --solo-deca solo borra los PDF (en el servidor de la web del DeCA, donde no hay correo configurado).
 // Con --copia-diaria (o --copia-semanal, el nombre de antes) solo hace las copias en Excel para calidad y la de la base
@@ -78,23 +78,6 @@ try
 catch (Exception ex)
 {
     Log("ERROR: " + AvisoServicio.DescribirError(ex));
-    todoBien = false;
-}
-
-// Acciones de calidad: las asignaciones que no salieron al guardar la ficha y el resumen de cada responsable
-try
-{
-    int asignadas = AvisoServicio.EnviarAsignaciones();
-    if (asignadas > 0) Log($"Acciones de calidad: {asignadas} correo(s) de acciones nuevas enviado(s).");
-
-    int resumenes = AvisoServicio.EnviarResumenAcciones();
-    Log(resumenes == 0
-        ? "Acciones de calidad: ningún resumen que enviar (nadie con correo tiene acciones pendientes o ya se envió hoy)."
-        : $"Acciones de calidad: {resumenes} resumen(es) enviado(s).");
-}
-catch (Exception ex)
-{
-    Log("ERROR en los avisos de acciones de calidad: " + AvisoServicio.DescribirError(ex));
     todoBien = false;
 }
 
