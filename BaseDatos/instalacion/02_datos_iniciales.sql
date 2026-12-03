@@ -4,8 +4,8 @@
 --
 -- No lleva USE: la base se elige al ejecutarlo (-d), o lo hace instalar.ps1. Con sqlcmd, usar -f 65001 (tildes).
 --
--- No incluye clientes ni transportistas (los da de alta cada empresa), ni usuarios (03_usuarios.sql), ni los
--- correos de los responsables (CALIDAD_LISTA.email, se rellenan a mano), ni el rango de cloro del agua
+-- No incluye clientes ni transportistas (los da de alta cada empresa), ni usuarios (03_usuarios.sql), ni
+-- (los correos de aviso son solo los de USUARIO.email, en 03_usuarios.sql), ni el rango de cloro del agua
 -- (AGUA_TOMA.cloro_min / cloro_max: sin él no se comprueba; lo tiene que dar calidad).
 
 SET NOCOUNT ON;

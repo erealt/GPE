@@ -708,8 +708,7 @@ GO
    4) Incidencias y no conformidades (Excel MT-RG09), sus acciones, fotos y avisos
    ============================================================ */
 
--- Listas de los desplegables. descripcion: solo los orígenes I, R, A, P. email: el de cada PERSONA (responsables de
--- acciones); vacío = a esa persona no se le envía nada.
+-- Listas de los desplegables. descripcion: solo los orígenes I, R, A, P.
 CREATE TABLE CALIDAD_LISTA (
     id INT IDENTITY(1,1) PRIMARY KEY,
     lista NVARCHAR(20) NOT NULL,
@@ -717,7 +716,6 @@ CREATE TABLE CALIDAD_LISTA (
     descripcion NVARCHAR(100) NULL,
     orden INT NOT NULL,
     activo BIT NOT NULL CONSTRAINT DF_calidad_lista_activo DEFAULT 1,
-    email NVARCHAR(150) NULL,
     CONSTRAINT UQ_calidad_lista UNIQUE (lista, valor),
     CONSTRAINT CK_calidad_lista CHECK (lista IN ('ORIGEN', 'SECCION', 'TIPO', 'PERSONA',
         'MC_PCC_BPM', 'PARAMETRO', 'OPERARIO', 'CAPITULO_NORMA'))
@@ -807,17 +805,6 @@ CREATE TABLE NC_BLOQUEO (
     CONSTRAINT FK_nc_bloqueo_usuario FOREIGN KEY (usuario_id) REFERENCES USUARIO(id)
 );
 
--- A qué responsable se le avisó ya de cada acción: a cada uno una vez. Si se añade o cambia un responsable, se avisa
--- al nuevo. email NULL: la persona no tenía correo y no se le envió nada (le llegará en el resumen diario).
--- El resumen diario se apunta en AVISO_RESUMEN con su propio tipo (esa tabla no limita los tipos).
-CREATE TABLE NC_ACCION_AVISO (
-    accion_id INT NOT NULL,
-    responsable NVARCHAR(150) NOT NULL,
-    email NVARCHAR(150) NULL,
-    avisado_en DATETIME2 NOT NULL CONSTRAINT DF_nc_accion_aviso_avisado DEFAULT SYSDATETIME(),
-    CONSTRAINT PK_nc_accion_aviso PRIMARY KEY (accion_id, responsable),
-    CONSTRAINT FK_nc_accion_aviso_accion FOREIGN KEY (accion_id) REFERENCES NC_ACCION(id) ON DELETE CASCADE
-);
 
 -- Acciones que un trabajador marca como hechas desde la web (/acciones): le salen a calidad en el escritorio
 CREATE TABLE NC_ACCION_HECHA_WEB (

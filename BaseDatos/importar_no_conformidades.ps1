@@ -370,16 +370,6 @@ SELECT (SELECT COUNT(*) FROM NC_FOTO) AS fotos,
             }
         }
 
-        # Las acciones del Excel se dan por avisadas, como hace acciones_nc_avisos.sql: si no, cuando
-        # haya correo a cada responsable le llegaría un aviso por cada acción antigua
-        $cmd = New-Object System.Data.SqlClient.SqlCommand(@'
-IF OBJECT_ID('NC_ACCION_AVISO') IS NOT NULL
-    INSERT INTO NC_ACCION_AVISO (accion_id, responsable)
-    SELECT a.id, a.responsable FROM NC_ACCION a
-    WHERE a.responsable IS NOT NULL AND NOT EXISTS (SELECT 1 FROM NC_ACCION_AVISO v WHERE v.accion_id = a.id);
-'@, $bd, $transaccion)
-        [void]$cmd.ExecuteNonQuery()
-
         if ($Probar) {
             $transaccion.Rollback()
             Write-Host "PRUEBA: se habrían importado $($registros.Count) registros y $acciones acciones. No se ha guardado nada." -ForegroundColor Yellow

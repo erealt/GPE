@@ -595,7 +595,7 @@ public class FormNoConformidad : Form
         pila.Controls.Add(registro);
         pila.Controls.Add(tarjetaIncidencia = CrearTarjetaIncidencia());
         PintarRaya(tarjetaIncidencia, Tema.ColorSeccionCalidad(1));   // es parte del registro: lleva su color
-        var tarjetaFotos = Componentes.Tarjeta("Fotos", "Fotos del problema. Van adjuntas en el correo a los responsables de las acciones nuevas.");
+        var tarjetaFotos = Componentes.Tarjeta("Fotos", "Fotos del problema.");
         tarjetaFotos.Controls.Add(fotos);
         PintarRaya(tarjetaFotos, Tema.ColorSeccionCalidad(1));
         pila.Controls.Add(tarjetaFotos);

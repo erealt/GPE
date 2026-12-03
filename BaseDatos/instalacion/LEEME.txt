@@ -16,8 +16,8 @@ Crea la base GPE (otro nombre con -Base) y ejecuta, en este orden:
 
 Si la base ya tiene tablas, no toca nada.
 
-Lo que NO lleva (se da de alta a mano en cada sitio): clientes, transportistas, los correos de los
-responsables (CALIDAD_LISTA.email) y el rango de cloro del agua (AGUA_TOMA.cloro_min / cloro_max).
+Lo que NO lleva (se da de alta a mano en cada sitio): clientes, transportistas y el rango de cloro del agua
+(AGUA_TOMA.cloro_min / cloro_max). Los correos solo son para las devoluciones (USUARIO.email).
 
 MANTENER ESTOS ARCHIVOS
 -----------------------
@@ -30,5 +30,5 @@ aplicando a la base que ya existía. Para una instalación nueva no hacen falta:
 Se dejan para poder actualizar bases antiguas (instalar-servidor.ps1 -Scripts ...).
 
 Comprobado el 03/12/2026: una base creada con instalar.ps1 tiene la misma estructura que miGPE (tablas,
-columnas, tipos, restricciones, índices y triggers), salvo tres restos antiguos de miGPE que ya no usa
+columnas, tipos, restricciones, índices y triggers), salvo restos antiguos de miGPE que ya no usa
 ningún código: la tabla TRABAJADOR_WEB, AGUA_CONTROL.repite_id y NO_CONFORMIDAD.subseccion.

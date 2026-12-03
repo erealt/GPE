@@ -10,13 +10,12 @@ public class AccionPendienteServicio
     public List<AccionPendiente> ObtenerTodas() => repositorio.ObtenerTodas();
 
     // Devuelve cuántas ha cambiado (las que otro ha hecho o cerrado mientras tanto no se tocan).
-    // Uno o varios responsables; a los nuevos les llega el correo de acción asignada, como en la ficha.
+    // Uno o varios responsables.
     public int CambiarResponsables(IReadOnlyCollection<int> accionIds, IEnumerable<string> personas)
     {
         if (accionIds.Count == 0 || ResponsablesAccion.Unir(personas) is not string responsables) return 0;
 
         int cambiadas = repositorio.CambiarResponsable(accionIds, responsables);
-        if (cambiadas > 0) AvisoServicio.EnviarAsignacionesEnSegundoPlano();
         return cambiadas;
     }
 
