@@ -1,0 +1,34 @@
+INSTALAR LA BASE DE DATOS DE GPE EN UN SITIO NUEVO
+===================================================
+
+Con un SQL Server donde se puedan crear bases de datos (sysadmin o dbcreator) y sqlcmd instalado:
+
+    .\instalar.ps1 -Servidor SERVIDOR            (o SERVIDOR\INSTANCIA)
+    .\instalar.ps1 -Servidor SERVIDOR -ConHistorico
+
+Crea la base GPE (otro nombre con -Base) y ejecuta, en este orden:
+
+    01_tablas.sql             todas las tablas, índices y triggers, como están hoy
+    02_datos_iniciales.sql    fábrica, roles, estados, desplegables de calidad, plantilla de la rutina,
+                              puntos de agua, zonas y requisitos de mantenimiento y frágiles, productos
+    03_usuarios.sql           los usuarios (cambiar las contraseñas después: BaseDatos\cambiar_clave.ps1)
+    04_historico_excel.sql    solo con -ConHistorico: lo ya apuntado en los Excel de mantenimiento y frágiles
+
+Si la base ya tiene tablas, no toca nada.
+
+Lo que NO lleva (se da de alta a mano en cada sitio): clientes, transportistas, los correos de los
+responsables (CALIDAD_LISTA.email) y el rango de cloro del agua (AGUA_TOMA.cloro_min / cloro_max).
+
+MANTENER ESTOS ARCHIVOS
+-----------------------
+Al cambiar la base de datos hay dos cosas: el script de cambio (para las bases que ya existen, como
+BaseDatos\algo.sql) y este 01_tablas.sql (cambiar la tabla directamente, sin ALTER), o 02 si es un dato
+inicial. Así una instalación nueva siempre sale igual que la base actual.
+
+Los demás .sql de BaseDatos (agua_hora.sql, causa_raiz*.sql, nc_*.sql...) son los cambios que se fueron
+aplicando a la base que ya existía. Para una instalación nueva no hacen falta: ya están dentro de 01 y 02.
+Se dejan para poder actualizar bases antiguas (instalar-servidor.ps1 -Scripts ...).
+
+Comprobado el 03/12/2026: una base creada con instalar.ps1 tiene la misma estructura que miGPE (tablas,
+columnas, tipos, restricciones, índices y triggers), salvo tres restos antiguos de miGPE que ya no usa
+ningún código: la tabla TRABAJADOR_WEB, AGUA_CONTROL.repite_id y NO_CONFORMIDAD.subseccion.
