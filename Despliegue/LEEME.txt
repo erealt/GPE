@@ -186,23 +186,30 @@ Si se publica desde otro ordenador, los ordenadores de calidad no se actualizar�
 desinstalar GPE, instalarla de nuevo y volver a ejecutar instalar-servidor.ps1.
 
 
-E. COPIA SEMANAL (EXCEL PARA CALIDAD Y COPIA DE LA BASE DE DATOS)
-=================================================================
+E. COPIA DIARIA (EXCEL PARA CALIDAD Y COPIA DE LA BASE DE DATOS)
+================================================================
 
-Por si un día la aplicación falla y calidad tiene que volver a su Excel. Se activa una vez, en el
-servidor, con la carpeta de calidad tal como se ve en el disco del servidor (no \\servidor\...):
+Por si un día la aplicación falla y calidad tiene que volver a sus Excel. Se activa una vez, en el
+servidor, con las carpetas tal como se ven en el disco del servidor (no \\servidor\...). Todo va a
+HISTORICO, carpeta GPE_Copias, que es donde la empresa hace sus copias de seguridad:
 
-  powershell -ExecutionPolicy Bypass -File .\instalar-servidor.ps1 -InstanciaSql MSSQLSERVER -CarpetaExcel "D:\DATOS\carpeta de calidad"
+  powershell -ExecutionPolicy Bypass -File .\instalar-servidor.ps1 -InstanciaSql MSSQLSERVER -CarpetaExcel "D:\HISTORICO\GPE_Copias" -CarpetaCopiaBase "D:\HISTORICO\GPE_Copias"
 
-Cada lunes a las 6:00 la tarea "GPE - Copia semanal":
+(D:\HISTORICO es un ejemplo: la ruta buena la da en el servidor  Get-SmbShare -Name HISTORICO)
+
+Cada día a las 5:00 la tarea "GPE - Copia diaria" (si el servidor estaba apagado, en cuanto arranca):
+  - deja en esa carpeta "CONTROL FRAGILES CP-RG02 (copia del aaaa-mm-dd).xlsx": su Excel de frágiles
+    (plantilla en Avisos\Plantilla) con una hoja nueva por cada mes de la aplicación posterior a su
+    última hoja, con la fecha de la revisión como nombre (ddmmaa). Las hojas que ya tenía no cambian.
   - deja en esa carpeta "INCIDENCIAS Y NO CONFORMIDADES - CALIDAD (copia del aaaa-mm-dd).xlsx": su
     Excel MT-RG09 (plantilla en Avisos\Plantilla) con todos los registros de la aplicación. Las varias
     acciones de una ficha van en la misma celda, una por línea; los 5 porqués, en ANALISIS CAUSA RAÍZ.
     Lo que la aplicación tiene y el Excel no (fotos, historial, seguridad alimentaria) no va.
     En la hoja AGUA, todos los controles de agua ("Ok" o "No correcto"); la hora y el comentario no van.
-  - hace la copia de seguridad de la base (GPE-semanal-aaaa-mm-dd.bak) en la carpeta de copias de
+  - hace la copia de seguridad de la base (GPE-diaria-aaaa-mm-dd.bak) en la carpeta de copias de
     SQL Server y, con -CarpetaCopiaBase, también en otra carpeta.
-  De cada cosa se guardan las 8 últimas semanas; las anteriores se borran solas.
+  De cada cosa se guardan las 15 últimas (15 días); las anteriores se borran solas.
+  Registro de lo que hace: C:\Windows\System32\config\systemprofile\AppData\Local\GPE\avisos.log
 
 Volver a la aplicación después de trabajar en el Excel: con ese Excel, apartado D (importar con -Reemplazar).
 Restaurar la base desde una copia: en SSMS, clic derecho en Bases de datos > Restaurar base de datos.

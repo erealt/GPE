@@ -2,19 +2,19 @@ using GPE.Datos;
 
 namespace GPE.Logica;
 
-// Copia semanal en el servidor (GPE.Avisos --copia-semanal), por si un día la aplicación falla:
+// Copias diarias en el servidor (GPE.Avisos --copia-diaria, tarea "GPE - Copia diaria"), por si un día la aplicación falla:
 // - el Excel de calidad (incidencias y NC, y controles de agua) con su formato, en su carpeta compartida (GPE_COPIA_EXCEL)
 // - el Excel del control de frágiles (CP-RG02), en la misma carpeta
 // - la copia de seguridad de la base de datos (.bak), en la carpeta de copias de SQL Server y, si se indica,
 //   también en otra carpeta (GPE_COPIA_BASE)
-// De cada una se guardan las últimas semanas y las anteriores se borran.
+// De cada una se guardan las últimas CopiasGuardadas (una por día) y las anteriores se borran.
 public static class CopiaSemanalServicio
 {
-    public const int SemanasGuardadas = 8;
+    public const int CopiasGuardadas = 15;
 
     private const string NombreExcel = "INCIDENCIAS Y NO CONFORMIDADES - CALIDAD (copia del ";
     private const string NombreFragiles = "CONTROL FRAGILES CP-RG02 (copia del ";
-    private const string NombreBase = "GPE-semanal-";
+    private const string NombreBase = "GPE-diaria-";
 
     public static string Plantilla => Path.Combine(AppContext.BaseDirectory, "Plantilla", "MT-RG09.xlsx");
     public static string PlantillaFragiles => Path.Combine(AppContext.BaseDirectory, "Plantilla", "CP-RG02.xlsx");
@@ -93,7 +93,7 @@ public static class CopiaSemanalServicio
     // Llevan la fecha en el nombre (aaaa-mm-dd): por orden de nombre, las últimas son las más recientes
     private static void BorrarAntiguas(string carpeta, string patron)
     {
-        foreach (string archivo in Directory.GetFiles(carpeta, patron).OrderByDescending(Path.GetFileName).Skip(SemanasGuardadas))
+        foreach (string archivo in Directory.GetFiles(carpeta, patron).OrderByDescending(Path.GetFileName).Skip(CopiasGuardadas))
             File.Delete(archivo);
     }
 }
