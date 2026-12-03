@@ -4,6 +4,9 @@ using GPE.Logica;
 // resúmenes diarios, y borra los PDF del DeCA de más de un año.
 // Log en %LOCALAPPDATA%\GPE\avisos.log; si algo falla sale con código 1 para que la tarea reintente.
 // Con --solo-deca solo borra los PDF (en el servidor de la web del DeCA, donde no hay correo configurado).
+// Con --copia-diaria (o --copia-semanal, el nombre de antes) solo hace las copias en Excel para calidad y la de la base
+// de datos (CopiaSemanalServicio); en el servidor la lanza la tarea "GPE - Copia diaria".
+// Con --sin-base, solo los Excel (pruebas desde un ordenador sin permiso para copias de la base).
 
 string carpetaLog = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GPE");
 Directory.CreateDirectory(carpetaLog);
@@ -18,6 +21,48 @@ void Log(string texto)
 
 // Cada parte va por separado: si falla el correo, los PDF antiguos se borran igual, y al revés
 bool todoBien = true;
+
+// Tarea de las copias (otra tarea programada): solo los Excel para calidad y la copia de la base de datos
+if (args.Contains("--copia-diaria") || args.Contains("--copia-semanal"))
+{
+    try
+    {
+        var (ruta, registros, agua) = CopiaSemanalServicio.CopiarExcel();
+        Log($"Copia diaria: Excel con {registros} registros y {agua} controles de agua en {ruta}");
+    }
+    catch (Exception ex)
+    {
+        Log("ERROR en la copia en Excel: " + ex.Message);
+        todoBien = false;
+    }
+
+    try
+    {
+        var (ruta, hojas) = CopiaSemanalServicio.CopiarFragiles();
+        Log(hojas.Count == 0
+            ? $"Copia diaria: frágiles sin meses nuevos en la aplicación, en {ruta}"
+            : $"Copia diaria: frágiles con la(s) hoja(s) nueva(s) {string.Join(", ", hojas)} en {ruta}");
+    }
+    catch (Exception ex)
+    {
+        Log("ERROR en la copia de frágiles: " + ex.Message);
+        todoBien = false;
+    }
+
+    if (!args.Contains("--sin-base"))
+    try
+    {
+        foreach (string ruta in CopiaSemanalServicio.CopiarBaseDatos())
+            Log("Copia diaria: base de datos en " + ruta);
+    }
+    catch (Exception ex)
+    {
+        Log("ERROR en la copia de la base de datos: " + ex.Message);
+        todoBien = false;
+    }
+
+    return todoBien ? 0 : 1;
+}
 bool soloDeca = args.Contains("--solo-deca");
 
 if (!soloDeca)

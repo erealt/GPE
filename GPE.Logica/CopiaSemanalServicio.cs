@@ -1,0 +1,99 @@
+using GPE.Datos;
+
+namespace GPE.Logica;
+
+// Copias diarias en el servidor (GPE.Avisos --copia-diaria, tarea "GPE - Copia diaria"), por si un día la aplicación falla:
+// - el Excel de calidad (incidencias y NC, y controles de agua) con su formato, en su carpeta compartida (GPE_COPIA_EXCEL)
+// - el Excel del control de frágiles (CP-RG02), en la misma carpeta
+// - la copia de seguridad de la base de datos (.bak), en la carpeta de copias de SQL Server y, si se indica,
+//   también en otra carpeta (GPE_COPIA_BASE)
+// De cada una se guardan las últimas CopiasGuardadas (una por día) y las anteriores se borran.
+public static class CopiaSemanalServicio
+{
+    public const int CopiasGuardadas = 15;
+
+    private const string NombreExcel = "INCIDENCIAS Y NO CONFORMIDADES - CALIDAD (copia del ";
+    private const string NombreFragiles = "CONTROL FRAGILES CP-RG02 (copia del ";
+    private const string NombreBase = "GPE-diaria-";
+
+    public static string Plantilla => Path.Combine(AppContext.BaseDirectory, "Plantilla", "MT-RG09.xlsx");
+    public static string PlantillaFragiles => Path.Combine(AppContext.BaseDirectory, "Plantilla", "CP-RG02.xlsx");
+
+    // Devuelve dónde ha dejado el Excel, cuántos registros lleva y cuántos controles de agua
+    public static (string Ruta, int Registros, int ControlesAgua) CopiarExcel()
+    {
+        string carpeta = Carpeta("GPE_COPIA_EXCEL")
+            ?? throw new InvalidOperationException("Falta la variable GPE_COPIA_EXCEL (carpeta de calidad donde se deja el Excel).");
+        Directory.CreateDirectory(carpeta);
+
+        // Se prepara fuera y se copia al final: en la carpeta de calidad nunca queda un Excel a medias
+        string temporal = Path.Combine(Path.GetTempPath(), $"GPE-copia-{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            var (registros, agua) = ExcelCalidad.Generar(Plantilla, temporal);
+            string ruta = Path.Combine(carpeta, $"{NombreExcel}{DateTime.Today:yyyy-MM-dd}).xlsx");
+            File.Copy(temporal, ruta, overwrite: true);
+            BorrarAntiguas(carpeta, NombreExcel + "*.xlsx");
+            return (ruta, registros, agua);
+        }
+        finally
+        {
+            File.Delete(temporal);
+        }
+    }
+
+    // El control de frágiles en su Excel, con una hoja nueva por cada mes de la aplicación (ExcelFragiles).
+    // Devuelve dónde lo ha dejado y los nombres de las hojas nuevas.
+    public static (string Ruta, List<string> HojasNuevas) CopiarFragiles()
+    {
+        string carpeta = Carpeta("GPE_COPIA_EXCEL")
+            ?? throw new InvalidOperationException("Falta la variable GPE_COPIA_EXCEL (carpeta de calidad donde se deja el Excel).");
+        Directory.CreateDirectory(carpeta);
+
+        string temporal = Path.Combine(Path.GetTempPath(), $"GPE-fragiles-{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            var hojas = ExcelFragiles.Generar(PlantillaFragiles, temporal);
+            string ruta = Path.Combine(carpeta, $"{NombreFragiles}{DateTime.Today:yyyy-MM-dd}).xlsx");
+            File.Copy(temporal, ruta, overwrite: true);
+            BorrarAntiguas(carpeta, NombreFragiles + "*.xlsx");
+            return (ruta, hojas);
+        }
+        finally
+        {
+            File.Delete(temporal);
+        }
+    }
+
+    // Devuelve dónde ha dejado la copia (o las dos copias)
+    public static List<string> CopiarBaseDatos()
+    {
+        string ruta = new CopiaSeguridadRepositorio().HacerCopia(NombreBase);
+        var rutas = new List<string> { ruta };
+        BorrarAntiguas(Path.GetDirectoryName(ruta)!, NombreBase + "*.bak");
+
+        string? otra = Carpeta("GPE_COPIA_BASE");
+        if (otra != null)
+        {
+            Directory.CreateDirectory(otra);
+            string copia = Path.Combine(otra, Path.GetFileName(ruta));
+            File.Copy(ruta, copia, overwrite: true);
+            BorrarAntiguas(otra, NombreBase + "*.bak");
+            rutas.Add(copia);
+        }
+        return rutas;
+    }
+
+    private static string? Carpeta(string variable)
+    {
+        string? valor = Environment.GetEnvironmentVariable(variable)?.Trim();
+        return string.IsNullOrEmpty(valor) ? null : valor;
+    }
+
+    // Llevan la fecha en el nombre (aaaa-mm-dd): por orden de nombre, las últimas son las más recientes
+    private static void BorrarAntiguas(string carpeta, string patron)
+    {
+        foreach (string archivo in Directory.GetFiles(carpeta, patron).OrderByDescending(Path.GetFileName).Skip(CopiasGuardadas))
+            File.Delete(archivo);
+    }
+}

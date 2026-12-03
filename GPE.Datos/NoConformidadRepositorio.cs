@@ -98,6 +98,38 @@ public class NoConformidadRepositorio
         return (int)comando.ExecuteScalar()!;
     }
 
+    // Las acciones de todos los registros de una vez (copia semanal en Excel), por registro y en su orden
+    public Dictionary<int, List<AccionNc>> ObtenerAccionesDeTodos()
+    {
+        const string sql = @"
+            SELECT no_conformidad_id, id, clase, accion, fecha, responsable, observaciones, hecha, prioridad
+            FROM NC_ACCION
+            ORDER BY no_conformidad_id, clase, orden, id;";
+
+        var acciones = new Dictionary<int, List<AccionNc>>();
+
+        using var conexion = Conexion.Abrir();
+        using var comando = new SqlCommand(sql, conexion);
+        using var lector = comando.ExecuteReader();
+        while (lector.Read())
+        {
+            int registro = lector.GetInt32(0);
+            if (!acciones.TryGetValue(registro, out var lista))
+                acciones[registro] = lista = new List<AccionNc>();
+            lista.Add(new AccionNc(
+                Id: lector.GetInt32(1),
+                Clase: lector.GetString(2),
+                Accion: lector.GetString(3),
+                Fecha: lector.IsDBNull(4) ? null : lector.GetDateTime(4),
+                Responsable: lector.IsDBNull(5) ? null : lector.GetString(5),
+                Observaciones: lector.IsDBNull(6) ? null : lector.GetString(6),
+                Hecha: lector.GetBoolean(7),
+                Prioridad: lector.IsDBNull(8) ? null : lector.GetString(8)));
+        }
+
+        return acciones;
+    }
+
     // Acciones inmediatas, correctoras y seguimientos de un registro, en su orden
     public List<AccionNc> ObtenerAcciones(int noConformidadId)
     {

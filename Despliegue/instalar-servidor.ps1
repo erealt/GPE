@@ -11,13 +11,19 @@
 #   -UsuarioWeb 1              id del usuario a cuyo nombre se guardan los DeCA hechos desde la web
 #   -Puerto 80                 puerto de la web
 #   -Carpeta C:\GPE            dónde se instala todo
+#   -CarpetaExcel D:\...       carpeta donde cada día se dejan los Excel de calidad (incidencias y agua, frágiles)
+#                              (ruta del propio servidor, no \\...). Con ella se crea la tarea diaria, que
+#                              también hace la copia de seguridad de la base de datos. Se guardan 15 días.
+#   -CarpetaCopiaBase E:\...   además de en la carpeta de copias de SQL Server, deja ahí la copia de la base
 
 param(
     [switch]$ReemplazarBaseDatos,    [string]$InstanciaSql = "",
     [string[]]$Scripts = @(),
     [int]$UsuarioWeb = 1,
     [int]$Puerto = 80,
-    [string]$Carpeta = "C:\GPE"
+    [string]$Carpeta = "C:\GPE",
+    [string]$CarpetaExcel = "",
+    [string]$CarpetaCopiaBase = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -25,6 +31,7 @@ $sitio = "GPE Web"
 $grupo = "GPE"                         # grupo de aplicaciones de IIS
 $cuentaWeb = "IIS APPPOOL\$grupo"      # cuenta con la que se ejecuta la web
 $tarea = "GPE - Borrado DeCA"
+$tareaCopia = "GPE - Copia diaria"
 $base = "GPE"
 $recurso = "GPE"                       # carpeta compartida \\SERVIDOR\GPE (instalación del escritorio)
 $sql = "localhost,1433"                # la web, la tarea y este script entran por el puerto fijo
@@ -223,6 +230,17 @@ ALTER ROLE db_datawriter ADD MEMBER [$cuentaWeb];
 "@ $base)
 Write-Host "Permisos dados a gpe_app y a la web."
 
+# La tarea diaria de copias (cuenta SYSTEM) lee los datos para los Excel y hace la copia de seguridad.
+# El nombre de SYSTEM cambia con el idioma de Windows: se saca de su SID.
+$cuentaSistema = ([Security.Principal.SecurityIdentifier]"S-1-5-18").Translate([Security.Principal.NTAccount]).Value
+[void](Sql $sql @"
+IF SUSER_ID(N'$cuentaSistema') IS NULL CREATE LOGIN [$cuentaSistema] FROM WINDOWS;
+IF USER_ID(N'$cuentaSistema') IS NULL CREATE USER [$cuentaSistema] FOR LOGIN [$cuentaSistema];
+ALTER ROLE db_datareader ADD MEMBER [$cuentaSistema];
+ALTER ROLE db_backupoperator ADD MEMBER [$cuentaSistema];
+"@ $base)
+Write-Host "Permisos dados a la tarea de copias (${cuentaSistema}: leer y hacer copias)."
+
 # Scripts de BaseDatos que trae una versión nueva (-Scripts nombre1,nombre2), sobre la base GPE.
 # Se ejecutan por trozos separados por GO, como sqlcmd. Si uno falla, se para aquí.
 # Con "powershell -File" la lista a,b llega como un solo texto "a,b": se separa por las comas.
@@ -393,6 +411,33 @@ $quien = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -
 $opciones = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1)
 Register-ScheduledTask -TaskName $tarea -Action $accion -Trigger $cuando -Principal $quien -Settings $opciones -Force | Out-Null
 Write-Host "Tarea '$tarea': cada día a las 3:00 borra los PDF del DeCA de más de un año."
+
+# Copia diaria: los Excel para calidad (incidencias y agua, frágiles) y la de la base de datos. Las carpetas se
+# quedan en variables: al actualizar sin -CarpetaExcel se sigue usando la de antes.
+if ($CarpetaExcel) { Poner "GPE_COPIA_EXCEL" $CarpetaExcel.Trim() }
+if ($CarpetaCopiaBase) { Poner "GPE_COPIA_BASE" $CarpetaCopiaBase.Trim() }
+$carpetaExcelActual = Actual "GPE_COPIA_EXCEL"
+$carpetaBaseActual = Actual "GPE_COPIA_BASE"
+# La de antes, si se llegó a crear, era semanal
+Unregister-ScheduledTask -TaskName "GPE - Copia semanal" -Confirm:$false -ErrorAction SilentlyContinue
+if ($carpetaExcelActual) {
+    foreach ($ruta in @($carpetaExcelActual, $carpetaBaseActual) | Where-Object { $_ }) {
+        if ($ruta.StartsWith("\\")) {
+            Aviso "La carpeta $ruta es de red: la tarea se ejecuta como SYSTEM y puede no tener permiso. Mejor la ruta del disco del servidor."
+        }
+        New-Item -ItemType Directory $ruta -Force | Out-Null
+    }
+    $accion = New-ScheduledTaskAction -Execute (Join-Path $Carpeta "Avisos\GPE.Avisos.exe") -Argument "--copia-diaria" `
+        -WorkingDirectory (Join-Path $Carpeta "Avisos")
+    $cuando = New-ScheduledTaskTrigger -Daily -At "05:00"
+    Register-ScheduledTask -TaskName $tareaCopia -Action $accion -Trigger $cuando -Principal $quien -Settings $opciones -Force | Out-Null
+    Write-Host "Tarea '$tareaCopia': cada día a las 5:00 deja los Excel en $carpetaExcelActual y copia la base de datos" `
+        ($(if ($carpetaBaseActual) { "(también en $carpetaBaseActual)" } else { "(en la carpeta de copias de SQL Server)" }))
+    Write-Host "Se guardan las 15 últimas de cada una."
+    Write-Host "Para probarla ahora: Start-ScheduledTask '$tareaCopia' (y mirar el registro de la tarea)."
+} else {
+    Aviso "Sin copia diaria: vuelve a ejecutar con -CarpetaExcel (ruta del disco del servidor) para crearla."
+}
 
 # ---------- 10. Arrancar y comprobar ----------
 # iisreset para que la web lea las variables nuevas
