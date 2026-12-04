@@ -132,6 +132,20 @@ public class RutinaRepositorio
             Version: (byte[])lector[6]);
     }
 
+    // Días con ronda guardada entre esas dos fechas (las dos incluidas), del más antiguo al más reciente
+    public List<DateTime> FechasConRonda(DateTime desde, DateTime hasta)
+    {
+        var fechas = new List<DateTime>();
+        using var conexion = Conexion.Abrir();
+        using var comando = new SqlCommand(
+            "SELECT fecha FROM RUTINA WHERE fecha >= @desde AND fecha <= @hasta ORDER BY fecha;", conexion);
+        comando.Parameters.AddWithValue("@desde", desde.Date);
+        comando.Parameters.AddWithValue("@hasta", hasta.Date);
+        using var lector = comando.ExecuteReader();
+        while (lector.Read()) fechas.Add(lector.GetDateTime(0));
+        return fechas;
+    }
+
     public List<ObservacionRutina> ObtenerObservaciones(int rutinaId)
     {
         const string sql = @"

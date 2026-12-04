@@ -6,6 +6,7 @@ namespace GPE.Logica;
 // - el Excel de calidad (incidencias y NC, y controles de agua) con su formato, en su carpeta compartida (GPE_COPIA_EXCEL)
 // - el Excel del control de frágiles (CP-RG02), en la misma carpeta
 // - el Excel del mantenimiento de instalaciones (MT-RG21), en la misma carpeta
+// - el Excel de los chequeos diarios (rutina del supervisor de calidad), en la misma carpeta
 // - la copia de seguridad de la base de datos (.bak), en la carpeta de copias de SQL Server y, si se indica,
 //   también en otra carpeta (GPE_COPIA_BASE)
 // De cada una se guardan las últimas CopiasGuardadas (una por día) y las anteriores se borran.
@@ -16,11 +17,13 @@ public static class CopiaSemanalServicio
     private const string NombreExcel = "INCIDENCIAS Y NO CONFORMIDADES - CALIDAD (copia del ";
     private const string NombreFragiles = "CONTROL FRAGILES CP-RG02 (copia del ";
     private const string NombreMantenimiento = "MT-RG21 - MANTENIMIENTO DE INSTALACIONES (copia del ";
+    private const string NombreChequeos = "CHEQUEOS DIARIOS (copia del ";
     private const string NombreBase = "GPE-diaria-";
 
     public static string Plantilla => Path.Combine(AppContext.BaseDirectory, "Plantilla", "MT-RG09.xlsx");
     public static string PlantillaFragiles => Path.Combine(AppContext.BaseDirectory, "Plantilla", "CP-RG02.xlsx");
     public static string PlantillaMantenimiento => Path.Combine(AppContext.BaseDirectory, "Plantilla", "MT-RG21.xlsx");
+    public static string PlantillaChequeos => Path.Combine(AppContext.BaseDirectory, "Plantilla", "CHEQUEOS DIARIOS.xlsx");
 
     // Devuelve dónde ha dejado el Excel, cuántos registros lleva y cuántos controles de agua
     public static (string Ruta, int Registros, int ControlesAgua) CopiarExcel()
@@ -83,6 +86,29 @@ public static class CopiaSemanalServicio
             string ruta = Path.Combine(carpeta, $"{NombreMantenimiento}{DateTime.Today:yyyy-MM-dd}).xlsx");
             File.Copy(temporal, ruta, overwrite: true);
             BorrarAntiguas(carpeta, NombreMantenimiento + "*.xlsx");
+            return (ruta, hojas);
+        }
+        finally
+        {
+            File.Delete(temporal);
+        }
+    }
+
+    // Los chequeos diarios en su Excel, con una hoja nueva por cada día de la aplicación (ExcelChequeos).
+    // Devuelve dónde lo ha dejado y los nombres de las hojas nuevas.
+    public static (string Ruta, List<string> HojasNuevas) CopiarChequeos()
+    {
+        string carpeta = Carpeta("GPE_COPIA_EXCEL")
+            ?? throw new InvalidOperationException("Falta la variable GPE_COPIA_EXCEL (carpeta de calidad donde se deja el Excel).");
+        Directory.CreateDirectory(carpeta);
+
+        string temporal = Path.Combine(Path.GetTempPath(), $"GPE-chequeos-{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            var hojas = ExcelChequeos.Generar(PlantillaChequeos, temporal);
+            string ruta = Path.Combine(carpeta, $"{NombreChequeos}{DateTime.Today:yyyy-MM-dd}).xlsx");
+            File.Copy(temporal, ruta, overwrite: true);
+            BorrarAntiguas(carpeta, NombreChequeos + "*.xlsx");
             return (ruta, hojas);
         }
         finally

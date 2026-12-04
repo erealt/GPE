@@ -77,8 +77,8 @@ public static class ExcelFragiles
         return libre;
     }
 
-    // Copia de la hoja modelo (con su logo), justo detrás de ella
-    internal static WorksheetPart CopiarHoja(WorkbookPart libro, Sheet modelo, string nombre)
+    // Copia de la hoja modelo (con su logo), justo detrás de ella (o delante, si las hojas van de la más nueva a la más antigua)
+    internal static WorksheetPart CopiarHoja(WorkbookPart libro, Sheet modelo, string nombre, bool delante = false)
     {
         var origen = (WorksheetPart)libro.GetPartById(modelo.Id!);
         var copia = libro.AddNewPart<WorksheetPart>();
@@ -115,8 +115,8 @@ public static class ExcelFragiles
         var hojas = libro.Workbook.Sheets!;
         uint id = hojas.Elements<Sheet>().Max(h => h.SheetId!.Value) + 1;
         var hoja = new Sheet { Name = nombre, SheetId = id, Id = libro.GetIdOfPart(copia) };
-        int posicion = hojas.Elements<Sheet>().ToList().IndexOf(modelo) + 1;
-        hojas.InsertAfter(hoja, modelo);
+        int posicion = hojas.Elements<Sheet>().ToList().IndexOf(modelo) + (delante ? 0 : 1);
+        if (delante) hojas.InsertBefore(hoja, modelo); else hojas.InsertAfter(hoja, modelo);
 
         // Los nombres definidos de una hoja van por su posición: las de detrás se mueven una
         foreach (var definido in libro.Workbook.DefinedNames?.Elements<DefinedName>() ?? Enumerable.Empty<DefinedName>())
