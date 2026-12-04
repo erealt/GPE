@@ -7,6 +7,7 @@ namespace GPE.Logica;
 // - el Excel del control de frágiles (CP-RG02), en la misma carpeta
 // - el Excel del mantenimiento de instalaciones (MT-RG21), en la misma carpeta
 // - el Excel de los chequeos diarios (rutina del supervisor de calidad), en la misma carpeta
+// - el Excel del plan de análisis, uno por año ("PLAN DE ANALISIS 2027.xlsx"), que se va rehaciendo cada día
 // - la copia de seguridad de la base de datos (.bak), en la carpeta de copias de SQL Server y, si se indica,
 //   también en otra carpeta (GPE_COPIA_BASE)
 // De cada una se guardan las últimas CopiasGuardadas (una por día) y las anteriores se borran.
@@ -24,6 +25,7 @@ public static class CopiaSemanalServicio
     public static string PlantillaFragiles => Path.Combine(AppContext.BaseDirectory, "Plantilla", "CP-RG02.xlsx");
     public static string PlantillaMantenimiento => Path.Combine(AppContext.BaseDirectory, "Plantilla", "MT-RG21.xlsx");
     public static string PlantillaChequeos => Path.Combine(AppContext.BaseDirectory, "Plantilla", "CHEQUEOS DIARIOS.xlsx");
+    public static string PlantillaAnalisis => Path.Combine(AppContext.BaseDirectory, "Plantilla", "PLAN DE ANALISIS.xlsx");
 
     // Devuelve dónde ha dejado el Excel, cuántos registros lleva y cuántos controles de agua
     public static (string Ruta, int Registros, int ControlesAgua) CopiarExcel()
@@ -115,6 +117,38 @@ public static class CopiaSemanalServicio
         {
             File.Delete(temporal);
         }
+    }
+
+    // El plan de análisis del año en curso ("PLAN DE ANALISIS 2027.xlsx"), rehecho cada día con lo de ese año.
+    // Si ya existe el del año anterior también se rehace, por si se apunta tarde un análisis de ese año
+    // (en enero, uno de diciembre). Los de cada año se quedan: no se borran.
+    // Devuelve cada Excel escrito con cuántos análisis lleva.
+    public static List<(string Ruta, int Analisis)> CopiarAnalisis()
+    {
+        string carpeta = Carpeta("GPE_COPIA_EXCEL")
+            ?? throw new InvalidOperationException("Falta la variable GPE_COPIA_EXCEL (carpeta de calidad donde se deja el Excel).");
+        Directory.CreateDirectory(carpeta);
+
+        var escritos = new List<(string, int)>();
+        int esteAnio = DateTime.Today.Year;
+        foreach (int anio in new[] { esteAnio - 1, esteAnio })
+        {
+            string ruta = Path.Combine(carpeta, $"PLAN DE ANALISIS {anio}.xlsx");
+            if (anio < esteAnio && !File.Exists(ruta)) continue;
+
+            string temporal = Path.Combine(Path.GetTempPath(), $"GPE-analisis-{Guid.NewGuid():N}.xlsx");
+            try
+            {
+                int analisis = ExcelAnalisis.Generar(PlantillaAnalisis, temporal, anio);
+                File.Copy(temporal, ruta, overwrite: true);
+                escritos.Add((ruta, analisis));
+            }
+            finally
+            {
+                File.Delete(temporal);
+            }
+        }
+        return escritos;
     }
 
     // Devuelve dónde ha dejado la copia (o las dos copias)

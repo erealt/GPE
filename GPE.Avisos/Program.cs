@@ -75,6 +75,17 @@ if (args.Contains("--copia-diaria") || args.Contains("--copia-semanal"))
         todoBien = false;
     }
 
+    try
+    {
+        foreach (var (ruta, analisis) in CopiaSemanalServicio.CopiarAnalisis())
+            Log($"Copia diaria: plan de análisis con {analisis} análisis en {ruta}");
+    }
+    catch (Exception ex)
+    {
+        Log("ERROR en la copia del plan de análisis: " + ex.Message);
+        todoBien = false;
+    }
+
     if (!args.Contains("--sin-base"))
     try
     {

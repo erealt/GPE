@@ -210,6 +210,8 @@ Cada día a las 5:00 la tarea "GPE - Copia diaria" (si el servidor estaba apagad
     Avisos\Plantilla) con una hoja delante por cada día de la aplicación posterior a su última hoja (nombre
     ddmm). Lleva también lo que no estaba en su Excel (MC 4, VESTUARIOS, Almacenes, Taquillas) como columnas
     y filas de más; comentarios, caja, depósitos y observaciones van abajo, en OBSERVACIONES.
+  - deja en esa carpeta "PLAN DE ANALISIS aaaa.xlsx", uno por año (no se borran): la hoja MICRO & FYQ
+    con los análisis de la aplicación de ese año. Se rehace cada día; el del año anterior también, si existe.
   - deja en esa carpeta "INCIDENCIAS Y NO CONFORMIDADES - CALIDAD (copia del aaaa-mm-dd).xlsx": su
     Excel MT-RG09 (plantilla en Avisos\Plantilla) con todos los registros de la aplicación. Las varias
     acciones de una ficha van en la misma celda, una por línea; los 5 porqués, en ANALISIS CAUSA RAÍZ.
