@@ -152,6 +152,23 @@ Lo que no es evidente al leer el código:
 - **Historial**: lo apuntan triggers igual que en devoluciones. Todavía no hay pantalla para verlo.
 - **Dos personas en la misma ficha**: al abrir una ficha, GPE lo apunta en `NC_BLOQUEO` y renueva el apunte cada minuto. Si otra persona la abre mientras tanto, le sale *"María tiene abierta esta ficha desde las 10:42 en el equipo PC-CALIDAD"* y la ve en solo lectura. Un bloqueo que lleva 3 minutos sin renovarse (GPE se cerró de golpe, se fue la luz...) deja de contar. Por si aun así dos guardan a la vez, `NO_CONFORMIDAD.version` (`ROWVERSION`) hace que el segundo no pueda sobrescribir los cambios del primero.
 
+### Fotos desde Google Fotos
+
+En la ficha, "Añadir fotos" abre Google Fotos en una ventana aparte para elegir las fotos; GPE las descarga y las añade como pendientes de guardar ([`GoogleFotos.cs`](GPE.Escritorio/GoogleFotos.cs), [`FormGoogleFotos.cs`](GPE.Escritorio/FormGoogleFotos.cs)). Google Fotos no tiene carpeta en el ordenador, por eso se usa su API de selección (Google Photos Picker API). "Del ordenador" sigue eligiendo archivos del disco.
+
+- **Sin `google_fotos.txt` junto al programa no sale**: "Añadir fotos" abre la carpeta de OneDrive como antes.
+- **Las fotos llegan en JPG** de como mucho 2560 px de lado, también las HEIC del iPhone. Los vídeos se descartan.
+- **Ventana**: Google se abre en una ventana de Edge con un perfil solo para GPE (`%LOCALAPPDATA%\GPE\navegador-fotos`), que GPE cierra al terminar. Para cambiar de cuenta: con GPE cerrado, borrar esa carpeta y `google-fotos.dat`.
+- **Permiso**: la primera vez cada persona entra con su cuenta de Google y acepta. Queda guardado, cifrado para su usuario de Windows, en `%LOCALAPPDATA%\GPE\google-fotos.dat`. Si lo retira desde su cuenta de Google, GPE lo vuelve a pedir.
+
+Dar de alta el proyecto de Google (una sola vez, con una cuenta de la empresa):
+
+1. En [console.cloud.google.com](https://console.cloud.google.com) crear un proyecto (por ejemplo "GPE").
+2. *APIs y servicios > Biblioteca*: activar **Photos Picker API**.
+3. *Pantalla de consentimiento de OAuth*: si la empresa tiene Google Workspace y las cuentas de calidad son de la empresa, tipo **Interno**. Si son cuentas de Gmail, tipo **Externo** y pasarla a **En producción**: en modo *Prueba* el permiso caduca a los 7 días y hay que darlo otra vez. Sin la verificación de Google, al dar permiso sale el aviso "Google no ha verificado esta aplicación" (*Configuración avanzada > Ir a GPE*).
+4. *Credenciales > Crear credenciales > ID de cliente de OAuth*, tipo **Aplicación de escritorio**.
+5. Crear `GPE.Escritorio\google_fotos.txt` con el ID de cliente en la primera línea y el secreto en la segunda. No va a git; se publica con la aplicación igual que `tendb.txt`.
+
 ### Rutina del supervisor de calidad
 
 Sustituye a la hoja de Google Sheets "CHEQUEOS DIARIOS - PCC" que calidad rellena cada día al recorrer la fábrica. Es una tabla con los puntos de control en filas y las máquinas o secciones en columnas, y hay una ronda por día.

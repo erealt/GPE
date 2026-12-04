@@ -19,3 +19,6 @@ GPE.Escritorio/conexion.txt
 
 # Conexión de solo lectura a TenDB, con contraseña
 GPE.Escritorio/tendb.txt
+
+# Proyecto de Google Cloud para elegir fotos de Google Fotos (id y secreto de cliente)
+GPE.Escritorio/google_fotos.txt

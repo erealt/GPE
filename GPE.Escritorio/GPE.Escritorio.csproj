@@ -29,4 +29,9 @@
     <Content Include="tendb.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Proyecto de Google Cloud para elegir fotos de Google Fotos (GoogleFotos.cs). No se sube a git -->
+  <ItemGroup Condition="Exists('google_fotos.txt')">
+    <Content Include="google_fotos.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
