@@ -94,6 +94,8 @@ public class ControlFotosNc : UserControl
         foreach (var boton in new[] { btnAnadir, btnOrdenador, btnVer, btnQuitar })
         {
             boton.Height = 36;
+            boton.AutoSize = true;   // crece si con la escala de Windows no cabe el texto
+            boton.Padding = new Padding(6, 0, 6, 0);
             boton.Margin = new Padding(0, 0, 8, 0);
             botones.Controls.Add(boton);
         }
