@@ -201,6 +201,11 @@ Cada día a las 5:00 la tarea "GPE - Copia diaria" (si el servidor estaba apagad
   - deja en esa carpeta "CONTROL FRAGILES CP-RG02 (copia del aaaa-mm-dd).xlsx": su Excel de frágiles
     (plantilla en Avisos\Plantilla) con una hoja nueva por cada mes de la aplicación posterior a su
     última hoja, con la fecha de la revisión como nombre (ddmmaa). Las hojas que ya tenía no cambian.
+  - deja en esa carpeta "MT-RG21 - MANTENIMIENTO DE INSTALACIONES (copia del aaaa-mm-dd).xlsx": su Excel
+    de mantenimiento (plantilla en Avisos\Plantilla), una hoja por año: la del último año rellena con lo de
+    la aplicación (requisitos, CORRECTO/INCORRECTO de cada mes y fecha de inspección) y, si empieza un año,
+    una hoja nueva con su nombre. La tabla de incidencias de debajo no se rellena (es a mano); en la hoja
+    de un año nuevo sale vacía. Los años anteriores no cambian.
   - deja en esa carpeta "INCIDENCIAS Y NO CONFORMIDADES - CALIDAD (copia del aaaa-mm-dd).xlsx": su
     Excel MT-RG09 (plantilla en Avisos\Plantilla) con todos los registros de la aplicación. Las varias
     acciones de una ficha van en la misma celda, una por línea; los 5 porqués, en ANALISIS CAUSA RAÍZ.

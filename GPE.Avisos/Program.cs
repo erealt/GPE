@@ -49,6 +49,19 @@ if (args.Contains("--copia-diaria") || args.Contains("--copia-semanal"))
         todoBien = false;
     }
 
+    try
+    {
+        var (ruta, hojas) = CopiaSemanalServicio.CopiarMantenimiento();
+        Log(hojas.Count == 0
+            ? $"Copia diaria: mantenimiento de instalaciones sin datos de este año en la aplicación, en {ruta}"
+            : $"Copia diaria: mantenimiento de instalaciones con la(s) hoja(s) {string.Join(", ", hojas)} en {ruta}");
+    }
+    catch (Exception ex)
+    {
+        Log("ERROR en la copia del mantenimiento de instalaciones: " + ex.Message);
+        todoBien = false;
+    }
+
     if (!args.Contains("--sin-base"))
     try
     {

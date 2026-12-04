@@ -19,3 +19,4 @@ GPE.Escritorio/conexion.txt
 
 # Conexión de solo lectura a TenDB, con contraseña
 GPE.Escritorio/tendb.txt
+GPE.Escritorio/google_fotos.txt
