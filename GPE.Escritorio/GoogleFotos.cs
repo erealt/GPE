@@ -32,6 +32,11 @@ public static class GoogleFotos
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GPE", "google-fotos.dat");
     private static readonly string carpetaDescargas = Path.Combine(Path.GetTempPath(), "GPE", "GoogleFotos");
 
+    // La ventana de Google es de Edge con un perfil solo para GPE: así se puede cerrar al terminar
+    private static readonly string perfilNavegador =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GPE", "navegador-fotos");
+    private static Process? ventana;
+
     private static string? accesoToken;
     private static DateTime accesoCaduca;
 
@@ -52,18 +57,19 @@ public static class GoogleFotos
         string pickerUri = sesion.RootElement.GetProperty("pickerUri").GetString()!;
         try
         {
-            AbrirNavegador(pickerUri.TrimEnd('/') + "/autoclose");
-            estado("Elige las fotos en la ventana de Google Fotos que se ha abierto en el navegador " +
-                   "y pulsa \"Listo\". Después vuelve aquí.");
+            AbrirVentana(pickerUri.TrimEnd('/') + "/autoclose");
+            estado("Elige las fotos en la ventana de Google Fotos que se ha abierto y pulsa \"Listo\".");
 
             if (!await EsperarEleccionAsync(sesion.RootElement, sesionId, token, cancelar))
                 return new List<string>();
+            await CerrarVentanaAsync();
 
             estado("Descargando las fotos...");
             return await DescargarAsync(sesionId, token, estado, cancelar);
         }
         finally
         {
+            await CerrarVentanaAsync();
             // Las fotos elegidas dejan de estar a nuestro alcance; si falla da igual, caduca sola
             try { (await PedirAsync(HttpMethod.Delete, $"{UrlPicker}/sessions/{sesionId}", token, CancellationToken.None)).Dispose(); }
             catch (Exception ex) when (ex is HttpRequestException or GoogleFotosException or TaskCanceledException) { }
@@ -240,7 +246,7 @@ public static class GoogleFotos
 
         using var escucha = Escuchar(out string redirect);
 
-        AbrirNavegador(UrlAutorizar +
+        AbrirVentana(UrlAutorizar +
             "?client_id=" + Uri.EscapeDataString(cliente.Id) +
             "&redirect_uri=" + Uri.EscapeDataString(redirect) +
             "&response_type=code" +
@@ -251,7 +257,7 @@ public static class GoogleFotos
             "&state=" + estadoOauth);
 
         HttpListenerContext contexto;
-        using (cancelar.Register(() => escucha.Stop()))
+        using (cancelar.Register(() => { escucha.Stop(); _ = CerrarVentanaAsync(); }))
         {
             try { contexto = await escucha.GetContextAsync(); }
             catch (Exception) when (cancelar.IsCancellationRequested) { throw new OperationCanceledException(cancelar); }
@@ -261,8 +267,9 @@ public static class GoogleFotos
         string? error = contexto.Request.QueryString["error"];
         bool valido = codigo != null && contexto.Request.QueryString["state"] == estadoOauth;
         await ResponderNavegadorAsync(contexto.Response, valido
-            ? "Listo. Ya puedes cerrar esta pestaña y volver a GPE."
-            : "No se ha dado permiso a GPE. Puedes cerrar esta pestaña.");
+            ? "Listo. Volviendo a GPE..."
+            : "No se ha dado permiso a GPE.");
+        await CerrarVentanaAsync();
 
         if (!valido)
             throw new GoogleFotosException(error == "access_denied"
@@ -359,8 +366,42 @@ public static class GoogleFotos
 
     // Utilidades
 
-    private static void AbrirNavegador(string url) =>
-        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+    // Sin Edge se abre en el navegador de siempre (la pestaña hay que cerrarla a mano)
+    private static void AbrirVentana(string url)
+    {
+        string? edge = new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles }
+            .Select(c => Path.Combine(Environment.GetFolderPath(c), "Microsoft", "Edge", "Application", "msedge.exe"))
+            .FirstOrDefault(File.Exists);
+        if (edge == null)
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            return;
+        }
+
+        var inicio = new ProcessStartInfo(edge);
+        inicio.ArgumentList.Add("--user-data-dir=" + perfilNavegador);
+        inicio.ArgumentList.Add("--no-first-run");
+        inicio.ArgumentList.Add("--no-default-browser-check");
+        inicio.ArgumentList.Add("--window-size=1100,800");
+        inicio.ArgumentList.Add("--app=" + url);
+        ventana = Process.Start(inicio);
+    }
+
+    // Primero por las buenas, para que Edge guarde la sesión de Google
+    private static async Task CerrarVentanaAsync()
+    {
+        using var proceso = Interlocked.Exchange(ref ventana, null);
+        if (proceso == null) return;
+        try
+        {
+            if (proceso.HasExited) return;
+            proceso.CloseMainWindow();
+            using var plazo = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            try { await proceso.WaitForExitAsync(plazo.Token); }
+            catch (OperationCanceledException) { proceso.Kill(entireProcessTree: true); }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+    }
 
     private static async Task ResponderNavegadorAsync(HttpListenerResponse respuesta, string texto)
     {

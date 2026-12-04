@@ -44,6 +44,7 @@ public class FormGoogleFotos : Form
         try
         {
             Rutas = await GoogleFotos.ElegirAsync(Estado, cancelar.Token);
+            Activate();   // al cerrarse la ventana de Google, que GPE quede delante
             DialogResult = DialogResult.OK;
         }
         catch (OperationCanceledException) when (cancelar.IsCancellationRequested)

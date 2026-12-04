@@ -154,10 +154,11 @@ Lo que no es evidente al leer el código:
 
 ### Fotos desde Google Fotos
 
-En la ficha, "Añadir fotos" abre Google Fotos en el navegador para elegir las fotos; GPE las descarga y las añade como pendientes de guardar ([`GoogleFotos.cs`](GPE.Escritorio/GoogleFotos.cs), [`FormGoogleFotos.cs`](GPE.Escritorio/FormGoogleFotos.cs)). Google Fotos no tiene carpeta en el ordenador, por eso se usa su API de selección (Google Photos Picker API). "Del ordenador" sigue eligiendo archivos del disco.
+En la ficha, "Añadir fotos" abre Google Fotos en una ventana aparte para elegir las fotos; GPE las descarga y las añade como pendientes de guardar ([`GoogleFotos.cs`](GPE.Escritorio/GoogleFotos.cs), [`FormGoogleFotos.cs`](GPE.Escritorio/FormGoogleFotos.cs)). Google Fotos no tiene carpeta en el ordenador, por eso se usa su API de selección (Google Photos Picker API). "Del ordenador" sigue eligiendo archivos del disco.
 
 - **Sin `google_fotos.txt` junto al programa no sale**: "Añadir fotos" abre la carpeta de OneDrive como antes.
 - **Las fotos llegan en JPG** de como mucho 2560 px de lado, también las HEIC del iPhone. Los vídeos se descartan.
+- **Ventana**: Google se abre en una ventana de Edge con un perfil solo para GPE (`%LOCALAPPDATA%\GPE\navegador-fotos`), que GPE cierra al terminar. Para cambiar de cuenta: con GPE cerrado, borrar esa carpeta y `google-fotos.dat`.
 - **Permiso**: la primera vez cada persona entra con su cuenta de Google y acepta. Queda guardado, cifrado para su usuario de Windows, en `%LOCALAPPDATA%\GPE\google-fotos.dat`. Si lo retira desde su cuenta de Google, GPE lo vuelve a pedir.
 
 Dar de alta el proyecto de Google (una sola vez, con una cuenta de la empresa):
