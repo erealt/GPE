@@ -198,17 +198,30 @@ HISTORICO, carpeta GPE_Copias, que es donde la empresa hace sus copias de seguri
 (D:\HISTORICO es un ejemplo: la ruta buena la da en el servidor  Get-SmbShare -Name HISTORICO)
 
 Cada día a las 5:00 la tarea "GPE - Copia diaria" (si el servidor estaba apagado, en cuanto arranca):
-  - deja en esa carpeta "CONTROL FRAGILES CP-RG02 (copia del aaaa-mm-dd).xlsx": su Excel de frágiles
+  - deja en esa carpeta "CONTROL FRAGILES CP-RG02.xlsx": su Excel de frágiles
     (plantilla en Avisos\Plantilla) con una hoja nueva por cada mes de la aplicación posterior a su
     última hoja, con la fecha de la revisión como nombre (ddmmaa). Las hojas que ya tenía no cambian.
-  - deja en esa carpeta "INCIDENCIAS Y NO CONFORMIDADES - CALIDAD (copia del aaaa-mm-dd).xlsx": su
+  - deja en esa carpeta "MT-RG21 - MANTENIMIENTO DE INSTALACIONES.xlsx": su Excel
+    de mantenimiento (plantilla en Avisos\Plantilla), una hoja por año: la del último año rellena con lo de
+    la aplicación (requisitos, CORRECTO/INCORRECTO de cada mes y fecha de inspección) y, si empieza un año,
+    una hoja nueva con su nombre. La tabla de incidencias de debajo no se rellena (es a mano); en la hoja
+    de un año nuevo sale vacía. Los años anteriores no cambian.
+  - deja en esa carpeta "CHEQUEOS DIARIOS.xlsx": su Excel de la rutina (plantilla en
+    Avisos\Plantilla) con una hoja delante por cada día de la aplicación posterior a su última hoja (nombre
+    ddmm). Lleva también lo que no estaba en su Excel (MC 4, VESTUARIOS, Almacenes, Taquillas) como columnas
+    y filas de más; comentarios, caja, depósitos y observaciones van abajo, en OBSERVACIONES.
+  - deja en esa carpeta "PLAN DE ANALISIS aaaa.xlsx", uno por año (no se borran): la hoja MICRO & FYQ
+    con los análisis de la aplicación de ese año. Se rehace cada día; el del año anterior también, si existe.
+  - deja en esa carpeta "INCIDENCIAS Y NO CONFORMIDADES - CALIDAD.xlsx": su
     Excel MT-RG09 (plantilla en Avisos\Plantilla) con todos los registros de la aplicación. Las varias
     acciones de una ficha van en la misma celda, una por línea; los 5 porqués, en ANALISIS CAUSA RAÍZ.
     Lo que la aplicación tiene y el Excel no (fotos, historial, seguridad alimentaria) no va.
     En la hoja AGUA, todos los controles de agua ("Ok" o "No correcto"); la hora y el comentario no van.
   - hace la copia de seguridad de la base (GPE-diaria-aaaa-mm-dd.bak) en la carpeta de copias de
     SQL Server y, con -CarpetaCopiaBase, también en otra carpeta.
-  De cada cosa se guardan las 15 últimas (15 días); las anteriores se borran solas.
+  Los Excel se sobrescriben cada día (siempre el mismo archivo, con todo lo de la aplicación; si alguien lo
+  tiene abierto a las 5:00, ese día no se cambia y se apunta en el registro). De la base de datos (.bak) se
+  guardan las 15 últimas (15 días); las anteriores se borran solas.
   Registro de lo que hace: C:\Windows\System32\config\systemprofile\AppData\Local\GPE\avisos.log
 
 Volver a la aplicación después de trabajar en el Excel: con ese Excel, apartado D (importar con -Reemplazar).

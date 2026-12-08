@@ -49,6 +49,43 @@ if (args.Contains("--copia-diaria") || args.Contains("--copia-semanal"))
         todoBien = false;
     }
 
+    try
+    {
+        var (ruta, hojas) = CopiaSemanalServicio.CopiarMantenimiento();
+        Log(hojas.Count == 0
+            ? $"Copia diaria: mantenimiento de instalaciones sin datos de este año en la aplicación, en {ruta}"
+            : $"Copia diaria: mantenimiento de instalaciones con la(s) hoja(s) {string.Join(", ", hojas)} en {ruta}");
+    }
+    catch (Exception ex)
+    {
+        Log("ERROR en la copia del mantenimiento de instalaciones: " + ex.Message);
+        todoBien = false;
+    }
+
+    try
+    {
+        var (ruta, hojas) = CopiaSemanalServicio.CopiarChequeos();
+        Log(hojas.Count == 0
+            ? $"Copia diaria: chequeos diarios sin días nuevos en la aplicación, en {ruta}"
+            : $"Copia diaria: chequeos diarios con {hojas.Count} hoja(s) nueva(s) ({hojas[0]} a {hojas[^1]}) en {ruta}");
+    }
+    catch (Exception ex)
+    {
+        Log("ERROR en la copia de los chequeos diarios: " + ex.Message);
+        todoBien = false;
+    }
+
+    try
+    {
+        foreach (var (ruta, analisis) in CopiaSemanalServicio.CopiarAnalisis())
+            Log($"Copia diaria: plan de análisis con {analisis} análisis en {ruta}");
+    }
+    catch (Exception ex)
+    {
+        Log("ERROR en la copia del plan de análisis: " + ex.Message);
+        todoBien = false;
+    }
+
     if (!args.Contains("--sin-base"))
     try
     {

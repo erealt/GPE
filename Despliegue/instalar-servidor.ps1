@@ -11,7 +11,7 @@
 #   -UsuarioWeb 1              id del usuario a cuyo nombre se guardan los DeCA hechos desde la web
 #   -Puerto 80                 puerto de la web
 #   -Carpeta C:\GPE            dónde se instala todo
-#   -CarpetaExcel D:\...       carpeta donde cada día se dejan los Excel de calidad (incidencias y agua, frágiles)
+#   -CarpetaExcel D:\...       carpeta donde cada día se dejan los Excel de calidad (incidencias y agua, frágiles, mantenimiento, chequeos diarios, plan de análisis)
 #                              (ruta del propio servidor, no \\...). Con ella se crea la tarea diaria, que
 #                              también hace la copia de seguridad de la base de datos. Se guardan 15 días.
 #   -CarpetaCopiaBase E:\...   además de en la carpeta de copias de SQL Server, deja ahí la copia de la base
@@ -412,7 +412,7 @@ $opciones = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit
 Register-ScheduledTask -TaskName $tarea -Action $accion -Trigger $cuando -Principal $quien -Settings $opciones -Force | Out-Null
 Write-Host "Tarea '$tarea': cada día a las 3:00 borra los PDF del DeCA de más de un año."
 
-# Copia diaria: los Excel para calidad (incidencias y agua, frágiles) y la de la base de datos. Las carpetas se
+# Copia diaria: los Excel para calidad (incidencias y agua, frágiles, mantenimiento, chequeos diarios, plan de análisis) y la de la base de datos. Las carpetas se
 # quedan en variables: al actualizar sin -CarpetaExcel se sigue usando la de antes.
 if ($CarpetaExcel) { Poner "GPE_COPIA_EXCEL" $CarpetaExcel.Trim() }
 if ($CarpetaCopiaBase) { Poner "GPE_COPIA_BASE" $CarpetaCopiaBase.Trim() }

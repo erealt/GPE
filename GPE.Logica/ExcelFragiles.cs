@@ -77,8 +77,8 @@ public static class ExcelFragiles
         return libre;
     }
 
-    // Copia de la hoja modelo (con su logo), justo detrás de ella
-    private static WorksheetPart CopiarHoja(WorkbookPart libro, Sheet modelo, string nombre)
+    // Copia de la hoja modelo (con su logo), justo detrás de ella (o delante, si las hojas van de la más nueva a la más antigua)
+    internal static WorksheetPart CopiarHoja(WorkbookPart libro, Sheet modelo, string nombre, bool delante = false)
     {
         var origen = (WorksheetPart)libro.GetPartById(modelo.Id!);
         var copia = libro.AddNewPart<WorksheetPart>();
@@ -93,14 +93,30 @@ public static class ExcelFragiles
                 using (var datos = dibujo.GetStream()) nuevoDibujo.FeedData(datos);
                 foreach (var imagen in dibujo.Parts) nuevoDibujo.AddPart(imagen.OpenXmlPart, imagen.RelationshipId);
             }
+            else if (par.OpenXmlPart is TableDefinitionPart tabla)
+            {
+                // Las tablas también son de cada hoja, con su número y nombre propios en todo el libro
+                var nuevaTabla = copia.AddNewPart<TableDefinitionPart>(par.RelationshipId);
+                using (var datos = tabla.GetStream()) nuevaTabla.FeedData(datos);
+                var t = nuevaTabla.Table;
+                var usadas = libro.WorksheetParts.SelectMany(w => w.TableDefinitionParts).Where(p => p != nuevaTabla).Select(p => p.Table).ToList();
+                t.Id = usadas.Max(u => u.Id!.Value) + 1;
+                string nombreTabla = $"{t.Name}_{Regex.Replace(nombre, @"\W", "_")}";
+                for (int n = 2; usadas.Any(u => string.Equals(u.Name, nombreTabla, StringComparison.OrdinalIgnoreCase)); n++)
+                    nombreTabla = $"{t.Name}_{Regex.Replace(nombre, @"\W", "_")}_{n}";
+                t.Name = t.DisplayName = nombreTabla;
+                t.Save();
+            }
             else copia.AddPart(par.OpenXmlPart, par.RelationshipId);
         }
+        foreach (var enlace in origen.HyperlinkRelationships)
+            copia.AddHyperlinkRelationship(enlace.Uri, enlace.IsExternal, enlace.Id);
 
         var hojas = libro.Workbook.Sheets!;
         uint id = hojas.Elements<Sheet>().Max(h => h.SheetId!.Value) + 1;
         var hoja = new Sheet { Name = nombre, SheetId = id, Id = libro.GetIdOfPart(copia) };
-        int posicion = hojas.Elements<Sheet>().ToList().IndexOf(modelo) + 1;
-        hojas.InsertAfter(hoja, modelo);
+        int posicion = hojas.Elements<Sheet>().ToList().IndexOf(modelo) + (delante ? 0 : 1);
+        if (delante) hojas.InsertBefore(hoja, modelo); else hojas.InsertAfter(hoja, modelo);
 
         // Los nombres definidos de una hoja van por su posición: las de detrás se mueven una
         foreach (var definido in libro.Workbook.DefinedNames?.Elements<DefinedName>() ?? Enumerable.Empty<DefinedName>())
@@ -242,7 +258,7 @@ public static class ExcelFragiles
         return formatos;
     }
 
-    private static string? Texto(Cell celda, List<string> textos)
+    internal static string? Texto(Cell celda, List<string> textos)
     {
         string? valor = celda.DataType?.Value == CellValues.SharedString
             ? textos.ElementAtOrDefault(int.Parse(celda.CellValue?.Text ?? "-1", CultureInfo.InvariantCulture))
@@ -253,13 +269,13 @@ public static class ExcelFragiles
     private static string Clave(string zona, string? grupo, string nombre) =>
         $"{Normal(zona)}|{Normal(grupo)}|{Normal(nombre)}".ToUpperInvariant();
 
-    private static string Normal(string? texto) => Regex.Replace(texto ?? "", @"\s+", " ").Trim();
+    internal static string Normal(string? texto) => Regex.Replace(texto ?? "", @"\s+", " ").Trim();
 
     private static int FilaDe(string rango) =>
         int.Parse(new string(rango.Split(':')[0].SkipWhile(char.IsLetter).ToArray()), CultureInfo.InvariantCulture);
 
     // Al abrirlo se ve la última hoja nueva (y solo esa seleccionada)
-    private static void SeleccionarHoja(WorkbookPart libro, string nombre)
+    internal static void SeleccionarHoja(WorkbookPart libro, string nombre)
     {
         var hojas = libro.Workbook.Sheets!.Elements<Sheet>().ToList();
         foreach (var h in hojas)
