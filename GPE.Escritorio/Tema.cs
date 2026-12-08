@@ -98,6 +98,12 @@ public static class Tema
         _ => null
     };
 
+    // Ancho de la columna de prioridad: el nombre más largo entero, más la flecha de la lista y los márgenes.
+    // Se mide, porque la letra ocupa más en los ordenadores con la pantalla al 125 % o 150 %.
+    public static int AnchoPrioridad =>
+        PrioridadAccion.Todas.Append("PRIORIDAD").Max(p => TextRenderer.MeasureText(p, FuenteNegrita).Width)
+        + SystemInformation.VerticalScrollBarWidth + 30;
+
     // Fases de la ficha de calidad: la barra marca las hechas en verde
     public static readonly (Color Fondo, Color Texto) FaseHecha = (Color.FromArgb(225, 245, 232), Color.FromArgb(25, 120, 70));
 

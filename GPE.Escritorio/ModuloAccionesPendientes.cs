@@ -202,7 +202,7 @@ public class ModuloAccionesPendientes : UserControl
         (string Nombre, int Ancho)[] columnas =
         {
             ("Nº", 80), ("TIPO", 115), ("CLASE", 110), ("ACCIÓN", 0),
-            ("RESPONSABLE", 200), ("PRIORIDAD", 120), ("PLAZO", 100)
+            ("RESPONSABLE", 200), ("PRIORIDAD", Tema.AnchoPrioridad), ("PLAZO", 100)
         };
         foreach (var (nombre, ancho) in columnas)
         {

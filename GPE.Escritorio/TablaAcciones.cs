@@ -111,7 +111,7 @@ public class TablaAcciones : TableLayoutPanel
         // Solo en inmediatas y correctoras. Fija: no se puede dejar un valor que no sea de la lista.
         colPrioridad.HeaderText = "PRIORIDAD";
         colPrioridad.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
-        colPrioridad.Width = 120;
+        colPrioridad.Width = Tema.AnchoPrioridad;
         colPrioridad.FlatStyle = FlatStyle.Flat;
         colPrioridad.DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing;
         colPrioridad.SortMode = DataGridViewColumnSortMode.NotSortable;
