@@ -107,6 +107,7 @@ public class ProveedorServicio
             Nombre = p.Nombre?.Trim() ?? "",
             Tipo = Limpio(p.Tipo),
             Certificados = Limpio(p.Certificados),
+            Email = Limpio(p.Email),
             // Con "No aplica" no hay fecha; sin él, no hay motivo
             EnsayoFecha = p.EnsayoNoAplica ? null : p.EnsayoFecha,
             EnsayoMotivo = p.EnsayoNoAplica ? Limpio(p.EnsayoMotivo) : null,
@@ -134,10 +135,20 @@ public class ProveedorServicio
             if (texto?.Length > 500)
                 errores.Add((campo, "No puede pasar de 500 letras."));
 
+        if (p.Email?.Length > 200)
+            errores.Add((nameof(Proveedor.Email), "No puede pasar de 200 letras."));
+        else if (p.Email != null && !EsCorreo(p.Email))
+            errores.Add((nameof(Proveedor.Email), "Escribe un solo correo, por ejemplo calidad@empresa.com."));
+
         if (p.RfaAnio is < 1990 or > 2100)
             errores.Add((nameof(Proveedor.RfaAnio), "Escribe un año de 4 cifras, por ejemplo 2024."));
         return errores;
     }
+
+    // MailAddress da por buenos "Calidad <a@b.com>" y "a@b": se pide solo la dirección y con punto en el dominio
+    private static bool EsCorreo(string texto) =>
+        System.Net.Mail.MailAddress.TryCreate(texto, out var correo)
+        && correo.Address == texto && correo.Host.Contains('.');
 
     // Nuevo (Id 0) o con cambios. Devuelve su id.
     public int Guardar(Proveedor p)

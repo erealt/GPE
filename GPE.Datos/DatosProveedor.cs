@@ -32,6 +32,7 @@ public record Proveedor(
     bool AuditoriaNoAplica,
     string? AuditoriaMotivo,   // solo con "No aplica"
     short? RfaAnio,
+    string? Email,     // a donde se le piden los certificados
     string? Revisar,   // datos que en el Excel eran distintos según la fila
     byte[]? Version);  // null = proveedor nuevo, sin guardar
 

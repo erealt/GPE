@@ -26,6 +26,7 @@ public class FormProveedor : Form
     private readonly ComboBox cmbEstado = CamposProveedor.ComboEstado();
     private readonly ComboBox cmbTipo;
     private readonly DateTimePicker dtpRevision = CamposProveedor.Fecha();
+    private readonly TextBox txtEmail = new() { MaxLength = 200 };
     private readonly DateTimePicker dtpEnsayo = CamposProveedor.Fecha();
     private readonly CheckBox chkEnsayoNoAplica = new();
     private readonly TextBox txtEnsayoMotivo = new();
@@ -55,7 +56,7 @@ public class FormProveedor : Form
     {
         bool nuevo = proveedor == null;
         original = proveedor?.Proveedor ?? new Proveedor(0, SiguienteNumero(), "", DateTime.Today, false, null, null,
-            null, null, null, null, null, false, null, null, false, null, null, null, null);
+            null, null, null, null, null, false, null, null, false, null, null, null, null, null);
         actual = original;
         notaReclamaciones = original.Reclamaciones ?? 0;   // PrepararNc la vuelve a sacar con sus NC
         cmbTipo = CamposProveedor.ComboTipo(TipoProveedor.Todos, original.Tipo);
@@ -323,6 +324,7 @@ public class FormProveedor : Form
         rejilla.Controls.Add(campos.Campo("Estado", cmbEstado));
         rejilla.Controls.Add(campos.Campo("Tipo", cmbTipo));
         rejilla.Controls.Add(campos.Campo("Fecha revisión", dtpRevision));
+        rejilla.Controls.Add(campos.Campo("Correo para certificados", txtEmail));   // no está en el Excel
         tarjeta.Controls.Add(rejilla);
         return tarjeta;
     }
@@ -404,6 +406,7 @@ public class FormProveedor : Form
         chkAuditoriaNoAplica.Checked = p.AuditoriaNoAplica;
         txtAuditoriaMotivo.Text = p.AuditoriaMotivo ?? "";
         txtRfa.Text = p.RfaAnio?.ToString() ?? "";
+        txtEmail.Text = p.Email ?? "";
         CamposProveedor.PonerNota(cmbImpacto, p.Impacto);
         CamposProveedor.PonerNota(cmbEstatus, p.Estatus);
     }
@@ -424,6 +427,7 @@ public class FormProveedor : Form
         AuditoriaNoAplica = chkAuditoriaNoAplica.Checked,
         AuditoriaMotivo = txtAuditoriaMotivo.Text,
         RfaAnio = short.TryParse(txtRfa.Text.Trim(), out short anio) ? anio : null,
+        Email = txtEmail.Text,
         Impacto = CamposProveedor.LeerNota(cmbImpacto),
         Estatus = CamposProveedor.LeerNota(cmbEstatus),
         Reclamaciones = notaReclamaciones
@@ -474,6 +478,7 @@ public class FormProveedor : Form
         {
             [nameof(Proveedor.Numero)] = txtNumero,
             [nameof(Proveedor.Nombre)] = cmbNombre,
+            [nameof(Proveedor.Email)] = txtEmail,
             [nameof(Proveedor.EnsayoMotivo)] = dtpEnsayo,
             [nameof(Proveedor.AuditoriaMotivo)] = dtpAuditoria,
             [nameof(Proveedor.RfaAnio)] = txtRfa

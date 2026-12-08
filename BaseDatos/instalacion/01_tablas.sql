@@ -528,6 +528,7 @@ CREATE TABLE PROVEEDOR (
     auditoria_no_aplica BIT NOT NULL CONSTRAINT DF_proveedor_auditoria_no_aplica DEFAULT 0,
     auditoria_motivo NVARCHAR(500) NULL,
     rfa_anio SMALLINT NULL,
+    email NVARCHAR(200) NULL,                     -- a donde se le piden los certificados
     -- Al pasar el Excel: los datos que eran distintos según la fila, para que calidad decida cuál es el bueno
     revisar NVARCHAR(MAX) NULL,
     creado_por INT NOT NULL,
