@@ -284,6 +284,12 @@ public class FormPrincipal : Form
                 ModuloInicio.ResumenDeca,
                 () => new ModuloDeca()));
 
+        if (Sesion.VeUsuarios)
+            lista.Add(new Modulo(" Gestión de Usuarios",
+                "Altas, bajas, contraseñas y permisos de quien entra en el programa y en la web.",
+                () => null,
+                () => new ModuloUsuarios()));
+
         return lista;
     }
 

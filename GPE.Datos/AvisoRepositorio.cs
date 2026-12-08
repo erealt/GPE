@@ -19,7 +19,8 @@ public class AvisoRepositorio
             JOIN ESTADO_DEVOLUCION e ON e.fase = @fase
             JOIN USUARIO_ROL ur ON ur.rol_id = e.rol_responsable_id AND ur.fabrica_id = d.fabrica_id
             JOIN USUARIO u ON u.id = ur.usuario_id
-            WHERE d.id = @devolucion;";
+            WHERE d.id = @devolucion
+              AND u.activo = 1 AND u.email LIKE N'%@%';";
 
         using var comando = new SqlCommand(sql, conexion, transaccion);
         comando.Parameters.AddWithValue("@devolucion", devolucionId);
@@ -111,7 +112,8 @@ public class AvisoRepositorio
             JOIN CLIENTE c ON c.id = d.cliente_id
             LEFT JOIN RECOGIDA r ON r.devolucion_id = d.id
             LEFT JOIN TRANSPORTISTA t ON t.id = r.transportista_id
-            WHERE NOT EXISTS (
+            WHERE u.activo = 1 AND u.email LIKE N'%@%'
+              AND NOT EXISTS (
                 SELECT 1 FROM AVISO_RESUMEN ar
                 WHERE ar.fecha = CAST(SYSDATETIME() AS DATE) AND ar.tipo = @tipo AND ar.destinatario = u.email)
             ORDER BY u.email, ISNULL(d.fecha_llegada, d.fecha_solicitud), d.id;";

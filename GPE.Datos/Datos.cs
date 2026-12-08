@@ -46,8 +46,11 @@ public record DatosNuevaDevolucion(
     DateTime FechaSolicitud,
     List<LineaNuevaDevolucion> Lineas);
 
-public record Usuario(int Id, string Nombre)
+// EsAdmin: ha entrado con el usuario "admin", el único que gestiona los usuarios
+public record Usuario(int Id, string Nombre, bool EsAdmin = false)
 {
+    public static bool EsLoginAdmin(string login) => login.Equals("admin", StringComparison.OrdinalIgnoreCase);
+
     public string Iniciales => string.Concat(Nombre
         .Split(' ', StringSplitOptions.RemoveEmptyEntries)
         .Take(2)
@@ -120,6 +123,8 @@ public static class Sesion
     private static bool SoloTransporte => Roles.Count == 1 && TieneRol(Rol.Transporte);
     public static bool VeCalidad => TieneRol(Rol.Calidad);
     public static bool VeDeca => TieneRol(Rol.Transporte);
+    // No va por rol: Administración la tienen más personas
+    public static bool VeUsuarios => UsuarioActual?.EsAdmin == true;
 
     // Los que solo tienen el rol Trabajador no entran en el escritorio: lo suyo está en la web
     public static bool SoloWeb => Roles.Count > 0 && Roles.All(r => r == Rol.Trabajador);

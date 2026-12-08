@@ -32,6 +32,9 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         opciones.LoginPath = "/acciones/entrar";
         opciones.ExpireTimeSpan = TimeSpan.FromDays(90);
         opciones.SlidingExpiration = true;
+        // Como la sesión dura tanto, en cada petición se mira si el usuario sigue de alta y con qué
+        // permisos: lo que cambia admin en la pantalla Usuarios del escritorio vale también aquí.
+        opciones.Events.OnValidatePrincipal = ComprobarUsuario;
     });
 builder.Services.AddCascadingAuthenticationState();
 
@@ -91,11 +94,7 @@ app.MapPost("/acciones/iniciar-sesion", async (HttpContext http) =>
     if (encontrado == null)
         return Results.Redirect("/acciones/entrar?error=clave&usuario=" + Uri.EscapeDataString(usuario.Trim()) + conVolver);
 
-    var identidad = new ClaimsIdentity(
-        [new Claim(ClaimTypes.NameIdentifier, encontrado.Id.ToString()), new Claim(ClaimTypes.Name, encontrado.Nombre),
-         .. roles.Select(r => new Claim(ClaimTypes.Role, r))],
-        CookieAuthenticationDefaults.AuthenticationScheme);
-    var principal = new ClaimsPrincipal(identidad);
+    var principal = CrearPrincipal(encontrado.Id, encontrado.Nombre, roles);
 
     // Transporte o sin rol: no hay ninguna página para ellos en la web
     if (!TrabajadorActual.VeAlgo(principal))
@@ -204,6 +203,38 @@ app.MapGet("/acciones/foto/{id:int}", (int id, HttpContext http) =>
 });
 
 app.Run();
+
+static ClaimsPrincipal CrearPrincipal(int id, string nombre, IEnumerable<string> roles) =>
+    new(new ClaimsIdentity(
+        [new Claim(ClaimTypes.NameIdentifier, id.ToString()), new Claim(ClaimTypes.Name, nombre),
+         .. roles.Select(r => new Claim(ClaimTypes.Role, r))],
+        CookieAuthenticationDefaults.AuthenticationScheme));
+
+static async Task ComprobarUsuario(CookieValidatePrincipalContext contexto)
+{
+    if (contexto.Principal is not { } principal || TrabajadorActual.Usuario(principal) is not { } usuario) return;
+
+    UsuarioFicha? ahora;
+    try
+    {
+        ahora = new UsuarioServicio().ObtenerSiActivo(usuario.Id);
+    }
+    catch (DbException)
+    {
+        return;   // sin base de datos no se cierra la sesión; la página ya dirá que no hay conexión
+    }
+
+    var nuevo = ahora == null ? null : CrearPrincipal(ahora.Id, ahora.Nombre, ahora.Roles);
+    if (nuevo == null || !TrabajadorActual.VeAlgo(nuevo))
+    {
+        contexto.RejectPrincipal();
+        await contexto.HttpContext.SignOutAsync();
+        return;
+    }
+    if (ahora!.Nombre == usuario.Nombre && ahora.Roles.ToHashSet().SetEquals(TrabajadorActual.Roles(principal))) return;
+    contexto.ReplacePrincipal(nuevo);
+    contexto.ShouldRenew = true;
+}
 
 // Página a la que se vuelve después de entrar: solo las de la web con login (nunca otra dirección)
 static string Volver(string? volver) => volver is "/control" or "/agua" or "/mantenimiento" or "/fragiles" or "/pendientes" or "/almacen" ? volver : "/acciones";
