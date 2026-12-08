@@ -1181,10 +1181,13 @@ public class ModuloRutinaCalidad : UserControl
     }
     private void PedirNumero(RutinaPunto punto, RutinaSeccion seccion, DataGridViewCell celda, Point donde)
     {
-        string actual = casillas.GetValueOrDefault((punto.Id, seccion.Id))?.Valor?.ToString("0.##", Componentes.Es) ?? "";
-        var panel = new TecladoNumerico($"{punto.Nombre} · {seccion.Nombre}", actual, largoMaximo: 10);
+        var casilla = casillas.GetValueOrDefault((punto.Id, seccion.Id));
+        string actual = casilla?.Valor?.ToString("0.##", Componentes.Es) ?? "";
+        var panel = new TecladoNumerico($"{punto.Nombre} · {seccion.Nombre}", actual, largoMaximo: 10,
+            conComentario: true, comentario: casilla?.Comentario);
         panel.Abrir(this, grid.PointToScreen(donde), () =>
         {
+            if (panel.CambioComentario) PonerComentario(punto, seccion, panel.Comentario);
             if (panel.Valor is not string texto || texto == actual || celda.DataGridView == null) return;
 
             decimal? valor = LeerNumero(texto);

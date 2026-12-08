@@ -1,3 +1,5 @@
+using GPE.Logica;
+
 namespace GPE.Escritorio;
 
 // Teclado de números para el dedo. Se acepta con "Aceptar" o pulsando fuera; Esc no cambia nada.
@@ -8,11 +10,18 @@ public class TecladoNumerico : PanelEmergente
     private readonly Label lblValor = new();
     private readonly int largoMaximo;
     private string texto;
+    private readonly TextBox? txtComentario;
+    private readonly string comentarioInicial = "";
 
     // El valor tal como se ha escrito ("0,55"); null si se cerró con Esc
     public string? Valor => Cancelado ? null : texto;
 
-    public TecladoNumerico(string titulo, string? actual, int largoMaximo)
+    // Solo si el teclado lleva comentario: si se ha cambiado (con Esc no) y cómo ha quedado
+    public bool CambioComentario => !Cancelado && txtComentario != null && txtComentario.Text != comentarioInicial;
+    public string? Comentario => txtComentario?.Text;
+
+    // conComentario: cuadro para el comentario debajo de los números, como en el móvil (PESOS de la rutina)
+    public TecladoNumerico(string titulo, string? actual, int largoMaximo, bool conComentario = false, string? comentario = null)
     {
         this.largoMaximo = largoMaximo;
         texto = actual ?? "";
@@ -54,6 +63,25 @@ public class TecladoNumerico : PanelEmergente
             pila.Controls.Add(boton);
         }
 
+        if (conComentario)
+        {
+            // Desde el móvil llegan saltos "\n"; el cuadro de texto de Windows necesita "\r\n"
+            comentarioInicial = comentario?.ReplaceLineEndings("\r\n") ?? "";
+            txtComentario = new TextBox
+            {
+                Multiline = true,
+                AcceptsReturn = true,   // Enter cambia de línea en vez de aceptar
+                ScrollBars = ScrollBars.Vertical,
+                MaxLength = RutinaServicio.LargoComentario,
+                Size = new Size(AnchoTecla * 3 + 16, 64),
+                Margin = new Padding(0, 2, 0, 8),
+                PlaceholderText = "Comentario (opcional)",
+                Text = comentarioInicial,
+                BackColor = comentario != null ? Tema.AcentoSuave : Color.White
+            };
+            Ancho(txtComentario);
+        }
+
         var borrar = Tema.BotonSecundario("Borrar", AnchoTecla);
         borrar.Height = 48;
         borrar.Margin = new Padding(0, 2, 8, 0);
@@ -74,6 +102,7 @@ public class TecladoNumerico : PanelEmergente
         // Con el teclado del ordenador: números, coma o punto y retroceso
         KeyPress += (s, e) =>
         {
+            if (txtComentario?.Focused == true) return;   // se está escribiendo el comentario
             if (char.IsDigit(e.KeyChar)) Pulsar(e.KeyChar.ToString());
             else if (e.KeyChar is ',' or '.') Pulsar(",");
             else if (e.KeyChar == '\b') Pulsar("⌫");
