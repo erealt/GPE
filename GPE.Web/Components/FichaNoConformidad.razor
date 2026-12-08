@@ -674,7 +674,7 @@
         // Un seguimiento casi siempre se apunta el mismo día en que se hace
         acciones.Add(new FilaAccion { Clase = clase, Fecha = clase == ClaseAccion.Seguimiento ? DateTime.Today : null });
 
-    // Al poner la prioridad, la fecha pasa a ser su plazo (alta hoy, media una semana, baja un mes)
+    // Al poner la prioridad, la fecha pasa a ser su plazo (PrioridadAccion.Plazo)
     private static void PonerPlazo(FilaAccion a)
     {
         if (PrioridadAccion.Plazo(a.Prioridad, DateTime.Today) is DateTime plazo)

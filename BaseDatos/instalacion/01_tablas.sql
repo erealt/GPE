@@ -782,9 +782,10 @@ CREATE TABLE NC_ACCION (
     responsable NVARCHAR(1000) NULL,              -- varios, separados por ", "
     observaciones NVARCHAR(MAX) NULL,
     hecha BIT NOT NULL CONSTRAINT DF_nc_accion_hecha DEFAULT 0,
-    prioridad NVARCHAR(5) NULL,                   -- solo en las inmediatas y correctoras; NULL = sin prioridad
+    prioridad NVARCHAR(20) NULL,                  -- solo en las inmediatas y correctoras; NULL = sin prioridad
     CONSTRAINT CK_nc_accion_clase CHECK (clase IN ('INMEDIATA', 'CORRECTORA', 'SEGUIMIENTO')),
-    CONSTRAINT CK_nc_accion_prioridad CHECK (prioridad IN (N'Alta', N'Media', N'Baja')),
+    CONSTRAINT CK_nc_accion_prioridad CHECK (prioridad IN
+        (N'Muy alta', N'Alta', N'Media-alta', N'Media-baja', N'Baja', N'Muy baja')),
     CONSTRAINT FK_nc_accion_no_conformidad FOREIGN KEY (no_conformidad_id)
         REFERENCES NO_CONFORMIDAD(id) ON DELETE CASCADE
 );

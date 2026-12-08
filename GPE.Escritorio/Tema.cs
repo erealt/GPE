@@ -86,6 +86,18 @@ public static class Tema
         _ => (Color.FromArgb(236, 238, 236), Color.FromArgb(90, 100, 95))
     };
 
+    // Prioridad de las acciones, los mismos colores que en la web (app.css); null = sin prioridad
+    public static (Color Fondo, Color Texto)? ColorPrioridad(string? prioridad) => prioridad switch
+    {
+        PrioridadAccion.MuyAlta => (Color.FromArgb(205, 30, 45), Color.White),      // rojo
+        PrioridadAccion.Alta => (Color.FromArgb(140, 85, 200), Color.White),        // lila
+        PrioridadAccion.MediaAlta => (Color.FromArgb(250, 165, 205), Texto),        // rosa
+        PrioridadAccion.MediaBaja => (Color.FromArgb(255, 160, 60), Texto),         // naranja
+        PrioridadAccion.Baja => (Color.FromArgb(255, 225, 70), Texto),              // amarillo
+        PrioridadAccion.MuyBaja => (Color.FromArgb(30, 125, 70), Color.White),      // verde
+        _ => null
+    };
+
     // Fases de la ficha de calidad: la barra marca las hechas en verde
     public static readonly (Color Fondo, Color Texto) FaseHecha = (Color.FromArgb(225, 245, 232), Color.FromArgb(25, 120, 70));
 

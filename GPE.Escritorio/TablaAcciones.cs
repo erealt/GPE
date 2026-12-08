@@ -111,7 +111,7 @@ public class TablaAcciones : TableLayoutPanel
         // Solo en inmediatas y correctoras. Fija: no se puede dejar un valor que no sea de la lista.
         colPrioridad.HeaderText = "PRIORIDAD";
         colPrioridad.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
-        colPrioridad.Width = 105;
+        colPrioridad.Width = 120;
         colPrioridad.FlatStyle = FlatStyle.Flat;
         colPrioridad.DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing;
         colPrioridad.SortMode = DataGridViewColumnSortMode.NotSortable;
@@ -138,19 +138,18 @@ public class TablaAcciones : TableLayoutPanel
             grid.Columns[col].DefaultCellStyle.WrapMode = DataGridViewTriState.True;
         grid.Columns[ColFecha].DefaultCellStyle.NullValue = "";
 
-        // Prioridad de un vistazo: alta en rojo, media en naranja y baja en verde
+        // Prioridad de un vistazo: la celda, del color de su prioridad
         grid.CellFormatting += (s, e) =>
         {
             if (e.RowIndex < 0 || e.ColumnIndex != ColPrioridad || e.CellStyle == null) return;
-            Color? color = (e.Value as string) switch
+            if (Tema.ColorPrioridad(e.Value as string) is not { } color)
             {
-                PrioridadAccion.Alta => Tema.Error,
-                PrioridadAccion.Media => Color.FromArgb(215, 110, 0),
-                PrioridadAccion.Baja => Tema.FaseHecha.Texto,
-                _ => null
-            };
-            e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = color ?? Tema.Texto;
-            e.CellStyle.Font = color == null ? Tema.Fuente : Tema.FuenteNegrita;
+                e.CellStyle.Font = Tema.Fuente;
+                return;
+            }
+            e.CellStyle.BackColor = e.CellStyle.SelectionBackColor = color.Fondo;
+            e.CellStyle.ForeColor = e.CellStyle.SelectionForeColor = color.Texto;
+            e.CellStyle.Font = Tema.FuenteNegrita;
         };
 
         // La casilla y la prioridad cuentan en cuanto se eligen, sin tener que salir de la celda
@@ -163,7 +162,7 @@ public class TablaAcciones : TableLayoutPanel
         {
             if (e.RowIndex < 0 || cargando) return;
             grid.Rows[e.RowIndex].Cells[e.ColumnIndex].ErrorText = "";
-            // Al poner la prioridad, la fecha pasa a ser su plazo (alta hoy, media una semana, baja un mes)
+            // Al poner la prioridad, la fecha pasa a ser su plazo (PrioridadAccion.Plazo)
             if (e.ColumnIndex == ColPrioridad
                 && PrioridadAccion.Plazo(grid.Rows[e.RowIndex].Cells[ColPrioridad].Value as string, DateTime.Today) is DateTime plazo)
                 grid.Rows[e.RowIndex].Cells[ColFecha].Value = plazo.ToString("dd/MM/yyyy");
@@ -180,6 +179,15 @@ public class TablaAcciones : TableLayoutPanel
         {
             e.Control.KeyDown -= TeclaCalendario;
             if (grid.CurrentCell?.ColumnIndex == ColFecha) e.Control.KeyDown += TeclaCalendario;
+            if (e.Control is ComboBox lista)
+            {
+                // Sin esto, la lista abierta saldría entera del color de la prioridad que ya tiene
+                lista.BackColor = Color.White;
+                lista.ForeColor = Tema.Texto;
+                lista.DrawMode = DrawMode.OwnerDrawFixed;
+                lista.DrawItem -= PintarPrioridad;
+                lista.DrawItem += PintarPrioridad;
+            }
         };
         // Los responsables no se escriben: Intro, espacio o F4 abren el panel para elegirlos
         grid.KeyDown += (s, e) =>
@@ -201,6 +209,23 @@ public class TablaAcciones : TableLayoutPanel
         grid.RowHeightChanged += (s, e) => AjustarAlto();
         // Un valor que no esté en la lista (prioridad) no debe sacar el cuadro de error de Windows
         grid.DataError += (s, e) => e.ThrowException = false;
+    }
+
+    // Cada opción de la lista, de su color; la que se está señalando lleva un recuadro
+    private static void PintarPrioridad(object? sender, DrawItemEventArgs e)
+    {
+        if (sender is not ComboBox lista) return;
+        string texto = e.Index < 0 ? "" : lista.Items[e.Index]?.ToString() ?? "";
+        var (fondo, letra) = Tema.ColorPrioridad(texto) ?? (Color.White, Tema.Texto);
+        using (var brocha = new SolidBrush(fondo))
+            e.Graphics.FillRectangle(brocha, e.Bounds);
+        TextRenderer.DrawText(e.Graphics, texto, Tema.FuenteNegrita, e.Bounds, letra,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        if ((e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0)
+        {
+            using var lapiz = new Pen(Tema.Texto, 2);
+            e.Graphics.DrawRectangle(lapiz, e.Bounds.X + 1, e.Bounds.Y + 1, e.Bounds.Width - 2, e.Bounds.Height - 2);
+        }
     }
 
     private void ElegirResponsables(int fila)

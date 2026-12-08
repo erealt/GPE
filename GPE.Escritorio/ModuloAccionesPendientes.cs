@@ -202,7 +202,7 @@ public class ModuloAccionesPendientes : UserControl
         (string Nombre, int Ancho)[] columnas =
         {
             ("Nº", 80), ("TIPO", 115), ("CLASE", 110), ("ACCIÓN", 0),
-            ("RESPONSABLE", 200), ("PRIORIDAD", 105), ("PLAZO", 100)
+            ("RESPONSABLE", 200), ("PRIORIDAD", 120), ("PLAZO", 100)
         };
         foreach (var (nombre, ancho) in columnas)
         {
@@ -365,8 +365,12 @@ public class ModuloAccionesPendientes : UserControl
             fila.Cells[ColumnaPlazo].Style.ForeColor = Tema.Error;
             fila.Cells[ColumnaPlazo].ToolTipText = "Fuera de plazo";
         }
-        if (a.Prioridad == PrioridadAccion.Alta)
-            fila.Cells[ColumnaPrioridad].Style.ForeColor = Tema.Error;
+        if (Tema.ColorPrioridad(a.Prioridad) is { } color)
+        {
+            var estilo = fila.Cells[ColumnaPrioridad].Style;
+            estilo.BackColor = estilo.SelectionBackColor = color.Fondo;
+            estilo.ForeColor = estilo.SelectionForeColor = color.Texto;
+        }
         return fila;
     }
 

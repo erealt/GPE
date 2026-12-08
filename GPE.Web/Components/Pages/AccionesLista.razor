@@ -74,10 +74,10 @@ else if (acciones.FirstOrDefault(x => x.Id == elegida) is not { } a)
 
     @foreach (var p in acciones)
     {
-        <button class="tarjeta fila-accion @("prioridad-" + ColorPrioridad(p.Prioridad))" @onclick="() => Elegir(p.Id)">
+        <button class="tarjeta fila-accion @(ColoresPrioridad.Clase(p.Prioridad))" @onclick="() => Elegir(p.Id)">
             <span class="accion-cabecera">
                 <span class="numero">@Registro(p.TipoRegistro, p.NumeroNc)</span>
-                <span class="etiqueta @ColorPrioridad(p.Prioridad)">@(p.Prioridad ?? "Sin prioridad")</span>
+                <span class="etiqueta @ColoresPrioridad.Clase(p.Prioridad)">@(p.Prioridad ?? "Sin prioridad")</span>
             </span>
             <span class="fila-problema">@p.Problema</span>
             <span class="fila-pie">
@@ -95,10 +95,10 @@ else if (acciones.FirstOrDefault(x => x.Id == elegida) is not { } a)
 else
 {
     <button class="secundario volver" @onclick="VolverALista">← Volver a la lista</button>
-        <div class="tarjeta accion-trabajador @("prioridad-" + ColorPrioridad(a.Prioridad))">
+        <div class="tarjeta accion-trabajador @(ColoresPrioridad.Clase(a.Prioridad))">
             <div class="accion-cabecera">
                 <span class="numero">@Registro(a.TipoRegistro, a.NumeroNc)</span>
-                <span class="etiqueta @ColorPrioridad(a.Prioridad)">@(a.Prioridad ?? "Sin prioridad")</span>
+                <span class="etiqueta @ColoresPrioridad.Clase(a.Prioridad)">@(a.Prioridad ?? "Sin prioridad")</span>
             </div>
             <p class="pequeno suave">
                 Detectada el @a.FechaDetectado.ToString("dd/MM/yyyy")@(a.Seccion != null ? " · " + a.Seccion : "")
@@ -300,13 +300,4 @@ else
     private static string Registro(string tipoRegistro, string? numero) =>
         (tipoRegistro == "INCIDENCIA" ? "Incidencia" : tipoRegistro == "MEJORA" ? "Mejora" : "NC")
         + (numero != null ? " " + numero : "");
-
-    // Alta en rojo, media en naranja, baja en verde
-    private static string ColorPrioridad(string? prioridad) => prioridad switch
-    {
-        "Alta" => "roja",
-        "Media" => "naranja",
-        "Baja" => "verde",
-        _ => "gris"
-    };
 }

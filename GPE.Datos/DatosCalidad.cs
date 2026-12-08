@@ -101,28 +101,37 @@ public static class ClaseAccion
 // Columna NC_ACCION.prioridad (solo inmediatas y correctoras; null = sin prioridad)
 public static class PrioridadAccion
 {
+    public const string MuyAlta = "Muy alta";
     public const string Alta = "Alta";
-    public const string Media = "Media";
+    public const string MediaAlta = "Media-alta";
+    public const string MediaBaja = "Media-baja";
     public const string Baja = "Baja";
+    public const string MuyBaja = "Muy baja";
 
-    public static readonly string[] Todas = { Alta, Media, Baja };
+    public static readonly string[] Todas = { MuyAlta, Alta, MediaAlta, MediaBaja, Baja, MuyBaja };
 
-    // Para ordenar: primero las altas, al final las que no tienen
+    // Para ordenar: primero las muy altas, al final las que no tienen
     public static int Orden(string? prioridad) => prioridad switch
     {
-        Alta => 0,
-        Media => 1,
-        Baja => 2,
-        _ => 3
+        MuyAlta => 0,
+        Alta => 1,
+        MediaAlta => 2,
+        MediaBaja => 3,
+        Baja => 4,
+        MuyBaja => 5,
+        _ => 6
     };
 
-    // Fecha límite al poner la prioridad (03/12): alta el mismo día, media una semana y baja un mes.
+    // Fecha límite al poner la prioridad: muy alta inmediatamente y alta en el día (las dos, hoy),
+    // media-alta una semana, media-baja 15 días, baja un mes y muy baja 3 meses.
     // Pasada esa fecha, la acción sale como fuera de plazo.
     public static DateTime? Plazo(string? prioridad, DateTime dia) => prioridad switch
     {
-        Alta => dia.Date,
-        Media => dia.Date.AddDays(7),
+        MuyAlta or Alta => dia.Date,
+        MediaAlta => dia.Date.AddDays(7),
+        MediaBaja => dia.Date.AddDays(15),
         Baja => dia.Date.AddMonths(1),
+        MuyBaja => dia.Date.AddMonths(3),
         _ => null
     };
 }

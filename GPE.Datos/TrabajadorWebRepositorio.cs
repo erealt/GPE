@@ -22,7 +22,8 @@ public class TrabajadorWebRepositorio
             SELECT a.id, n.numero, n.tipo_registro, n.problema, a.clase, a.accion, a.fecha, a.prioridad,
                    n.id, n.fecha_detectado, n.seccion, n.descripcion_causa
             {Pendientes}
-            ORDER BY CASE a.prioridad WHEN N'Alta' THEN 1 WHEN N'Media' THEN 2 WHEN N'Baja' THEN 3 ELSE 4 END,
+            ORDER BY CASE a.prioridad WHEN N'Muy alta' THEN 1 WHEN N'Alta' THEN 2 WHEN N'Media-alta' THEN 3
+                         WHEN N'Media-baja' THEN 4 WHEN N'Baja' THEN 5 WHEN N'Muy baja' THEN 6 ELSE 7 END,
                      CASE WHEN a.fecha IS NULL THEN 1 ELSE 0 END, a.fecha, a.id;";
 
         var acciones = new List<AccionTrabajador>();

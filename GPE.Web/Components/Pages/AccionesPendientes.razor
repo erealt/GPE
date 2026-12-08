@@ -68,10 +68,10 @@ else if (acciones.FirstOrDefault(x => x.Id == elegida) is not { } a)
         <p class="suave contador">@lista.Count @(lista.Count == 1 ? "acción pendiente" : "acciones pendientes") · pulsa una para verla</p>
         @foreach (var p in lista)
         {
-            <button class="tarjeta fila-accion @("prioridad-" + ColorPrioridad(p.Prioridad))" @onclick="() => Elegir(p.Id)">
+            <button class="tarjeta fila-accion @(ColoresPrioridad.Clase(p.Prioridad))" @onclick="() => Elegir(p.Id)">
                 <span class="accion-cabecera">
                     <span class="numero">@Registro(p.TipoRegistro, p.NumeroNc)</span>
-                    <span class="etiqueta @ColorPrioridad(p.Prioridad)">@(p.Prioridad ?? "Sin prioridad")</span>
+                    <span class="etiqueta @ColoresPrioridad.Clase(p.Prioridad)">@(p.Prioridad ?? "Sin prioridad")</span>
                 </span>
                 <span class="fila-problema">@p.Problema</span>
                 <span class="fila-pie">
@@ -90,10 +90,10 @@ else if (acciones.FirstOrDefault(x => x.Id == elegida) is not { } a)
 else
 {
     <button class="secundario volver" @onclick="VolverALista">← Volver a la lista</button>
-    <div class="tarjeta accion-trabajador @("prioridad-" + ColorPrioridad(a.Prioridad))">
+    <div class="tarjeta accion-trabajador @(ColoresPrioridad.Clase(a.Prioridad))">
         <div class="accion-cabecera">
             <span class="numero">@Registro(a.TipoRegistro, a.NumeroNc)</span>
-            <span class="etiqueta @ColorPrioridad(a.Prioridad)">@(a.Prioridad ?? "Sin prioridad")</span>
+            <span class="etiqueta @ColoresPrioridad.Clase(a.Prioridad)">@(a.Prioridad ?? "Sin prioridad")</span>
         </div>
         <p class="pequeno suave">Detectada el @a.FechaDetectado.ToString("dd/MM/yyyy")</p>
 
@@ -121,12 +121,13 @@ else
         <div class="estados prioridades">
             @foreach (var p in PrioridadAccion.Todas)
             {
-                <button class="estado @(a.Prioridad == p ? "marcado " + ColorPrioridad(p) : "")" disabled="@guardando"
+                <button class="estado @(a.Prioridad == p ? "marcado " + ColoresPrioridad.Clase(p) : "")" disabled="@guardando"
                         @onclick="() => CambiarPrioridad(a, a.Prioridad == p ? null : p)">@p</button>
             }
         </div>
         <p class="pequeno suave">Pulsa otra para cambiarla; pulsar la que tiene la deja sin prioridad.
-            Al ponerla, el plazo empieza hoy: alta, hoy mismo; media, una semana; baja, un mes.</p>
+            Al ponerla, el plazo empieza hoy: muy alta, inmediatamente; alta, en el día; media-alta, una semana;
+            media-baja, 15 días; baja, un mes; muy baja, 3 meses.</p>
 
         <div class="etiqueta-dato">RESPONSABLES</div>
         <div class="pendiente-responsable">
@@ -274,13 +275,4 @@ else
     private static string Registro(string tipoRegistro, string? numero) =>
         (tipoRegistro == "INCIDENCIA" ? "Incidencia" : tipoRegistro == "MEJORA" ? "Mejora" : "NC")
         + (numero != null ? " " + numero : "");
-
-    // Alta en rojo, media en naranja, baja en verde
-    private static string ColorPrioridad(string? prioridad) => prioridad switch
-    {
-        "Alta" => "roja",
-        "Media" => "naranja",
-        "Baja" => "verde",
-        _ => "gris"
-    };
 }

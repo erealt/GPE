@@ -19,11 +19,11 @@ public class AccionPendienteServicio
         return cambiadas;
     }
 
-    // Alta, Media, Baja o null (sin prioridad). Devuelve cuántas ha cambiado.
+    // Una de PrioridadAccion.Todas o null (sin prioridad). Devuelve cuántas ha cambiado.
     public int CambiarPrioridad(IReadOnlyCollection<int> accionIds, string? prioridad)
     {
         if (prioridad != null && !PrioridadAccion.Todas.Contains(prioridad))
-            throw new ReglaNegocioException("Prioridad no válida: tiene que ser alta, media o baja.");
+            throw new ReglaNegocioException("Prioridad no válida: tiene que ser " + string.Join(", ", PrioridadAccion.Todas).ToLower() + ".");
         return accionIds.Count == 0 ? 0 : repositorio.CambiarPrioridad(accionIds, prioridad);
     }
 
