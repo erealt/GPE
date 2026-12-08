@@ -22,7 +22,7 @@ public class ModuloAnalisis : UserControl
     private readonly DataGridView grid = new();
     private readonly Label lblVacio = new();
     private readonly Button btnNuevo = Tema.BotonPrincipal("+  Nuevo análisis", 200);
-    private readonly Button btnDuplicar = Tema.BotonSecundario("Otro parámetro del mismo lote", 250);
+    private readonly Button btnDuplicar = Tema.BotonSecundario("Otro parámetro del mismo lote", 290);
     private readonly Button btnAbrir = Tema.BotonSecundario("Abrir", 110);
 
     public ModuloAnalisis()
@@ -159,7 +159,7 @@ public class ModuloAnalisis : UserControl
         var barra = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 3,
+            ColumnCount = 4,
             BackColor = Color.White,
             Margin = new Padding(0, 10, 0, 0),
             Padding = new Padding(15, 0, 10, 0)
@@ -167,10 +167,17 @@ public class ModuloAnalisis : UserControl
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         lblContador.Dock = DockStyle.Fill;
         lblContador.ForeColor = Tema.Suave;
         lblContador.TextAlign = ContentAlignment.MiddleLeft;
+
+        var btnGrafica = Tema.BotonSecundario("Ver gráfica", 130);
+        btnGrafica.Height = 34;
+        btnGrafica.Anchor = AnchorStyles.Right;
+        btnGrafica.Margin = new Padding(0, 0, 10, 0);
+        btnGrafica.Click += (s, e) => AbrirGrafica();
 
         // Un mismo lote suele llevar varios parámetros: abre uno nuevo con los datos del lote ya puestos
         btnDuplicar.Height = 34;
@@ -188,8 +195,9 @@ public class ModuloAnalisis : UserControl
         btnAbrir.Click += (s, e) => { if (Seleccionado() is Analisis a) AbrirFormulario(a); };
 
         barra.Controls.Add(lblContador, 0, 0);
-        barra.Controls.Add(btnDuplicar, 1, 0);
-        barra.Controls.Add(btnAbrir, 2, 0);
+        barra.Controls.Add(btnGrafica, 1, 0);
+        barra.Controls.Add(btnDuplicar, 2, 0);
+        barra.Controls.Add(btnAbrir, 3, 0);
         return barra;
     }
 
@@ -379,6 +387,15 @@ public class ModuloAnalisis : UserControl
     private Analisis? Seleccionado() =>
         grid.SelectedRows.Cast<DataGridViewRow>()
             .FirstOrDefault(f => f.Visible && f.Tag is Analisis)?.Tag as Analisis;
+
+    // Cuenta todos los análisis, sin los filtros de la lista; desde allí se pueden corregir, así que se recarga al volver
+    private void AbrirGrafica()
+    {
+        var todos = grid.Rows.Cast<DataGridViewRow>().Select(f => f.Tag).OfType<Analisis>().ToList();
+        using (var ventana = new FormAnalisisGrafica(todos))
+            ventana.ShowDialog(FindForm());
+        CargarDatos();
+    }
 
     // null = nuevo; Id 0 = nuevo con datos ya puestos
     private void AbrirFormulario(Analisis? analisis)
