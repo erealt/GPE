@@ -312,6 +312,51 @@ public class ProveedorServicio
             throw new ReglaNegocioException(MensajeCertificadoModificado);
     }
 
+    public const int TamanoMaximoDocumento = 10 * 1024 * 1024;   // como los adjuntos de las devoluciones
+
+    public List<DocumentoCertificado> ObtenerDocumentos(int certificadoId) => repositorio.ObtenerDocumentos(certificadoId);
+
+    public byte[] ObtenerContenidoDocumento(int documentoId) =>
+        repositorio.ObtenerContenidoDocumento(documentoId)
+        ?? throw new ReglaNegocioException("Este documento ya no existe.");
+
+    // Error del archivo (solo PDF, hasta 10 MB), o null si vale
+    public static string? ErrorDocumento(string ruta)
+    {
+        string nombre = Path.GetFileName(ruta);
+        if (!File.Exists(ruta)) return $"No se encuentra \"{nombre}\".";
+        if (!string.Equals(Path.GetExtension(ruta), ".pdf", StringComparison.OrdinalIgnoreCase))
+            return $"\"{nombre}\" no es un PDF.";
+        var tamano = new FileInfo(ruta).Length;
+        if (tamano == 0) return $"\"{nombre}\" está vacío.";
+        if (tamano > TamanoMaximoDocumento) return $"\"{nombre}\" ocupa más de 10 MB.";
+
+        // Un PDF de verdad empieza por %PDF; así no se guarda otro archivo con el nombre cambiado
+        using var archivo = File.OpenRead(ruta);
+        var inicio = new byte[5];
+        int leidos = archivo.Read(inicio, 0, inicio.Length);
+        return leidos == 5 && System.Text.Encoding.ASCII.GetString(inicio).StartsWith("%PDF") ? null : $"\"{nombre}\" no parece un PDF.";
+    }
+
+    // Guarda la fecha nueva del certificado junto con el PDF que la justifica
+    public void GuardarCertificadoConDocumento(CertificadoProveedor c, string rutaPdf)
+    {
+        if (Sesion.UsuarioActual is not Usuario usuario)
+            throw new ReglaNegocioException("No hay ningún usuario elegido.");
+        if (c.Id == 0)
+            throw new ReglaNegocioException("Guarda primero el certificado.");
+
+        c = c with { Nombre = c.Nombre?.Trim() ?? "" };
+        if (ErrorCertificado(c) is string errorCertificado)
+            throw new ReglaNegocioException(errorCertificado);
+        if (ErrorDocumento(rutaPdf) is string errorPdf)
+            throw new ReglaNegocioException(errorPdf);
+
+        byte[] contenido = File.ReadAllBytes(rutaPdf);
+        if (!repositorio.ActualizarConDocumento(c, Path.GetFileName(rutaPdf), contenido, usuario.Id))
+            throw new ReglaNegocioException(MensajeCertificadoModificado);
+    }
+
     // Error del nombre (la fecha siempre está puesta), o null si está bien
     public static string? ErrorCertificado(CertificadoProveedor c) =>
         string.IsNullOrWhiteSpace(c.Nombre) ? "Escribe qué certificado es (BRC, IFS, ISO 9001...)."

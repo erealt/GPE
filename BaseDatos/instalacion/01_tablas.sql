@@ -721,6 +721,24 @@ CREATE TABLE PROVEEDOR_CERTIFICADO_AVISO (
 CREATE INDEX IX_proveedor_certificado_aviso_certificado ON PROVEEDOR_CERTIFICADO_AVISO (certificado_id, caduca);
 GO
 
+-- PDF de los certificados que mandan los proveedores, en la base de datos como las fotos de las NC.
+-- caduca es la fecha que se puso al guardarlo.
+CREATE TABLE PROVEEDOR_CERTIFICADO_DOCUMENTO (
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    certificado_id INT NOT NULL,
+    nombre_archivo NVARCHAR(260) NOT NULL,
+    tamano_bytes INT NOT NULL,
+    contenido VARBINARY(MAX) NOT NULL,
+    caduca DATE NOT NULL,
+    usuario_id INT NOT NULL,
+    subido_en DATETIME2 NOT NULL CONSTRAINT DF_proveedor_certificado_documento_subido DEFAULT SYSDATETIME(),
+    CONSTRAINT FK_proveedor_certificado_documento_certificado FOREIGN KEY (certificado_id)
+        REFERENCES PROVEEDOR_CERTIFICADO(id) ON DELETE CASCADE,
+    CONSTRAINT FK_proveedor_certificado_documento_usuario FOREIGN KEY (usuario_id) REFERENCES USUARIO(id)
+);
+CREATE INDEX IX_proveedor_certificado_documento_certificado ON PROVEEDOR_CERTIFICADO_DOCUMENTO (certificado_id);
+GO
+
 /* ============================================================
    4) Incidencias y no conformidades (Excel MT-RG09), sus acciones, fotos y avisos
    ============================================================ */

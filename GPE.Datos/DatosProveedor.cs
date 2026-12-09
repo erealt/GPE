@@ -81,6 +81,9 @@ public record CertificadoProveedor(
     DateTime Caduca,
     byte[]? Version);  // null = certificado nuevo, sin guardar
 
+// Un PDF de un certificado que mandó el proveedor (sin el contenido: se pide aparte al abrirlo)
+public record DocumentoCertificado(int Id, int CertificadoId, string NombreArchivo, int TamanoBytes, DateTime Caduca, DateTime SubidoEn);
+
 // Un certificado que caduca pronto o ya ha caducado, con su proveedor (para el aviso al abrir GPE)
 public record CertificadoPorCaducar(CertificadoProveedor Certificado, int? NumeroProveedor, string NombreProveedor);
 

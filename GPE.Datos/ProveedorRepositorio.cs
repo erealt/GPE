@@ -360,6 +360,74 @@ public class ProveedorRepositorio
         return comando.ExecuteNonQuery() > 0;
     }
 
+    // Documentos (PROVEEDOR_CERTIFICADO_DOCUMENTO)
+
+    // Los PDF guardados de un certificado, el último primero
+    public List<DocumentoCertificado> ObtenerDocumentos(int certificadoId)
+    {
+        const string sql = @"
+            SELECT id, certificado_id, nombre_archivo, tamano_bytes, caduca, subido_en
+            FROM PROVEEDOR_CERTIFICADO_DOCUMENTO
+            WHERE certificado_id = @certificado
+            ORDER BY subido_en DESC, id DESC;";
+
+        using var conexion = Conexion.Abrir();
+        using var comando = new SqlCommand(sql, conexion);
+        comando.Parameters.AddWithValue("@certificado", certificadoId);
+        using var lector = comando.ExecuteReader();
+        var documentos = new List<DocumentoCertificado>();
+        while (lector.Read())
+            documentos.Add(new DocumentoCertificado(lector.GetInt32(0), lector.GetInt32(1), lector.GetString(2),
+                lector.GetInt32(3), lector.GetDateTime(4), lector.GetDateTime(5)));
+        return documentos;
+    }
+
+    public byte[]? ObtenerContenidoDocumento(int documentoId)
+    {
+        using var conexion = Conexion.Abrir();
+        using var comando = new SqlCommand(
+            "SELECT contenido FROM PROVEEDOR_CERTIFICADO_DOCUMENTO WHERE id = @id;", conexion);
+        comando.Parameters.AddWithValue("@id", documentoId);
+        return comando.ExecuteScalar() as byte[];
+    }
+
+    // Pone la fecha nueva del certificado y guarda su PDF a la vez: o se hacen las dos cosas o ninguna.
+    // false si otro ha cambiado o quitado el certificado desde que se leyó (no se guarda nada).
+    public bool ActualizarConDocumento(CertificadoProveedor c, string nombreArchivo, byte[] contenido, int usuarioId)
+    {
+        const string sqlActualizar = @"
+            UPDATE PROVEEDOR_CERTIFICADO SET nombre = @nombre, caduca = @caduca
+            WHERE id = @id AND version = @version;";
+        const string sqlDocumento = @"
+            INSERT INTO PROVEEDOR_CERTIFICADO_DOCUMENTO (certificado_id, nombre_archivo, tamano_bytes, contenido, caduca, usuario_id)
+            VALUES (@id, @archivo, @tamano, @contenido, @caduca, @usuario);";
+
+        using var conexion = Conexion.Abrir();
+        using var transaccion = conexion.BeginTransaction();
+
+        using (var actualizar = new SqlCommand(sqlActualizar, conexion, transaccion))
+        {
+            actualizar.Parameters.AddWithValue("@nombre", c.Nombre);
+            actualizar.Parameters.Add("@caduca", System.Data.SqlDbType.Date).Value = c.Caduca.Date;
+            actualizar.Parameters.AddWithValue("@id", c.Id);
+            actualizar.Parameters.Add("@version", System.Data.SqlDbType.Timestamp).Value = (object?)c.Version ?? DBNull.Value;
+            if (actualizar.ExecuteNonQuery() == 0) return false;
+        }
+
+        using (var documento = new SqlCommand(sqlDocumento, conexion, transaccion))
+        {
+            documento.Parameters.AddWithValue("@id", c.Id);
+            documento.Parameters.AddWithValue("@archivo", nombreArchivo);
+            documento.Parameters.AddWithValue("@tamano", contenido.Length);
+            documento.Parameters.Add("@contenido", System.Data.SqlDbType.VarBinary, -1).Value = contenido;
+            documento.Parameters.Add("@caduca", System.Data.SqlDbType.Date).Value = c.Caduca.Date;
+            documento.Parameters.AddWithValue("@usuario", usuarioId);
+            documento.ExecuteNonQuery();
+        }
+        transaccion.Commit();
+        return true;
+    }
+
     // El Nº más alto más uno (1 si no hay ninguno)
     public int SiguienteNumero()
     {
