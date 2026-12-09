@@ -14,6 +14,25 @@ public class ModuloProductos : UserControl
     private const int ColumnaRiesgo = 6;
 
     private const string Todos = "Todos";
+    private const string SinAlergenos = "Sin alérgenos";
+    private const string ContieneOPuede = "Contiene o puede contener";
+    private const string SoloContiene = "Contiene";
+    private const string SoloPuede = "Puede contener";
+
+    // Alérgenos del filtro y las palabras con que se escriben en los textos libres de la ficha
+    // ("LACTEOS", "leche", "F.SECOS", "FRUTOS DE CÁSCARA"...), comparadas sin tildes ni mayúsculas
+    private static readonly (string Nombre, string[] Palabras)[] Alergenos =
+    {
+        ("Cacahuete", new[] { "cacahuete" }),
+        ("Frutos de cáscara", new[] { "cascara", "f.secos", "frutos secos", "avellana", "almendra", "pistacho", "nuez", "nueces" }),
+        ("Gluten", new[] { "gluten", "trigo", "cereales" }),
+        ("Huevo", new[] { "huevo" }),
+        ("Lácteos", new[] { "lacteo", "leche" }),
+        ("Mostaza", new[] { "mostaza" }),
+        ("Sésamo", new[] { "sesamo" }),
+        ("Soja", new[] { "soja" }),
+        ("Sulfitos", new[] { "sulfito" })
+    };
 
     private record Fila(Proveedor Proveedor, ProductoProveedor Producto);
 
@@ -24,6 +43,8 @@ public class ModuloProductos : UserControl
     private readonly TextBox txtBuscar = new();
     private readonly ComboBox cmbTipo = new();
     private readonly ComboBox cmbEstado = new();
+    private readonly ComboBox cmbAlergeno = new();
+    private readonly ComboBox cmbDondeAlergeno = new();
     private readonly Button btnLimpiar = Tema.BotonSecundario("Limpiar filtros", 140);
     private readonly Label lblContador = new();
     private readonly DataGridView grid = new();
@@ -101,7 +122,7 @@ public class ModuloProductos : UserControl
         txtBuscar.Width = 240;
         txtBuscar.PlaceholderText = "Código, producto o proveedor...";
 
-        foreach (var combo in new[] { cmbTipo, cmbEstado })
+        foreach (var combo in new[] { cmbTipo, cmbEstado, cmbAlergeno, cmbDondeAlergeno })
             combo.DropDownStyle = ComboBoxStyle.DropDownList;
 
         cmbTipo.Width = 200;
@@ -114,10 +135,22 @@ public class ModuloProductos : UserControl
 
         panel.Controls.Add(Componentes.CampoFiltro("Buscar", txtBuscar));
         panel.Controls.Add(Componentes.CampoFiltro("Tipo de producto", cmbTipo));
+        cmbAlergeno.Width = 170;
+        cmbAlergeno.Items.Add(Todos);
+        cmbAlergeno.Items.AddRange(Alergenos.Select(a => (object)a.Nombre).ToArray());
+        cmbAlergeno.Items.Add(SinAlergenos);
+        cmbAlergeno.SelectedIndex = 0;
+
+        cmbDondeAlergeno.Width = 190;
+        cmbDondeAlergeno.Items.AddRange(new object[] { ContieneOPuede, SoloContiene, SoloPuede });
+        cmbDondeAlergeno.SelectedIndex = 0;
+
         panel.Controls.Add(Componentes.CampoFiltro("Estado", cmbEstado));
+        panel.Controls.Add(Componentes.CampoFiltro("Alérgeno", cmbAlergeno));
+        panel.Controls.Add(Componentes.CampoFiltro("Alérgeno: dónde", cmbDondeAlergeno));
 
         txtBuscar.TextChanged += (s, e) => AplicarFiltros();
-        foreach (var combo in new[] { cmbTipo, cmbEstado })
+        foreach (var combo in new[] { cmbTipo, cmbEstado, cmbAlergeno, cmbDondeAlergeno })
             combo.SelectedIndexChanged += (s, e) => AplicarFiltros();
 
         return panel;
@@ -294,6 +327,8 @@ public class ModuloProductos : UserControl
         string texto = txtBuscar.Text.Trim();
         string? tipo = cmbTipo.SelectedIndex > 0 ? cmbTipo.Text : null;
         string estado = cmbEstado.Text;
+        string? alergeno = cmbAlergeno.SelectedIndex > 0 ? cmbAlergeno.Text : null;
+        string donde = cmbDondeAlergeno.Text;
 
         // Sin mirar mayúsculas ni tildes
         var comparar = System.Globalization.CultureInfo.CurrentCulture.CompareInfo;
@@ -304,6 +339,7 @@ public class ModuloProductos : UserControl
             .SelectMany(r => r.Productos.Select(x => new Fila(r.Proveedor, x)))
             .Where(f => (texto == "" || Contiene(f.Producto.Codigo) || Contiene(f.Producto.Descripcion) || Contiene(f.Proveedor.Nombre))
                 && (tipo == null || f.Producto.TipoProducto == tipo)
+                && CumpleAlergeno(f.Producto, alergeno, donde)
                 && estado switch
                 {
                     CamposProveedor.FiltroActivos => !f.Producto.Baja,
@@ -313,6 +349,32 @@ public class ModuloProductos : UserControl
             .OrderBy(f => f.Producto.Descripcion, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
     }
+
+    // "Sin alérgenos": ni contiene ni puede contener (vacío o "NO"). Un alérgeno: está en lo que contiene,
+    // en lo que puede contener o en cualquiera de los dos, según "dónde".
+    private static bool CumpleAlergeno(ProductoProveedor x, string? alergeno, string donde)
+    {
+        if (alergeno == null) return true;
+        if (alergeno == SinAlergenos) return SinTexto(x.Alergenos) && SinTexto(x.PosiblesAlergenos);
+
+        var palabras = Alergenos.First(a => a.Nombre == alergeno).Palabras;
+        bool En(string? texto) => texto != null && palabras.Any(Normalizar(texto).Contains);
+        return donde switch
+        {
+            SoloContiene => En(x.Alergenos),
+            SoloPuede => En(x.PosiblesAlergenos),
+            _ => En(x.Alergenos) || En(x.PosiblesAlergenos)
+        };
+    }
+
+    private static bool SinTexto(string? texto) =>
+        string.IsNullOrWhiteSpace(texto) || Normalizar(texto).Trim('.', ' ') is "no" or "ninguno";
+
+    // Minúsculas y sin tildes
+    private static string Normalizar(string texto) =>
+        new string(texto.Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
+            .ToArray()).ToLowerInvariant();
 
     // Ficha del proveedor en su pestaña Productos; al cerrar se vuelve a leer
     private void AbrirFicha(Fila f)
@@ -330,6 +392,8 @@ public class ModuloProductos : UserControl
         txtBuscar.Clear();
         cmbTipo.SelectedIndex = 0;
         cmbEstado.SelectedItem = CamposProveedor.FiltroActivos;
+        cmbAlergeno.SelectedIndex = 0;
+        cmbDondeAlergeno.SelectedIndex = 0;
         limpiando = false;
         AplicarFiltros();
     }

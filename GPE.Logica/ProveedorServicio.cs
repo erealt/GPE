@@ -55,6 +55,37 @@ public class ProveedorServicio
         return new TenDBRepositorio().Proveedores(soloActivos: true).Where(p => !enGpe.Contains(p.Codigo)).ToList();
     }
 
+    public const int DiasNovedadesTenDB = 30;
+
+    // Lo que ha aparecido en TenDB en los últimos 30 días y todavía no está en GPE: proveedores dados de alta y
+    // productos pedidos por primera vez a un proveedor que ya está en GPE (si el proveedor aún no está, se añade
+    // primero el proveedor). Si TenDB no responde, null: el aviso es un extra y no debe molestar.
+    public NovedadesTenDB? ObtenerNovedadesTenDB()
+    {
+        try
+        {
+            var tenDb = new TenDBRepositorio();
+            var enGpe = repositorio.CodigosProductosPorNumero();
+            var limite = DateTime.Today.AddDays(-DiasNovedadesTenDB);
+
+            var proveedores = tenDb.Proveedores(soloActivos: true)
+                .Where(p => p.FechaAlta >= limite && !enGpe.ContainsKey(p.Codigo))
+                .ToList();
+
+            var productos = new List<ProductoNuevo>();
+            foreach (var x in tenDb.ProductosPedidosPorPrimeraVez(DiasNovedadesTenDB))
+                if (enGpe.TryGetValue(x.NumeroProveedor, out var proveedor)
+                    && !proveedor.Codigos.Contains(x.Codigo.ToUpperInvariant()))
+                    productos.Add(new ProductoNuevo(proveedor.Id, x.NumeroProveedor, x.NombreProveedor, x.Codigo, x.Descripcion));
+
+            return new NovedadesTenDB(proveedores, productos);
+        }
+        catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     // Evaluación (A/B/C) de un proveedor con sus NC de ahora; null si no existe o no tiene notas
     public string? EvaluacionActual(int proveedorId) =>
         ObtenerProveedores().Select(p => p.Proveedor).Where(p => p.Id == proveedorId).Select(Evaluacion).FirstOrDefault();

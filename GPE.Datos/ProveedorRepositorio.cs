@@ -402,6 +402,30 @@ public class ProveedorRepositorio
         return cambiados;
     }
 
+    // Por Nº de proveedor: su id y los códigos (en mayúsculas) de los productos que ya tiene en GPE
+    public Dictionary<int, (int Id, HashSet<string> Codigos)> CodigosProductosPorNumero()
+    {
+        const string sql = @"
+            SELECT p.numero, p.id, x.codigo
+            FROM PROVEEDOR p
+            LEFT JOIN PROVEEDOR_PRODUCTO x ON x.proveedor_id = p.id
+            WHERE p.numero IS NOT NULL;";
+
+        using var conexion = Conexion.Abrir();
+        using var comando = new SqlCommand(sql, conexion);
+        using var lector = comando.ExecuteReader();
+        var resultado = new Dictionary<int, (int Id, HashSet<string> Codigos)>();
+        while (lector.Read())
+        {
+            int numero = lector.GetInt32(0);
+            if (!resultado.TryGetValue(numero, out var entrada))
+                resultado[numero] = entrada = (lector.GetInt32(1), new HashSet<string>());
+            if (!lector.IsDBNull(2))
+                entrada.Codigos.Add(lector.GetString(2).Trim().ToUpperInvariant());
+        }
+        return resultado;
+    }
+
     // Nº de todos los proveedores de GPE
     public HashSet<int> Numeros()
     {

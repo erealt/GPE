@@ -181,8 +181,37 @@ public class FormPrincipal : Form
     private void PrepararAvisoCertificados()
     {
         avisoCertificadosPendiente = true;
+        avisoNovedadesPendiente = true;
         Shown += (s, e) => MostrarAvisoCertificados();
-        Activated += (s, e) => { if (avisoCertificadosPendiente) BeginInvoke(MostrarAvisoCertificados); };
+        Activated += (s, e) =>
+        {
+            if (avisoCertificadosPendiente) BeginInvoke(MostrarAvisoCertificados);
+            else if (avisoNovedadesPendiente) BeginInvoke(MostrarAvisoNovedades);
+        };
+    }
+
+    // Proveedores y productos nuevos de TenDB que aún no están en GPE: recuadro igual que el de certificados,
+    // que sale después de él (los dos irían en la misma esquina)
+    private bool avisoNovedadesPendiente;
+
+    private void MostrarAvisoNovedades()
+    {
+        if (!avisoNovedadesPendiente || avisoCertificadosPendiente
+            || Application.OpenForms.Cast<Form>().Any(f => f != this && f != avisoAcciones)) return;
+        avisoNovedadesPendiente = false;
+
+        var novedades = new ProveedorServicio().ObtenerNovedadesTenDB();
+        if (novedades is not { HayNovedades: true }) return;
+
+        var aviso = new FormAvisoEsquina("Novedades en TenDB", novedades.Resumen() + " sin añadir a GPE.");
+        aviso.VerPulsado += (s, e) =>
+        {
+            var moduloProveedores = modulos.First(m => m.Nombre == "Proveedores");
+            Mostrar(moduloProveedores);
+            if (FormAvisoNovedadesTenDB.Elegir(this, novedades) is int id)
+                ((ModuloProveedores)moduloProveedores.Contenido!).AbrirProveedor(id);
+        };
+        aviso.MostrarEn(this);
     }
 
     private void MostrarAvisoCertificados()
@@ -198,11 +227,18 @@ public class FormPrincipal : Form
         }
         catch (DbException)
         {
+            BeginInvoke(MostrarAvisoNovedades);
             return;
         }
-        if (certificados.Count == 0) return;
+        if (certificados.Count == 0)
+        {
+            BeginInvoke(MostrarAvisoNovedades);
+            return;
+        }
 
         var aviso = new FormAvisoEsquina("Certificados de proveedores", FormAvisoCertificados.Resumen(certificados) + ".");
+        // Cuando este recuadro se cierra (solo o a mano), toca el de novedades
+        aviso.FormClosed += (s, e) => BeginInvoke(MostrarAvisoNovedades);
         aviso.VerPulsado += (s, e) =>
         {
             var moduloProveedores = modulos.First(m => m.Nombre == "Proveedores");

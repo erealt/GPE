@@ -11,6 +11,9 @@ public record ProductoTenDB(string Codigo, string Descripcion)
     public override string ToString() => $"{Codigo}  ·  {Descripcion}";
 }
 
+// Producto pedido por primera vez a un proveedor (Nº = Código del proveedor en TenDB)
+public record ProductoNuevoTenDB(int NumeroProveedor, string NombreProveedor, string Codigo, string Descripcion);
+
 // Base de datos TenDB de la empresa, solo para leer (usuario de lectura). Los proveedores se dan de alta y se
 // cambian allí. La conexión, por orden: la variable de entorno TENDB_CONEXION o el archivo tendb.txt junto al
 // programa. No se guarda en el proyecto porque lleva la contraseña.
@@ -66,6 +69,35 @@ public class TenDBRepositorio
         var productos = new List<ProductoTenDB>();
         while (lector.Read())
             productos.Add(new ProductoTenDB(lector.GetString(0), lector.GetString(1)));
+        return productos;
+    }
+
+    // Productos que se han pedido por primera vez a un proveedor en los últimos "dias" días. Un producto que
+    // nunca se ha pedido es de la propia fábrica (bombones, rocas...) y no es de ningún proveedor, así que no sale.
+    public List<ProductoNuevoTenDB> ProductosPedidosPorPrimeraVez(int dias)
+    {
+        const string sql = @"
+            SELECT TRY_CAST(v.Codigo AS INT), LTRIM(RTRIM(v.Nombre)),
+                   LTRIM(RTRIM(pr.Codigo)), LTRIM(RTRIM(ISNULL(pr.Descripcion, '')))
+            FROM dbo.tblPedidosCompraLineas l
+            JOIN dbo.tblPedidosCompra c ON c.IdEmpresa = l.IdEmpresa AND c.IdNumero = l.IdItemParent
+            JOIN dbo.tblProveedores v ON v.IdEmpresa = c.IdEmpresa AND v.IdNumero = c.Proveedor
+            JOIN dbo.tblProductos pr ON pr.IdEmpresa = l.IdEmpresa AND pr.IdNumero = l.Producto
+            WHERE l.IdEmpresa = @empresa AND pr.tenBloqueado = 0 AND TRY_CAST(v.Codigo AS INT) IS NOT NULL
+            GROUP BY TRY_CAST(v.Codigo AS INT), LTRIM(RTRIM(v.Nombre)),
+                     LTRIM(RTRIM(pr.Codigo)), LTRIM(RTRIM(ISNULL(pr.Descripcion, '')))
+            HAVING MIN(c.Fecha) >= DATEADD(DAY, -@dias, CAST(GETDATE() AS DATE))
+            ORDER BY 2, 3;";
+
+        using var conexion = Abrir();
+        using var comando = new SqlCommand(sql, conexion);
+        comando.Parameters.AddWithValue("@empresa", EmpresaEurochoc);
+        comando.Parameters.AddWithValue("@dias", dias);
+        using var lector = comando.ExecuteReader();
+
+        var productos = new List<ProductoNuevoTenDB>();
+        while (lector.Read())
+            productos.Add(new ProductoNuevoTenDB(lector.GetInt32(0), lector.GetString(1), lector.GetString(2), lector.GetString(3)));
         return productos;
     }
 
