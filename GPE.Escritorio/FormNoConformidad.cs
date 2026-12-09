@@ -80,7 +80,7 @@ public class FormNoConformidad : Form
         Margin = new Padding(0)
     };
     private readonly List<SelectorOpciones> selectoresSubgrupo = new();
-    private readonly ComboBox cmbCapitulo = new();
+    private readonly SelectorOpciones selectorCapitulo = new() { Varios = true };   // varios capítulos desde el 09/12
     private readonly TextBox txtAnalisis = new();
     // Textos libres de antes de los 5 porqués: solo se ven en los registros que los tienen
     private Control campoCausaAnterior = null!;
@@ -161,6 +161,7 @@ public class FormNoConformidad : Form
         foreach (var texto in new[] { txtProblema, txtCausa, txtAnalisis }.Concat(txtPreguntas).Concat(txtRespuestas))
             texto.TextChanged += (s, e) => ActualizarFases();
         // Otro grupo marcado o desmarcado: los subgrupos de los que quedan, con lo que ya tenían marcado
+        selectorCapitulo.Cambiado += (s, e) => hayCambios = true;
         selectorCausaRaiz.Cambiado += (s, e) =>
         {
             hayCambios = true;
@@ -261,6 +262,7 @@ public class FormNoConformidad : Form
         }
         btnOperarios.Enabled = false;
         selectorCausaRaiz.Enabled = false;
+        selectorCapitulo.Enabled = false;
         panelSubgrupos.Enabled = false;
         selectorParametro.Enabled = false;
         panelMcPccBpm.Enabled = false;
@@ -415,6 +417,14 @@ public class FormNoConformidad : Form
         int ancho = combo.Items.Cast<object>()
             .Max(o => TextRenderer.MeasureText(o.ToString(), combo.Font).Width) + 25;
         combo.DropDownWidth = Math.Max(combo.Width, Math.Min(ancho, 700));
+    }
+
+    // Capítulos de la norma (lista CAPITULO_NORMA). Uno guardado que ya no está en la lista se sigue viendo
+    private void LlenarCapitulos(string? capitulos)
+    {
+        var lista = (listas.GetValueOrDefault(ListaCalidad.CapituloNorma) ?? new()).Select(o => o.Valor).ToList();
+        lista.AddRange(VariasOpciones.Separar(capitulos).Where(c => !lista.Contains(c)));
+        selectorCapitulo.Mostrar(lista, capitulos);
     }
 
     // Grupos de la hoja CAUSA RAIZ (lista fija, no de CALIDAD_LISTA)
@@ -702,7 +712,9 @@ public class FormNoConformidad : Form
         rejilla.SetColumnSpan(campoCausaRaiz, 2);
         rejilla.Controls.Add(panelSubgrupos, 0, 2);
         rejilla.SetColumnSpan(panelSubgrupos, 2);
-        rejilla.Controls.Add(campos.Campo("Capítulo de la norma", cmbCapitulo), 0, 3);
+        var campoCapitulo = campos.Campo("Capítulos de la norma", selectorCapitulo);
+        rejilla.Controls.Add(campoCapitulo, 0, 3);
+        rejilla.SetColumnSpan(campoCapitulo, 2);
 
         campoCausaAnterior = campos.Campo("Descripción de la causa (texto de antes de los 5 porqués)", txtCausa);
         campoAnalisisAnterior = campos.Campo("Análisis de la causa raíz (texto de antes de los 5 porqués)", txtAnalisis);
@@ -797,7 +809,7 @@ public class FormNoConformidad : Form
         rejilla.SetColumnSpan(campoParametro, 3);
         rejilla.Controls.Add(panelMcPccBpm, 0, 1);
         rejilla.SetColumnSpan(panelMcPccBpm, 3);
-        btnOperarios.Height = cmbCapitulo.Height + 4;
+        btnOperarios.Height = cmbOrigen.Height + 4;
         btnOperarios.TextAlign = ContentAlignment.MiddleLeft;
         btnOperarios.AutoEllipsis = true;
         btnOperarios.Padding = new Padding(6, 0, 0, 0);
@@ -951,7 +963,7 @@ public class FormNoConformidad : Form
         LlenarMcPccBpm(nc?.McPccBpm);
         operarios = NoConformidadServicio.UnirOperarios(NoConformidadServicio.Operarios(nc?.Operario));
         MostrarOperarios();
-        LlenarLista(cmbCapitulo, ListaCalidad.CapituloNorma, nc?.CapituloNorma);
+        LlenarCapitulos(nc?.CapituloNorma);
 
         txtCliente.Text = nc?.Cliente ?? "";
         txtLote.Text = nc?.Lote ?? "";
@@ -1189,7 +1201,7 @@ public class FormNoConformidad : Form
             McPccBpm: McPccBpmMarcados(),
             Parametro: selectorParametro.Valor,
             Operario: operarios,
-            CapituloNorma: Valor(cmbCapitulo),
+            CapituloNorma: selectorCapitulo.Valor,
             AnalisisCausaRaiz: txtAnalisis.Text,
             CosteEconomico: coste,
             HorasManoObra: horas,

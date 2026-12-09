@@ -25,6 +25,7 @@ public class ModuloNoConformidades : UserControl
     private readonly ComboBox cmbEstado = new();
     private readonly DateTimePicker dtpDesde = new();
     private readonly DateTimePicker dtpHasta = new();
+    private readonly FiltrosNc filtrosNc = new();
     private readonly Button btnLimpiar = Tema.BotonSecundario("Limpiar filtros", 140);
     private readonly Label lblContador = new();
     private readonly DataGridView grid = new();
@@ -59,7 +60,7 @@ public class ModuloNoConformidades : UserControl
             RowCount = 4
         };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 95));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 90));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));   // dos filas de filtros
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
@@ -153,6 +154,8 @@ public class ModuloNoConformidades : UserControl
         panel.Controls.Add(Componentes.CampoFiltro("Estado", cmbEstado));
         panel.Controls.Add(Componentes.CampoFiltro("Detectado desde", dtpDesde));
         panel.Controls.Add(Componentes.CampoFiltro("Detectado hasta", dtpHasta));
+        foreach (var campo in filtrosNc.Campos()) panel.Controls.Add(campo);
+        filtrosNc.Cambiado += () => AplicarFiltros();
 
         // Los filtros se aplican al momento, sin botón de "Filtrar"
         txtBuscar.TextChanged += (s, e) => AplicarFiltros();
@@ -187,7 +190,7 @@ public class ModuloNoConformidades : UserControl
         btnLimpiar.Margin = new Padding(0);
         btnLimpiar.Click += (s, e) => LimpiarFiltros();
 
-        var btnAnalisis = Tema.BotonSecundario("Análisis", 120);
+        var btnAnalisis = Tema.BotonSecundario("Gráfica", 120);
         btnAnalisis.Height = 34;
         btnAnalisis.Anchor = AnchorStyles.Right;
         btnAnalisis.Margin = new Padding(0, 0, 10, 0);
@@ -337,6 +340,7 @@ public class ModuloNoConformidades : UserControl
             return;
         }
 
+        filtrosNc.Cargar(registros);
         AplicarFiltros();
     }
 
@@ -365,6 +369,7 @@ public class ModuloNoConformidades : UserControl
     private void AplicarFiltros(int? seleccionar = null)
     {
         if (limpiando) return;
+        filtrosNc.Cargar(Filtrados(conFiltrosNc: false));   // sus opciones dependen de los demás filtros
         var visibles = Filtrados();
 
         grid.Rows.Clear();
@@ -383,7 +388,7 @@ public class ModuloNoConformidades : UserControl
             Seleccionar(seleccionar.Value);
     }
 
-    private List<NoConformidad> Filtrados()
+    private List<NoConformidad> Filtrados(bool conFiltrosNc = true)
     {
         string texto = txtBuscar.Text.Trim();
         string? tipo = (cmbTipo.SelectedItem as OpcionTipo)?.Codigo;
@@ -400,7 +405,8 @@ public class ModuloNoConformidades : UserControl
                 && (estado == null
                     || NoConformidadServicio.Abierta(nc) == (estado == EstadoAbiertas))
                 && (desde == null || nc.FechaDetectado >= desde)
-                && (hasta == null || nc.FechaDetectado <= hasta))
+                && (hasta == null || nc.FechaDetectado <= hasta)
+                && (!conFiltrosNc || filtrosNc.Cumple(nc)))
             .ToList();
     }
 
@@ -427,6 +433,7 @@ public class ModuloNoConformidades : UserControl
         else cmbEstado.SelectedItem = EstadoAbiertas;
         dtpDesde.Checked = false;
         dtpHasta.Checked = false;
+        filtrosNc.Limpiar();
         limpiando = false;
         AplicarFiltros();
     }
@@ -507,6 +514,7 @@ public class ModuloNoConformidades : UserControl
         {
             return;   // se guardó; la lista se actualizará la próxima vez
         }
+        filtrosNc.Cargar(registros);
 
         // Si el registro guardado no pasa los filtros, se quitan para que se vea (si se ha cerrado, con todos los estados)
         if (!Filtrados().Any(r => r.Id == id))

@@ -239,10 +239,11 @@
                           s => CambiarSubgrupos(opcionesGrupo, s))
             </div>
         }
-        <div class="rejilla-ficha">
-            <Campo Etiqueta="Capítulo de la norma">
-                <select @bind="f.Capitulo" disabled="@guardando">@Opciones(ListaCalidad.CapituloNorma, f.Capitulo)</select>
-            </Campo>
+        <div class="campo">
+            <span class="etiqueta-campo" id="etiqueta-capitulo">Capítulos de la norma</span>
+            @Casillas("etiqueta-capitulo",
+                      ConGuardadas((listas.GetValueOrDefault(ListaCalidad.CapituloNorma) ?? new()).Select(o => o.Valor), f.Capitulo),
+                      f.Capitulo, c => f.Capitulo = c)
         </div>
     </section>
 

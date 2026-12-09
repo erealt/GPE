@@ -13,6 +13,7 @@ public class FormAnalisisNc : Form
     private Dictionary<string, string> nombresOrigen = new();
     private DateTime periodo;
 
+    private readonly FiltrosNc filtrosNc = new();
     private readonly ComboBox cmbVer = new();
     private readonly Label lblPeriodo = new();
     private readonly Button btnSiguiente;
@@ -74,7 +75,7 @@ public class FormAnalisisNc : Form
             new(AgruparCausa, nc => nc.CausaRaiz, null)
         };
 
-        Text = "Análisis de no conformidades";
+        Text = "Gráfica de no conformidades";
         Size = new Size(1250, 820);
         MinimumSize = new Size(950, 600);
         StartPosition = FormStartPosition.CenterParent;
@@ -126,6 +127,7 @@ public class FormAnalisisNc : Form
         Controls.Add(layout);
         Load += (s, e) =>
         {
+            filtrosNc.Cargar(this.registros);
             CargarOrigenes();
             Mostrar();
         };
@@ -209,6 +211,10 @@ public class FormAnalisisNc : Form
         var campoSolo = Componentes.CampoFiltro("Solo de", cmbSoloValor);
         campoSolo.Margin = new Padding(12, 0, 0, 0);
         barra.Controls.Add(campoSolo);
+        // Capítulo de la norma, operario y causa raíz: salen en otra fila
+        barra.SetFlowBreak(campoSolo, true);
+        foreach (var campo in filtrosNc.Campos()) barra.Controls.Add(campo);
+        filtrosNc.Cambiado += Mostrar;
         barra.Controls.Add(lblResumen);
         return barra;
     }
@@ -344,6 +350,7 @@ public class FormAnalisisNc : Form
         string? valor = cmbSoloValor.SelectedIndex > 0 ? cmbSoloValor.Text : null;
         return registros
             .Where(r => tipos.Contains(r.TipoRegistro) && r.FechaDetectado >= desde && r.FechaDetectado <= hasta)
+            .Where(filtrosNc.Cumple)
             .Where(r => valor == null || Grupos(r).Contains(valor))
             .ToList();
     }
@@ -379,6 +386,7 @@ public class FormAnalisisNc : Form
         var tipos = ((OpcionContar)cmbContar.SelectedItem!).Tipos;
         var valores = registros
             .Where(r => tipos.Contains(r.TipoRegistro) && r.FechaDetectado >= desde && r.FechaDetectado <= hasta)
+            .Where(filtrosNc.Cumple)
             .SelectMany(Grupos)
             .Concat(antes == null ? [] : [antes])
             .Distinct()
@@ -402,6 +410,11 @@ public class FormAnalisisNc : Form
         string nombre = cmbVer.Text == VerAno ? periodo.Year.ToString() : periodo.ToString("MMMM yyyy", Componentes.Es);
         lblPeriodo.Text = char.ToUpper(nombre[0], Componentes.Es) + nombre[1..];
         btnSiguiente.Enabled = (cmbVer.Text == VerAno ? periodo.AddYears(1) : periodo.AddMonths(1)) <= DateTime.Today;
+        // Los tres filtros solo ofrecen lo que hay en este periodo y con lo que se cuenta
+        var (desde, hasta) = Rango();
+        var tiposContar = ((OpcionContar)cmbContar.SelectedItem!).Tipos;
+        filtrosNc.Cargar(registros.Where(r =>
+            tiposContar.Contains(r.TipoRegistro) && r.FechaDetectado >= desde && r.FechaDetectado <= hasta));
         LlenarValores();   // dependen del periodo, de lo que se cuenta y del campo
 
         var lista = DelPeriodo();
@@ -488,6 +501,7 @@ public class FormAnalisisNc : Form
         {
             return;
         }
+        filtrosNc.Cargar(registros);
         Mostrar();
     }
 }

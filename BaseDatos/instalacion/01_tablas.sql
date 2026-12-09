@@ -745,7 +745,7 @@ CREATE TABLE NO_CONFORMIDAD (
     mc_pcc_bpm NVARCHAR(1000) NULL,               -- solo incidencias
     parametro NVARCHAR(150) NULL,                 -- solo incidencias
     operario NVARCHAR(150) NULL,                  -- solo incidencias
-    capitulo_norma NVARCHAR(150) NULL,
+    capitulo_norma NVARCHAR(1000) NULL,           -- varios, separados por "; "
     -- Fase 3 de la ficha (MT-RG09): los 5 porqués y la causa raíz (grupos de la hoja CAUSA RAIZ, separados por "; ")
     porque_pregunta_1 NVARCHAR(1000) NULL, porque_respuesta_1 NVARCHAR(1000) NULL,
     porque_pregunta_2 NVARCHAR(1000) NULL, porque_respuesta_2 NVARCHAR(1000) NULL,
