@@ -7,6 +7,7 @@ using GPE.Logica;
 // Con --copia-diaria (o --copia-semanal, el nombre de antes) solo hace las copias en Excel para calidad y la de la base
 // de datos (CopiaSemanalServicio); en el servidor la lanza la tarea "GPE - Copia diaria".
 // Con --sin-base, solo los Excel (pruebas desde un ordenador sin permiso para copias de la base).
+// Con --certificados solo envía los avisos de certificados que caducan a los proveedores (ver más abajo).
 
 string carpetaLog = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GPE");
 Directory.CreateDirectory(carpetaLog);
@@ -100,6 +101,37 @@ if (args.Contains("--copia-diaria") || args.Contains("--copia-semanal"))
 
     return todoBien ? 0 : 1;
 }
+// Tarea de los certificados de proveedores: correo a los que caducan (CertificadoAvisoServicio). Solo con --certificados.
+// Con --probar correo@ejemplo.com salen unos pocos correos de prueba solo a esa dirección y no se apunta nada.
+if (args.Contains("--certificados"))
+{
+    try
+    {
+        int posicion = Array.IndexOf(args, "--probar");
+        string? pruebaA = posicion >= 0 && posicion + 1 < args.Length ? args[posicion + 1] : null;
+        if (posicion >= 0 && pruebaA == null)
+        {
+            Log("ERROR: después de --probar hay que poner el correo al que enviar la prueba.");
+            return 1;
+        }
+
+        var resultado = CertificadoAvisoServicio.Enviar(pruebaA);
+        Log(pruebaA != null
+            ? $"Certificados (PRUEBA): {resultado.Enviados} correo(s) enviado(s) a {pruebaA}."
+            : $"Certificados: {resultado.Enviados} correo(s) enviado(s) a proveedores.");
+        foreach (string linea in resultado.SinCorreo)
+            Log("Certificados: toca avisar pero el proveedor no tiene correo en GPE: " + linea);
+        foreach (string linea in resultado.Fallos)
+            Log("ERROR en un aviso de certificado: " + linea);
+        return resultado.Fallos.Count == 0 ? 0 : 1;
+    }
+    catch (Exception ex)
+    {
+        Log("ERROR en los avisos de certificados: " + AvisoServicio.DescribirError(ex));
+        return 1;
+    }
+}
+
 bool soloDeca = args.Contains("--solo-deca");
 
 if (!soloDeca)

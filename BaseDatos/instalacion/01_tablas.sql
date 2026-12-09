@@ -705,6 +705,22 @@ BEGIN
 END;
 GO
 
+-- Correos de aviso de certificados que caducan, enviados a los proveedores (GPE.Avisos --certificados). El código va en el
+-- asunto (CERT-4F7K2Q); caduca es la fecha del certificado cuando se envió.
+CREATE TABLE PROVEEDOR_CERTIFICADO_AVISO (
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    certificado_id INT NOT NULL,
+    codigo NVARCHAR(12) NOT NULL,
+    caduca DATE NOT NULL,
+    destinatario NVARCHAR(200) NOT NULL,
+    enviado_en DATETIME2 NOT NULL CONSTRAINT DF_proveedor_certificado_aviso_enviado DEFAULT SYSDATETIME(),
+    CONSTRAINT UQ_proveedor_certificado_aviso_codigo UNIQUE (codigo),
+    CONSTRAINT FK_proveedor_certificado_aviso_certificado FOREIGN KEY (certificado_id)
+        REFERENCES PROVEEDOR_CERTIFICADO(id) ON DELETE CASCADE
+);
+CREATE INDEX IX_proveedor_certificado_aviso_certificado ON PROVEEDOR_CERTIFICADO_AVISO (certificado_id, caduca);
+GO
+
 /* ============================================================
    4) Incidencias y no conformidades (Excel MT-RG09), sus acciones, fotos y avisos
    ============================================================ */

@@ -105,7 +105,7 @@ public static class AvisoServicio
         return enviados;
     }
 
-    private static bool Configurado(out string remitente, out string clave)
+    internal static bool Configurado(out string remitente, out string clave)
     {
         remitente = Environment.GetEnvironmentVariable("GPE_SMTP_USUARIO") ?? "";
         // Google muestra la contraseña de aplicación en grupos de 4 con espacios: se quitan
@@ -113,7 +113,7 @@ public static class AvisoServicio
         return remitente != "" && clave != "";
     }
 
-    private static SmtpClient Conectar()
+    internal static SmtpClient Conectar()
     {
         Configurado(out string remitente, out string clave);
         string servidor = Environment.GetEnvironmentVariable("GPE_SMTP_SERVIDOR") ?? "smtp.gmail.com";
@@ -133,10 +133,11 @@ public static class AvisoServicio
         }
     }
 
-    private static MimeMessage Mensaje(string remitente, string destinatario, string asunto, string cuerpo)
+    internal static MimeMessage Mensaje(string remitente, string destinatario, string asunto, string cuerpo,
+        string nombreRemitente = "GPE · Devoluciones")
     {
         var mensaje = new MimeMessage();
-        mensaje.From.Add(new MailboxAddress("GPE · Devoluciones", remitente));
+        mensaje.From.Add(new MailboxAddress(nombreRemitente, remitente));
         mensaje.To.Add(MailboxAddress.Parse(destinatario));
         mensaje.Subject = asunto;
 
