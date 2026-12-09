@@ -155,6 +155,55 @@ public class LimpiezaServicio
         repositorio.GuardarIncidencia(elementoId, PrimerDia(mes), texto, usuarioId);
     }
 
+    // ---------- Plantilla: zonas (o máquinas) y sus tareas, para que calidad las cambie desde el escritorio ----------
+
+    public const int LargoNombreZona = 100;
+    public const int LargoNombreTarea = 150;
+
+    // Las frecuencias que hay en las hojas ("" = sin frecuencia, como algunas columnas de las máquinas)
+    public static readonly string[] Frecuencias =
+        { "DIARIO", "SEMANAL", "QUINCENAL", "MENSUAL", "TRIMESTRAL", "SEMESTRAL", "D-B, S-F", "FIN. PROD.", "USO", "PARADA", "" };
+
+    public int AnadirZona(PlantillaLimpieza plantilla, string hoja, string? nombre)
+    {
+        string limpio = NombreZona(plantilla, hoja, nombre, null);
+        return repositorio.AnadirZona(hoja, limpio);
+    }
+
+    public void RenombrarZona(PlantillaLimpieza plantilla, LimpiezaZona zona, string? nombre) =>
+        repositorio.RenombrarZona(zona.Id, NombreZona(plantilla, zona.Hoja, nombre, zona.Id));
+
+    public void QuitarZona(LimpiezaZona zona) => repositorio.QuitarZona(zona.Id);
+
+    // Las tareas de la zona tal como quedan, en su orden (Id 0 = nueva; las que faltan se quitan)
+    public void GuardarTareas(int zonaId, IEnumerable<LimpiezaElemento> tareas)
+    {
+        var lista = tareas.Select(t => t with { Nombre = (t.Nombre ?? "").Trim(), Frecuencia = (t.Frecuencia ?? "").Trim() }).ToList();
+        int fila = lista.FindIndex(t => t.Nombre.Length == 0);
+        if (fila >= 0)
+            throw new ReglaNegocioException($"La tarea de la fila {fila + 1} no tiene nombre.");
+        if (lista.FirstOrDefault(t => t.Nombre.Length > LargoNombreTarea) is { } larga)
+            throw new ReglaNegocioException($"\"{larga.Nombre[..30]}...\" pasa de {LargoNombreTarea} letras.");
+        if (lista.FirstOrDefault(t => !Frecuencias.Contains(t.Frecuencia)) is { } mala)
+            throw new ReglaNegocioException($"La frecuencia de \"{mala.Nombre}\" no es válida.");
+        var repetida = lista.GroupBy(t => (t.Nombre.ToUpperInvariant(), t.Frecuencia)).FirstOrDefault(g => g.Count() > 1);
+        if (repetida != null)
+            throw new ReglaNegocioException($"\"{repetida.First().Nombre}\" está dos veces con la misma frecuencia.");
+        repositorio.GuardarTareas(zonaId, lista);
+    }
+
+    private static string NombreZona(PlantillaLimpieza plantilla, string hoja, string? nombre, int? zonaId)
+    {
+        string limpio = (nombre ?? "").Trim();
+        if (limpio.Length == 0)
+            throw new ReglaNegocioException("Escribe el nombre.");
+        if (limpio.Length > LargoNombreZona)
+            throw new ReglaNegocioException($"El nombre no puede pasar de {LargoNombreZona} letras.");
+        if (plantilla.Zonas.Any(z => z.Hoja == hoja && z.Id != zonaId && string.Equals(z.Nombre, limpio, StringComparison.OrdinalIgnoreCase)))
+            throw new ReglaNegocioException($"Ya hay una con ese nombre en {HojaLimpieza.Nombre(hoja)}.");
+        return limpio;
+    }
+
     private static int Usuario() =>
         Sesion.UsuarioActual?.Id ?? throw new ReglaNegocioException("No hay ningún usuario elegido.");
 }

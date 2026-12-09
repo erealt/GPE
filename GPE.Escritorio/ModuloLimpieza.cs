@@ -141,8 +141,20 @@ public class ModuloLimpieza : UserControl
         btnRecargar.Click += (s, e) => { grid.EndEdit(); Cargar(recargarPlantilla: true); };
         ayuda.SetToolTip(btnRecargar, "Ver lo que hayan marcado otras personas");
 
+        // Calidad cambia aquí las zonas, máquinas y tareas (lo que sale en la hoja y en el móvil)
+        var btnPlantilla = Tema.BotonSecundario("Zonas y tareas", 150);
+        btnPlantilla.Height = 40;
+        btnPlantilla.Margin = new Padding(0, 10, 8, 0);
+        btnPlantilla.Visible = Sesion.VeCalidad;
+        btnPlantilla.Click += (s, e) => AbrirPlantilla();
+        ayuda.SetToolTip(btnPlantilla, "Añadir, cambiar o quitar zonas, máquinas y tareas de limpieza");
+
+        var derecha = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+        derecha.Controls.Add(btnPlantilla);
+        derecha.Controls.Add(btnRecargar);
+
         barra.Controls.Add(filtros, 0, 0);
-        barra.Controls.Add(btnRecargar, 1, 0);
+        barra.Controls.Add(derecha, 1, 0);
         return barra;
     }
 
@@ -636,6 +648,22 @@ public class ModuloLimpieza : UserControl
         string nombreMes = mes.ToString("MMMM yyyy", Componentes.Es);
         lblMes.Text = char.ToUpper(nombreMes[0]) + nombreMes[1..];
         Construir();
+    }
+
+    private void AbrirPlantilla()
+    {
+        grid.EndEdit();
+        using (var ventana = new FormPlantillaLimpieza())
+        {
+            ventana.ShowDialog(this);
+            if (!ventana.HayCambiosGuardados) return;
+        }
+        Cargar(recargarPlantilla: true);
+        if (zonaId != 0 && !plantilla.Zonas.Any(z => z.Id == zonaId))
+        {
+            zonaId = 0;   // la zona que se estaba viendo se ha quitado
+            Construir();
+        }
     }
 
     private void CambiarMes(DateTime nuevo)

@@ -96,6 +96,85 @@ public class LimpiezaRepositorio
         transaccion.Commit();
     }
 
+    // ---------- Plantilla (zonas y tareas), desde el escritorio ----------
+    // Lo quitado no se borra (activo = 0): lo marcado en meses anteriores se sigue viendo en el historial.
+    // Si lo quitado tiene el nombre que se quiere usar, se le añade "(quitada N)" para dejar sitio.
+
+    // Zona nueva al final de su hoja. Devuelve su id.
+    public int AnadirZona(string hoja, string nombre)
+    {
+        using var conexion = Conexion.Abrir();
+        using var comando = new SqlCommand(@"
+            UPDATE LIMPIEZA_ZONA SET nombre = LEFT(nombre, 80) + N' (quitada ' + CAST(id AS NVARCHAR(10)) + N')'
+            WHERE hoja = @hoja AND nombre = @nombre AND activo = 0;
+            INSERT INTO LIMPIEZA_ZONA (hoja, nombre, orden)
+            VALUES (@hoja, @nombre, (SELECT ISNULL(MAX(orden), 0) + 1 FROM LIMPIEZA_ZONA WHERE hoja = @hoja));
+            SELECT CAST(SCOPE_IDENTITY() AS INT);", conexion);
+        comando.Parameters.AddWithValue("@hoja", hoja);
+        comando.Parameters.AddWithValue("@nombre", nombre);
+        return (int)comando.ExecuteScalar();
+    }
+
+    public void RenombrarZona(int id, string nombre)
+    {
+        using var conexion = Conexion.Abrir();
+        using var comando = new SqlCommand(@"
+            UPDATE z SET nombre = LEFT(z.nombre, 80) + N' (quitada ' + CAST(z.id AS NVARCHAR(10)) + N')'
+            FROM LIMPIEZA_ZONA z JOIN LIMPIEZA_ZONA esta ON esta.id = @id AND esta.hoja = z.hoja
+            WHERE z.nombre = @nombre AND z.activo = 0 AND z.id <> @id;
+            UPDATE LIMPIEZA_ZONA SET nombre = @nombre WHERE id = @id;", conexion);
+        comando.Parameters.AddWithValue("@id", id);
+        comando.Parameters.AddWithValue("@nombre", nombre);
+        comando.ExecuteNonQuery();
+    }
+
+    public void QuitarZona(int id)
+    {
+        using var conexion = Conexion.Abrir();
+        using var comando = new SqlCommand("UPDATE LIMPIEZA_ZONA SET activo = 0 WHERE id = @id;", conexion);
+        comando.Parameters.AddWithValue("@id", id);
+        comando.ExecuteNonQuery();
+    }
+
+    // Las tareas de una zona tal como quedan, en su orden: Id 0 = nueva; las que no vienen, se quitan
+    public void GuardarTareas(int zonaId, IReadOnlyList<LimpiezaElemento> tareas)
+    {
+        using var conexion = Conexion.Abrir();
+        using var transaccion = conexion.BeginTransaction();
+
+        SqlCommand Comando(string sql)
+        {
+            var comando = new SqlCommand(sql, conexion, transaccion);
+            comando.Parameters.AddWithValue("@zona", zonaId);
+            return comando;
+        }
+
+        // Las que ya no están, se quitan; a las que siguen se les pone un nombre provisional para que
+        // cambiar nombres entre ellas no choque con el UNIQUE (zona, nombre, frecuencia)
+        string siguen = string.Join(",", tareas.Where(t => t.Id > 0).Select(t => t.Id).Append(0));
+        using (var comando = Comando($@"
+            UPDATE LIMPIEZA_ELEMENTO SET activo = 0 WHERE zona_id = @zona AND activo = 1 AND id NOT IN ({siguen});
+            UPDATE LIMPIEZA_ELEMENTO SET nombre = N'~' + CAST(id AS NVARCHAR(10)) WHERE zona_id = @zona AND id IN ({siguen});"))
+            comando.ExecuteNonQuery();
+
+        for (int i = 0; i < tareas.Count; i++)
+        {
+            var t = tareas[i];
+            using var comando = Comando(@"
+                UPDATE LIMPIEZA_ELEMENTO SET nombre = LEFT(nombre, 130) + N' (quitada ' + CAST(id AS NVARCHAR(10)) + N')'
+                WHERE zona_id = @zona AND activo = 0 AND nombre = @nombre AND frecuencia = @frecuencia AND id <> @id;" +
+                (t.Id > 0
+                    ? "UPDATE LIMPIEZA_ELEMENTO SET nombre = @nombre, frecuencia = @frecuencia, orden = @orden WHERE id = @id AND zona_id = @zona;"
+                    : "INSERT INTO LIMPIEZA_ELEMENTO (zona_id, nombre, frecuencia, orden) VALUES (@zona, @nombre, @frecuencia, @orden);"));
+            comando.Parameters.AddWithValue("@id", t.Id);
+            comando.Parameters.AddWithValue("@nombre", t.Nombre);
+            comando.Parameters.AddWithValue("@frecuencia", t.Frecuencia);
+            comando.Parameters.AddWithValue("@orden", i + 1);
+            comando.ExecuteNonQuery();
+        }
+        transaccion.Commit();
+    }
+
     // Texto de INCIDENCIAS de un elemento en un mes (null = se quita)
     public void GuardarIncidencia(int elementoId, DateTime mes, string? texto, int usuarioId)
     {
