@@ -276,6 +276,11 @@ public class FormPrincipal : Form
                 "Evaluación de proveedores y riesgo de fraude de sus productos (CP-RG05).",
                 ModuloInicio.ResumenProveedores,
                 () => new ModuloProveedores()));
+
+            lista.Add(new Modulo("Productos",
+                "Los productos de todos los proveedores, con su muestreo y riesgo de fraude.",
+                () => null,
+                () => new ModuloProductos()));
         }
 
         if (Sesion.VeDeca)
@@ -289,6 +294,13 @@ public class FormPrincipal : Form
                 "Altas, bajas, contraseñas y permisos de quien entra en el programa y en la web.",
                 () => null,
                 () => new ModuloUsuarios()));
+
+        // Inicio siempre primero; el resto por orden alfabético (sin contar espacios ni tildes)
+        var ordenados = lista.Skip(1)
+            .OrderBy(m => m.Nombre.Trim(), StringComparer.Create(System.Globalization.CultureInfo.CurrentCulture, true))
+            .ToList();
+        lista.RemoveRange(1, lista.Count - 1);
+        lista.AddRange(ordenados);
 
         return lista;
     }
