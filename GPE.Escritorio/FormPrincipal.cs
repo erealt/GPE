@@ -49,203 +49,247 @@ public class FormPrincipal : Form
         Mostrar(modulos[0]);
 
         if (devoluciones != null) PrepararAvisoPendientes(devoluciones);
-        if (Sesion.VeCalidad) PrepararAvisoCertificados();
-        if (Sesion.VeCalidad) PrepararAvisoAccionesHechas();
-        if (Sesion.VeCalidad) PrepararAvisoMantenimiento();
+        PrepararNotificaciones();
     }
 
-    // Mantenimiento de instalaciones y frágiles: un mes después de la última inspección (hecha el 2/12, el 2/1) a
-    // quien ve Calidad le sale un recuadro abajo a la derecha cada vez que abre GPE, hasta que se haga la siguiente.
-    // Si tocan los dos, un solo recuadro con los dos textos. Como el de certificados: si hay otra ventana abierta, se espera.
-    private bool avisoMantenimientoPendiente;
+    // Notificaciones: la campana de la barra superior las guarda todas, repartidas por apartados, hasta que se
+    // resuelven (o, las acciones hechas desde la web, hasta que se ven). Se leen al abrir GPE y cada minuto; al abrir
+    // GPE y cuando aparece alguna nueva sale además un recuadro abajo a la derecha que lleva a la campana.
+    private const int SegundosRefrescarNotificaciones = 60;
+    private readonly BotonCampana campana = new();
+    private readonly AccionHechaWebServicio accionesHechas = new();
+    private List<SeccionNotificaciones> seccionesNotificaciones = new();
+    private HashSet<string> notificacionesConocidas = new();
+    private int nuevasSinAvisar;
+    private bool refrescandoNotificaciones;
+    private FormAvisoEsquina? avisoNotificaciones;
 
-    private void PrepararAvisoMantenimiento()
+    private void PrepararNotificaciones()
     {
-        avisoMantenimientoPendiente = true;
-        Shown += (s, e) => BeginInvoke(MostrarAvisoMantenimiento);
-        Activated += (s, e) => { if (avisoMantenimientoPendiente) BeginInvoke(MostrarAvisoMantenimiento); };
+        campana.Click += (s, e) => AbrirCampana();
+
+        var temporizador = new System.Windows.Forms.Timer { Interval = SegundosRefrescarNotificaciones * 1000 };
+        temporizador.Tick += (s, e) => _ = RefrescarNotificaciones();
+        Shown += (s, e) =>
+        {
+            temporizador.Start();
+            _ = RefrescarNotificaciones();
+        };
+        // Si el recuadro tuvo que esperar a que se cerrara otra ventana, sale al volver aquí
+        Activated += (s, e) => { if (nuevasSinAvisar > 0) BeginInvoke(MostrarAvisoNotificaciones); };
+        FormClosed += (s, e) => temporizador.Dispose();
     }
 
-    private void MostrarAvisoMantenimiento()
+    private async Task RefrescarNotificaciones()
     {
-        if (!avisoMantenimientoPendiente
-            || Application.OpenForms.Cast<Form>().Any(f => f != this && f != avisoAcciones)) return;
-        avisoMantenimientoPendiente = false;
+        if (refrescandoNotificaciones) return;
+        refrescandoNotificaciones = true;
+        try
+        {
+            var secciones = await Task.Run(RecopilarNotificaciones);
+            if (IsDisposed) return;
 
-        var tocan = new List<(ControlMensual Control, string Texto)>();
+            seccionesNotificaciones = secciones;
+            var todas = secciones.SelectMany(s => s.Items).Select(n => n.Clave).ToHashSet();
+            campana.Cantidad = todas.Count;
+
+            int nuevas = secciones.Where(s => s.EnEsquina).SelectMany(s => s.Items)
+                .Count(n => !notificacionesConocidas.Contains(n.Clave));
+            notificacionesConocidas = todas;
+            if (nuevas > 0)
+            {
+                nuevasSinAvisar += nuevas;
+                MostrarAvisoNotificaciones();
+            }
+        }
+        finally
+        {
+            refrescandoNotificaciones = false;
+        }
+    }
+
+    private void MostrarAvisoNotificaciones()
+    {
+        if (nuevasSinAvisar == 0 || WindowState == FormWindowState.Minimized
+            || Application.OpenForms.Cast<Form>().Any(f => f != this && f != avisoNotificaciones)) return;
+
+        int total = seccionesNotificaciones.SelectMany(s => s.Items).Count();
+        nuevasSinAvisar = 0;
+        avisoNotificaciones?.Close();
+
+        var aviso = new FormAvisoEsquina("Notificaciones",
+            total == 1 ? "Tienes 1 notificación sin resolver.\nPulsa la campana para verla."
+                       : $"Tienes {total} notificaciones sin resolver.\nPulsa la campana para verlas.",
+            icono: "🔔");
+        aviso.VerPulsado += (s, e) => AbrirCampana();
+        aviso.FormClosed += (s, e) => { if (avisoNotificaciones == aviso) avisoNotificaciones = null; };
+        avisoNotificaciones = aviso;
+        aviso.MostrarEn(this);
+    }
+
+    private void AbrirCampana()
+    {
+        if (FormNotificaciones.AcabaDeCerrarse) return;
+        avisoNotificaciones?.Close();
+        nuevasSinAvisar = 0;
+        new FormNotificaciones(seccionesNotificaciones).MostrarBajo(campana);
+    }
+
+    // Se lee en segundo plano: TenDB puede tardar. Si una fuente falla, su apartado sale vacío y se sigue.
+    private List<SeccionNotificaciones> RecopilarNotificaciones()
+    {
+        var secciones = new List<SeccionNotificaciones>();
+        if (devoluciones != null) secciones.Add(SeccionDevoluciones());
+        if (Sesion.VeCalidad)
+        {
+            secciones.Add(SeccionAccionesHechas());
+            secciones.Add(SeccionCertificados());
+            secciones.Add(SeccionNovedadesTenDB());
+            secciones.Add(SeccionMantenimiento());
+        }
+        return SinLasVistas(secciones);
+    }
+
+    // Los apartados sin "visto" propio: se quitan las que el usuario ya dio por vistas y se les pone el enlace
+    // "Marcar como leídas", que las apunta
+    private List<SeccionNotificaciones> SinLasVistas(List<SeccionNotificaciones> secciones)
+    {
+        if (Sesion.UsuarioActual is not { } usuario) return secciones;
+        var vistas = NotificacionesVistas.De(usuario.Id);
+
+        return secciones.Select(s =>
+        {
+            if (s.MarcarTodas != null) return s;
+            var pendientes = s.Items.Where(n => !vistas.Contains(n.Clave)).ToList();
+            var claves = pendientes.Select(n => n.Clave).ToList();
+            return s with
+            {
+                Items = pendientes,
+                MarcarTodas = pendientes.Count == 0 ? null : Abre(() => NotificacionesVistas.Marcar(usuario.Id, claves))
+            };
+        }).ToList();
+    }
+
+    // Lo que se pulsa en una notificación se ejecuta y después se vuelven a leer, porque suele resolverla
+    private Action Abre(Action accion) => () =>
+    {
+        accion();
+        _ = RefrescarNotificaciones();
+    };
+
+    private void IrAModulo(string nombre) => Mostrar(modulos.First(m => m.Nombre == nombre));
+
+    private void AbrirProveedorEnModulo(int proveedorId)
+    {
+        var modulo = modulos.First(m => m.Nombre == "Proveedores");
+        Mostrar(modulo);
+        ((ModuloProveedores)modulo.Contenido!).AbrirProveedor(proveedorId);
+    }
+
+    private SeccionNotificaciones SeccionDevoluciones()
+    {
+        var items = new List<Notificacion>();
+        try
+        {
+            foreach (var d in new DevolucionServicio().ObtenerDevolucionesEnCurso().Where(DevolucionServicio.EsPendienteDelUsuario))
+                items.Add(new Notificacion($"devolucion-{d.Id}-{d.Fase}", d.Numero ?? "Devolución",
+                    DevolucionServicio.TextoPendiente(d.Fase), Abre(() => IrAModulo("Devoluciones"))));
+        }
+        catch (DbException)
+        {
+        }
+        return new SeccionNotificaciones("Devoluciones", "↩", items, EnEsquina: false);
+    }
+
+    private SeccionNotificaciones SeccionAccionesHechas()
+    {
+        var items = new List<Notificacion>();
+        Action? marcarTodas = null;
+        try
+        {
+            if (Sesion.UsuarioActual is { } usuario)
+            {
+                var sinVer = accionesHechas.ObtenerSinVer(usuario.Id);
+                foreach (var a in sinVer)
+                    items.Add(new Notificacion($"accion-{a.Id}", $"{a.Persona} ha hecho su {a.NombreClase}", a.Registro,
+                        Abre(() =>
+                        {
+                            MarcarAccionesVistas(usuario.Id, new[] { a.Id });
+                            var modulo = modulos.First(m => m.Nombre == "No conformidades");
+                            Mostrar(modulo);
+                            ((ModuloNoConformidades)modulo.Contenido!).AbrirFicha(a.NoConformidadId);
+                        })));
+                marcarTodas = Abre(() => MarcarAccionesVistas(usuario.Id, sinVer.Select(a => a.Id)));
+            }
+        }
+        catch (DbException)
+        {
+        }
+        return new SeccionNotificaciones("Acciones hechas", "✔", items, marcarTodas);
+    }
+
+    private void MarcarAccionesVistas(int usuarioId, IEnumerable<int> avisos)
+    {
+        try
+        {
+            accionesHechas.MarcarVistos(usuarioId, avisos);
+        }
+        catch (DbException)
+        {
+            // Si no se ha podido apuntar, volverá a salir
+        }
+    }
+
+    private SeccionNotificaciones SeccionCertificados()
+    {
+        var items = new List<Notificacion>();
+        try
+        {
+            foreach (var c in new ProveedorServicio().ObtenerCertificadosPorCaducar().OrderBy(c => c.Certificado.Caduca))
+                items.Add(new Notificacion(
+                    $"certificado-{c.Certificado.ProveedorId}-{c.Certificado.Nombre}-{c.Certificado.Caduca:yyyyMMdd}",
+                    c.NombreProveedor,
+                    $"{c.Certificado.Nombre}: {ProveedorServicio.TextoCaducidad(c.Certificado)}",
+                    Abre(() => AbrirProveedorEnModulo(c.Certificado.ProveedorId))));
+        }
+        catch (DbException)
+        {
+        }
+        return new SeccionNotificaciones("Certificados de proveedores", "📄", items);
+    }
+
+    private SeccionNotificaciones SeccionNovedadesTenDB()
+    {
+        var items = new List<Notificacion>();
+        if (new ProveedorServicio().ObtenerNovedadesTenDB() is { } novedades)
+        {
+            foreach (var p in novedades.Proveedores)
+                items.Add(new Notificacion($"tendb-proveedor-{p.Codigo}", $"Proveedor nuevo: {p.Nombre}",
+                    $"Nº {p.Codigo}, alta del {p.FechaAlta:dd/MM/yyyy}. Se añade con «+ Nuevo proveedor».",
+                    Abre(() => IrAModulo("Proveedores"))));
+            foreach (var x in novedades.Productos)
+                items.Add(new Notificacion($"tendb-producto-{x.NumeroProveedor}-{x.Codigo}",
+                    $"Producto nuevo: {x.Codigo}  ·  {x.Descripcion}", $"Pedido a {x.NombreProveedor}. Falta añadirlo a su ficha.",
+                    Abre(() => AbrirProveedorEnModulo(x.ProveedorId))));
+        }
+        return new SeccionNotificaciones("Novedades en TenDB", "🆕", items);
+    }
+
+    // Mantenimiento de instalaciones y frágiles: un mes después de la última inspección (hecha el 2/12, el 2/1)
+    private SeccionNotificaciones SeccionMantenimiento()
+    {
+        var items = new List<Notificacion>();
         try
         {
             foreach (var control in ControlMensual.Todos)
                 if (new MantenimientoServicio(control).AvisoInspeccion() is string texto)
-                    tocan.Add((control, texto));
+                    items.Add(new Notificacion($"mantenimiento-{control.NombreModulo}-{texto}", control.Titulo,
+                        texto.Replace("\r", "").Replace("\n", " "), Abre(() => IrAModulo(control.NombreModulo))));
         }
         catch (DbException)
         {
-            return;
         }
-        if (tocan.Count == 0) return;
-
-        // "Ver" abre el primero que toca
-        var aviso = new FormAvisoEsquina(tocan.Count == 1 ? tocan[0].Control.Titulo : "Revisiones mensuales",
-            string.Join("\n\n", tocan.Select(t => t.Texto)), seQuitaSolo: false);
-        aviso.VerPulsado += (s, e) => Mostrar(modulos.First(m => m.Nombre == tocan[0].Control.NombreModulo));
-        aviso.MostrarEn(this);
-    }
-
-    // Acciones de NC que los trabajadores marcan hechas desde la web: a quien ve Calidad le sale un
-    // recuadro abajo a la derecha que no se quita solo, hasta que pulsa "Ver" o la ✕. Se mira al abrir
-    // GPE y después cada minuto. Si hay otra ventana abierta (una ficha, por ejemplo), espera.
-    private const int SegundosComprobarAcciones = 60;
-    private readonly AccionHechaWebServicio accionesHechas = new();
-    private FormAvisoEsquina? avisoAcciones;
-    private List<AccionHechaWeb> accionesEnAviso = new();
-
-    private void PrepararAvisoAccionesHechas()
-    {
-        var temporizador = new System.Windows.Forms.Timer { Interval = SegundosComprobarAcciones * 1000 };
-        temporizador.Tick += (s, e) => MostrarAvisoAccionesHechas();
-        Shown += (s, e) =>
-        {
-            temporizador.Start();
-            BeginInvoke(MostrarAvisoAccionesHechas);
-        };
-        Activated += (s, e) => { if (avisoAcciones == null) BeginInvoke(MostrarAvisoAccionesHechas); };
-        FormClosed += (s, e) => temporizador.Dispose();
-    }
-
-    private void MostrarAvisoAccionesHechas()
-    {
-        if (Sesion.UsuarioActual is not { } usuario || WindowState == FormWindowState.Minimized) return;
-        // Otra ventana abierta que no sea este aviso: se espera a la próxima vez
-        if (Application.OpenForms.Cast<Form>().Any(f => f != this && f != avisoAcciones)) return;
-
-        List<AccionHechaWeb> sinVer;
-        try
-        {
-            sinVer = accionesHechas.ObtenerSinVer(usuario.Id);
-        }
-        catch (DbException)
-        {
-            return;
-        }
-
-        // Si ya está a la vista con las mismas, se deja como está
-        if (sinVer.Select(a => a.Id).SequenceEqual(accionesEnAviso.Select(a => a.Id)) && avisoAcciones != null) return;
-
-        avisoAcciones?.Close();
-        avisoAcciones = null;
-        accionesEnAviso = sinVer;
-        if (sinVer.Count == 0) return;
-
-        var (titulo, texto) = AccionHechaWebServicio.TextoAviso(sinVer);
-        var aviso = new FormAvisoEsquina(titulo, texto, seQuitaSolo: false, icono: "✔");
-        aviso.VerPulsado += (s, e) => VerAccionesHechas(sinVer);
-        aviso.CerrarPulsado += (s, e) => MarcarAccionesVistas(sinVer);
-        aviso.FormClosed += (s, e) => { if (avisoAcciones == aviso) avisoAcciones = null; };
-        avisoAcciones = aviso;
-        aviso.MostrarEn(this);
-    }
-
-    private void MarcarAccionesVistas(List<AccionHechaWeb> avisos)
-    {
-        accionesEnAviso = new();
-        try
-        {
-            accionesHechas.MarcarVistos(Sesion.UsuarioActual!.Id, avisos.Select(a => a.Id));
-        }
-        catch (DbException)
-        {
-            // Si no se ha podido apuntar, volverá a salir la próxima vez
-        }
-    }
-
-    private void VerAccionesHechas(List<AccionHechaWeb> avisos)
-    {
-        MarcarAccionesVistas(avisos);
-
-        int? ficha = avisos.Count == 1
-            ? avisos[0].NoConformidadId
-            : FormAvisoAccionesHechas.Elegir(this, avisos);
-        if (ficha == null) return;
-
-        var moduloNc = modulos.First(m => m.Nombre == "No conformidades");
-        Mostrar(moduloNc);
-        ((ModuloNoConformidades)moduloNc.Contenido!).AbrirFicha(ficha.Value);
-    }
-
-    // Certificados de proveedores caducados o que caducan en 30 días: a quien ve Calidad le sale un recuadro pequeño
-    // abajo a la derecha cada vez que abre GPE. También se ven en la pantalla Proveedores.
-    // Si hay otra ventana abierta (el aviso de devoluciones, por ejemplo), se espera.
-    private bool avisoCertificadosPendiente;
-
-    private void PrepararAvisoCertificados()
-    {
-        avisoCertificadosPendiente = true;
-        avisoNovedadesPendiente = true;
-        Shown += (s, e) => MostrarAvisoCertificados();
-        Activated += (s, e) =>
-        {
-            if (avisoCertificadosPendiente) BeginInvoke(MostrarAvisoCertificados);
-            else if (avisoNovedadesPendiente) BeginInvoke(MostrarAvisoNovedades);
-        };
-    }
-
-    // Proveedores y productos nuevos de TenDB que aún no están en GPE: recuadro igual que el de certificados,
-    // que sale después de él (los dos irían en la misma esquina)
-    private bool avisoNovedadesPendiente;
-
-    private void MostrarAvisoNovedades()
-    {
-        if (!avisoNovedadesPendiente || avisoCertificadosPendiente
-            || Application.OpenForms.Cast<Form>().Any(f => f != this && f != avisoAcciones)) return;
-        avisoNovedadesPendiente = false;
-
-        var novedades = new ProveedorServicio().ObtenerNovedadesTenDB();
-        if (novedades is not { HayNovedades: true }) return;
-
-        var aviso = new FormAvisoEsquina("Novedades en TenDB", novedades.Resumen() + " sin añadir a GPE.");
-        aviso.VerPulsado += (s, e) =>
-        {
-            var moduloProveedores = modulos.First(m => m.Nombre == "Proveedores");
-            Mostrar(moduloProveedores);
-            if (FormAvisoNovedadesTenDB.Elegir(this, novedades) is int id)
-                ((ModuloProveedores)moduloProveedores.Contenido!).AbrirProveedor(id);
-        };
-        aviso.MostrarEn(this);
-    }
-
-    private void MostrarAvisoCertificados()
-    {
-        if (!avisoCertificadosPendiente
-            || Application.OpenForms.Cast<Form>().Any(f => f != this && f != avisoAcciones)) return;
-        avisoCertificadosPendiente = false;
-
-        List<CertificadoPorCaducar> certificados;
-        try
-        {
-            certificados = new ProveedorServicio().ObtenerCertificadosPorCaducar();
-        }
-        catch (DbException)
-        {
-            BeginInvoke(MostrarAvisoNovedades);
-            return;
-        }
-        if (certificados.Count == 0)
-        {
-            BeginInvoke(MostrarAvisoNovedades);
-            return;
-        }
-
-        var aviso = new FormAvisoEsquina("Certificados de proveedores", FormAvisoCertificados.Resumen(certificados) + ".");
-        // Cuando este recuadro se cierra (solo o a mano), toca el de novedades
-        aviso.FormClosed += (s, e) => BeginInvoke(MostrarAvisoNovedades);
-        aviso.VerPulsado += (s, e) =>
-        {
-            var moduloProveedores = modulos.First(m => m.Nombre == "Proveedores");
-            Mostrar(moduloProveedores);
-            ((ModuloProveedores)moduloProveedores.Contenido!).VerCertificados();
-        };
-        aviso.MostrarEn(this);
+        return new SeccionNotificaciones("Revisiones mensuales", "🔧", items);
     }
 
     // Devoluciones se crea al arrancar para que el aviso de pendientes funcione sin entrar en el módulo
@@ -551,6 +595,7 @@ public class FormPrincipal : Form
         var marcoSalir = new Panel { Dock = DockStyle.Right, Width = 90 + 15, Padding = new Padding(15, 13, 0, 13) };
         marcoSalir.Controls.Add(btnSalir);
 
+        barra.Controls.Add(campana);
         barra.Controls.Add(lblFecha);
         barra.Controls.Add(lblNombre);
         barra.Controls.Add(lblUsuario);
