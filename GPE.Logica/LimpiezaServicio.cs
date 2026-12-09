@@ -68,6 +68,23 @@ public class LimpiezaServicio
             .FirstOrDefault();
     }
 
+    // Frecuencias que tocan cada día (o cada producción): salen siempre en "Para hoy" del móvil
+    private static readonly HashSet<string> CadaDia = new() { "DIARIO", "D-B, S-F", "FIN. PROD." };
+
+    // En qué apartado sale un elemento en la lista "Hoy" del móvil: "hoy" para los diarios; "esta semana",
+    // "este mes"... para los semanales, mensuales... que no se han limpiado (X) otro día de su periodo
+    // (si se marcan hoy siguen saliendo, ya hechos); null si no sale (ya hecho, o USO, PARADA...).
+    public static string? ApartadoDeHoy(LimpiezaElemento elemento, DateTime hoy, IEnumerable<LimpiezaHecha> delElemento)
+    {
+        string frecuencia = elemento.Frecuencia.Trim().ToUpperInvariant();
+        if (CadaDia.Contains(frecuencia)) return "hoy";
+        if (Periodo(frecuencia, hoy) == null) return null;
+        return HechaEnPeriodo(elemento, hoy, delElemento) == null ? NombrePeriodo(frecuencia) : null;
+    }
+
+    // Orden de los apartados en la lista "Hoy"
+    public static readonly string[] ApartadosDeHoy = { "hoy", "esta semana", "este mes", "este trimestre", "este semestre" };
+
     // Lo que falta por limpiar (X) para el aviso del móvil:
     // - semanales sin hacer esta semana, desde el jueves (antes sale toda la lista y no sirve de aviso)
     // - mensuales, trimestrales y semestrales sin hacer, en la última semana de su periodo

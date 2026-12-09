@@ -660,10 +660,8 @@ label.boton-foto.secundario { color: var(--texto); border-color: var(--borde); }
 .dia-rutina input[type="date"] { width: auto; flex: 0 1 180px; height: 42px; }
 .dia-rutina .revision { height: 42px; min-width: 46px; }
 
-/* ---------- Limpieza zonas comunes (/limpieza): un día, con un botón por elemento ---------- */
+/* ---------- Limpieza (/limpieza): hoy, primero el sitio y luego sus tareas con X / P / R ---------- */
 
-.limpieza-zona { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--suave); margin-bottom: 12px; }
-.limpieza-zona select { height: 46px; font-size: 16px; }
 .limpieza-lista { padding: 12px 14px; margin-bottom: 14px; }
 .limpieza-lista h2 { justify-content: space-between; margin-bottom: 6px; color: var(--acento); }
 .limpieza-lista h2 .pequeno { margin: 0; font-weight: 600; }
@@ -680,9 +678,7 @@ label.boton-foto.secundario { color: var(--texto); border-color: var(--borde); }
 .limpieza-check.ok { background: rgb(225, 245, 232); color: rgb(25, 120, 70); border-color: currentColor; }
 .limpieza-check.mto { background: var(--fondo-aviso); color: var(--aviso); border-color: currentColor; }
 .limpieza-check.revisado { background: rgb(226, 236, 252); color: rgb(30, 80, 170); border-color: currentColor; }
-.limpieza-hecho { font-size: 13px; font-weight: 600; color: rgb(25, 120, 70); margin-top: 2px; }
-.limpieza-check.otro-dia { border-style: dashed; }
-/* Máquinas: botones grandes para elegir la máquina, en dos columnas */
+/* Botones grandes de los sitios (zonas y máquinas), en dos columnas */
 .limpieza-elige { font-size: 17px; font-weight: 600; margin: 4px 0 10px; }
 .limpieza-maquinas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .limpieza-maquina { min-height: 76px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px; background: #fff; color: var(--texto); border: 1px solid var(--linea); border-radius: 10px; white-space: normal; line-height: 1.2; }
@@ -690,27 +686,39 @@ label.boton-foto.secundario { color: var(--texto); border-color: var(--borde); }
 .limpieza-maquina span { font-size: 13px; color: var(--suave); }
 .limpieza-maquina.completa { background: rgb(225, 245, 232); border-color: rgb(25, 120, 70); }
 .limpieza-maquina.completa span { color: rgb(25, 120, 70); font-weight: 600; }
-.limpieza-maquina-elegida { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-.limpieza-maquina-elegida .revision { height: 46px; font-size: 15px; }
-.limpieza-fila.cubierta .limpieza-nombre strong { color: var(--suave); }
-/* Aviso de lo que falta de la semana o del mes */
-.limpieza-aviso { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 14px; border-radius: var(--radio); background: var(--fondo-aviso); border: 2px solid var(--aviso); color: var(--aviso); }
-.limpieza-aviso > strong { font-size: 17px; }
-.limpieza-aviso-zona { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 56px; padding: 8px 12px; text-align: left; white-space: normal; line-height: 1.2; background: #fff; color: var(--texto); border: 1px solid var(--aviso); border-left-width: 6px; border-radius: var(--radio-control); }
-.limpieza-aviso-zona span { font-size: 16px; font-weight: 600; }
-.limpieza-aviso-zona small { font-size: 13px; color: var(--aviso); font-weight: 600; }
-.limpieza-volver-aviso { height: 46px; font-size: 15px; margin-bottom: 12px; }
-.limpieza-fila.falta { background: var(--fondo-aviso); box-shadow: inset 4px 0 0 var(--aviso); padding-left: 8px; }
-.limpieza-falta { font-size: 13px; font-weight: 700; color: var(--aviso); margin-top: 2px; }
 .limpieza-fila { gap: 6px; }
+/* Barra de lo hecho hoy, sitios con lo que queda y la pantalla de un sitio */
+.limpieza-progreso { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.limpieza-progreso strong { white-space: nowrap; font-size: 16px; }
+.limpieza-barra { flex: 1; height: 14px; background: var(--linea); border-radius: 7px; overflow: hidden; }
+.limpieza-barra div { height: 100%; background: rgb(25, 120, 70); border-radius: 7px; transition: width .3s; }
+.limpieza-todo-hecho { font-size: 20px; font-weight: 700; color: rgb(25, 120, 70); text-align: center; padding: 30px 0; }
+.limpieza-sitio { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.limpieza-sitio .revision { height: 46px; font-size: 15px; flex: none; }
+.limpieza-sitio div { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.limpieza-sitio strong { font-size: 18px; }
+.limpieza-sitio small { font-size: 13px; color: var(--suave); }
+.limpieza-volver-abajo { width: 100%; height: 50px; font-size: 16px; margin: 4px 0 20px; }
+/* Cada hoja con su color: azul General, morado Obrador, rosa Líneas, naranja Máquinas. Lo hecho, en verde. */
+.hoja-general { --hoja: rgb(25, 100, 200); --hoja-suave: rgb(228, 238, 252); }
+.hoja-obrador { --hoja: rgb(125, 60, 200); --hoja-suave: rgb(240, 232, 252); }
+.hoja-lineas { --hoja: rgb(190, 40, 120); --hoja-suave: rgb(252, 230, 242); }
+.hoja-maquinas { --hoja: rgb(205, 95, 0); --hoja-suave: rgb(255, 238, 220); }
+.limpieza-hoja h2 { font-size: 15px; color: var(--hoja); text-transform: uppercase; letter-spacing: .03em; margin: 14px 0 8px; padding-left: 8px; border-left: 5px solid var(--hoja); }
+.limpieza-hoja .limpieza-maquina.pendiente { background: var(--hoja-suave); border: 2px solid var(--hoja); }
+.limpieza-hoja .limpieza-maquina.pendiente span { color: var(--hoja); font-weight: 700; }
+.limpieza-sitio strong { color: var(--hoja); }
+/* Los apartados de un sitio, cada uno con su color: Hoy azul, semana verde azulado, mes morado, trimestre y semestre naranja */
+.limpieza-lista[class*="apartado-"] { border-left: 6px solid var(--apartado); }
+.limpieza-lista[class*="apartado-"] h2 { color: var(--apartado); }
+.apartado-hoy { --apartado: rgb(25, 100, 200); }
+.apartado-semana { --apartado: rgb(0, 130, 130); }
+.apartado-mes { --apartado: rgb(125, 60, 200); }
+.apartado-trimestre, .apartado-semestre { --apartado: rgb(205, 95, 0); }
 /* Móvil: el nombre arriba, a todo el ancho, y los botones debajo a la derecha */
 @media (max-width: 600px) {
     .limpieza-fila { flex-wrap: wrap; }
     .limpieza-nombre { flex: 1 1 100%; }
     .limpieza-nota { margin-left: auto; }
     .limpieza-check { width: 52px; }
-}
-@media (max-width: 600px) {
-    .limpieza-pestanas { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-    .limpieza-pestanas .revision { min-width: 0; padding: 0 4px; font-size: 13px; line-height: 1.15; white-space: normal; }
 }

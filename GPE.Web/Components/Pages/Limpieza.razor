@@ -1,13 +1,13 @@
 @page "/limpieza"
 @layout LayoutTrabajadores
 @inject NavigationManager Navegacion
-@inject IJSRuntime JS
 
-<PageTitle>Limpieza zonas comunes</PageTitle>
+<PageTitle>Limpieza</PageTitle>
 
-@* La limpieza de zonas comunes del escritorio (ModuloLimpieza) para el móvil y la tablet. En el escritorio
-   se ve el mes entero; aquí, un día: las mismas pestañas por hoja, un desplegable para ver solo una zona
-   y cada elemento con sus botones X (limpieza), P (parada) y R (revisado). Se guarda al momento, como en el escritorio. *@
+@* La limpieza (RG-LP-01 y máquinas RG-LP-ENV) para el móvil, solo el día de hoy: primero un botón grande por
+   zona y máquina con lo que le queda (cada hoja con su color); al tocarlo, sus tareas de hoy y lo semanal,
+   mensual... que falte, con X, P y R como en la hoja. Se guarda al momento, como en el escritorio.
+   La hoja completa del mes, y los días pasados, están en el escritorio (ModuloLimpieza). *@
 
 @if (error != null)
 {
@@ -23,140 +23,103 @@
 }
 else
 {
-    var elementos = Visibles();
     <div class="cabecera rutina-cabecera">
         <div>
-            <h1>Limpieza zonas comunes</h1>
+            <h1>Limpieza</h1>
             <p class="suave">@fecha.ToString("dddd d 'de' MMMM", Es)</p>
         </div>
-        @if (elementos.Count > 0)
+    </div>
+
+    var lista = ListaDeHoy();
+    var sitio = plantilla.Zonas.FirstOrDefault(z => z.Id == sitioId);
+    @if (sitio == null)
+    {
+        var deHoy = lista.Where(x => x.Apartado == "hoy").ToList();
+        int hechasHoy = deHoy.Count(x => Marca(x.Elemento) != null);
+        @if (deHoy.Count > 0)
         {
-            <p class="suave progreso">@elementos.Count(Hecho) de @elementos.Count hechos</p>
+            <div class="limpieza-progreso">
+                <div class="limpieza-barra"><div style="width: @(hechasHoy * 100 / deHoy.Count)%"></div></div>
+                <strong>Hoy: @hechasHoy de @deHoy.Count</strong>
+            </div>
         }
-    </div>
-
-    <div class="dia-rutina">
-        <button class="revision" disabled="@guardando" @onclick="() => CambiarDia(fecha.AddDays(-1))" title="Día anterior">◀</button>
-        <input type="date" value="@fecha.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")"
-               disabled="@guardando" @onchange="ElegirDia" />
-        <button class="revision" disabled="@(guardando || fecha >= DateTime.Today)" @onclick="() => CambiarDia(fecha.AddDays(1))" title="Día siguiente">▶</button>
-        <button class="revision" disabled="@(guardando || fecha == DateTime.Today)" @onclick="() => CambiarDia(DateTime.Today)">Hoy</button>
-    </div>
-
-    @* Aviso de lo que falta de la semana o del mes: solo hoy y sin zona elegida. Cada zona es un botón que lleva a ella. *@
-    var avisar = fecha == DateTime.Today && pendientes.Count > 0;
-    @if (avisar && zonaId == 0)
-    {
-        <section class="limpieza-aviso">
-            <strong>⚠ Te falta por hacer</strong>
-            @foreach (var g in pendientes.GroupBy(p => p.Zona))
-            {
-                var z = g.Key;
-                <button class="limpieza-aviso-zona" @onclick="() => IrAZona(z)">
-                    <span>@z.Nombre</span>
-                    <small>@HojaLimpieza.Nombre(z.Hoja) · @TextoAviso(g)</small>
-                </button>
-            }
-        </section>
-    }
-    else if (avisar && hoja != HojaLimpieza.Maquinas && pendientes.Any(p => p.Zona.Id == zonaId))
-    {
-        <button class="revision limpieza-volver-aviso" @onclick="() => zonaId = 0">◀ Ver lo que falta</button>
-    }
-
-    <div class="pestanas-planta limpieza-pestanas">
+        @if (lista.Count == 0)
+        {
+            <p class="limpieza-todo-hecho">✓ Hoy no queda nada por hacer</p>
+        }
+        <p class="limpieza-elige">¿Dónde estás?</p>
         @foreach (var h in HojaLimpieza.Todas)
         {
-            <button class="revision @(h == hoja ? "elegida" : "")" @onclick="() => ElegirHoja(h)">@HojaLimpieza.Nombre(h)</button>
-        }
-    </div>
-
-    var zonas = plantilla.Zonas.Where(z => z.Hoja == hoja).ToList();
-    bool maquinas = hoja == HojaLimpieza.Maquinas;
-    var maquina = maquinas ? zonas.FirstOrDefault(z => z.Id == zonaId) : null;
-    @if (maquinas && maquina == null)
-    {
-        @* Máquinas: primero se elige la máquina con un botón grande; luego sale solo esa *@
-        <p class="limpieza-elige">Elige la máquina</p>
-        <div class="limpieza-maquinas">
-            @foreach (var z in zonas)
+            var deHoja = lista.Where(x => plantilla.Zonas.First(z => z.Id == x.Elemento.ZonaId).Hoja == h).ToList();
+            if (deHoja.Count > 0)
             {
-                var deMaquina = plantilla.Elementos.Where(e => e.ZonaId == z.Id).ToList();
-                int hechos = deMaquina.Count(Hecho);
-                <button class="limpieza-maquina @(hechos == deMaquina.Count && hechos > 0 ? "completa" : "")" @onclick="() => zonaId = z.Id">
-                    <strong>@z.Nombre</strong>
-                    <span>@hechos de @deMaquina.Count</span>
-                </button>
-            }
-        </div>
-    }
-    else if (maquinas)
-    {
-        <div class="limpieza-maquina-elegida">
-            <button class="revision" @onclick="() => zonaId = 0">◀ Otra máquina</button>
-        </div>
-    }
-    else if (zonas.Count > 1)
-    {
-        <label class="limpieza-zona">
-            Zona
-            <select @bind="zonaId">
-                <option value="0">Todas las zonas</option>
-                @foreach (var z in zonas)
-                {
-                    <option value="@z.Id">@z.Nombre</option>
-                }
-            </select>
-        </label>
-    }
-
-    @if (fecha.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
-    {
-        <p class="aviso">Es fin de semana: en el escritorio solo salen los días de lunes a viernes, como en el Excel.</p>
-    }
-
-    @if (!maquinas || maquina != null)
-    {
-        <p class="suave pequeno">Pulsa <strong>X</strong> limpieza, <strong>P</strong> parada o <strong>R</strong> revisado. Pulsa ✎ para apuntar una incidencia del mes.</p>
-    }
-
-    @foreach (var z in zonas.Where(z => zonaId == 0 ? !maquinas : z.Id == zonaId))
-    {
-        var deZona = elementos.Where(e => e.ZonaId == z.Id).ToList();
-        <section class="tarjeta limpieza-lista">
-            <h2>@z.Nombre <span class="suave pequeno">@deZona.Count(Hecho) / @deZona.Count</span></h2>
-            @foreach (var e in deZona)
-            {
-                string? marca = Marca(e);
-                var antes = marca == null ? Cubierta(e) : null;
-                var falta = fecha == DateTime.Today ? pendientes.FirstOrDefault(p => p.Elemento.Id == e.Id) : null;
-                <div class="limpieza-fila @(antes != null ? "cubierta" : "") @(falta != null ? "falta" : "")">
-                    <div class="limpieza-nombre">
-                        <strong>@e.Nombre</strong>
-                        @if (falta != null)
+                <div class="limpieza-hoja @ClaseHoja(h)">
+                    <h2>@HojaLimpieza.Nombre(h)</h2>
+                    <div class="limpieza-maquinas">
+                        @foreach (var g in deHoja.GroupBy(x => x.Elemento.ZonaId))
                         {
-                            <span class="limpieza-falta">⚠ Falta @falta.Cuando</span>
-                        }
-                        <span class="suave">@e.Frecuencia@(marca != null ? $" · {EstadoLimpieza.Nombre(marca)}, {hechas[(e.Id, fecha)].HechaPor}" : "")</span>
-                        @if (antes != null)
-                        {
-                            <span class="limpieza-hecho">✓ Hecho el @antes.Fecha.ToString("dddd d", Es) (@antes.HechaPor)</span>
-                        }
-                        @if (incidencias.GetValueOrDefault(e.Id) is string texto)
-                        {
-                            <span class="limpieza-incidencia">@texto</span>
+                            var zona = plantilla.Zonas.First(z => z.Id == g.Key);
+                            int quedan = g.Count(x => Marca(x.Elemento) == null);
+                            <button class="limpieza-maquina @(quedan == 0 ? "completa" : "pendiente")" @onclick="() => sitioId = zona.Id">
+                                <strong>@zona.Nombre</strong>
+                                <span>@(quedan == 0 ? "✓ hecho" : $"quedan {quedan}")</span>
+                            </button>
                         }
                     </div>
-                    <button class="secundario limpieza-nota" disabled="@guardando" title="Incidencia del mes" @onclick="() => AbrirIncidencia(e)">✎</button>
-                    @foreach (var estado in EstadoLimpieza.Todos)
-                    {
-                        @* La marca de otro día de la semana o del mes sale también elegida, con el borde discontinuo *@
-                        <button class="limpieza-check @(marca == estado ? Clase(estado) : antes?.Estado == estado ? Clase(estado) + " otro-dia" : "")" disabled="@guardando"
-                                title="@EstadoLimpieza.Nombre(estado)" @onclick="() => Marcar(e, estado)">@estado</button>
-                    }
                 </div>
             }
-        </section>
+        }
+    }
+    else
+    {
+        var deSitio = lista.Where(x => x.Elemento.ZonaId == sitio.Id).ToList();
+        <div class="limpieza-sitio @ClaseHoja(sitio.Hoja)">
+            <button class="revision" @onclick="() => sitioId = 0">◀ Volver</button>
+            <div>
+                <strong>@sitio.Nombre</strong>
+                <small>@HojaLimpieza.Nombre(sitio.Hoja)</small>
+            </div>
+        </div>
+        <p class="suave pequeno">Pulsa <strong>X</strong> limpieza, <strong>P</strong> parada o <strong>R</strong> revisado. Pulsa ✎ para apuntar una incidencia del mes.</p>
+        @if (deSitio.Count == 0)
+        {
+            <p class="limpieza-todo-hecho">✓ Aquí no queda nada por hacer</p>
+        }
+        @foreach (var apartado in LimpiezaServicio.ApartadosDeHoy)
+        {
+            var deApartado = deSitio.Where(x => x.Apartado == apartado).ToList();
+            if (deApartado.Count > 0)
+            {
+                <section class="tarjeta limpieza-lista apartado-@apartado.Split(' ').Last()">
+                    <h2>@(apartado == "hoy" ? "Hoy" : "Falta " + apartado) <span class="pequeno">@deApartado.Count(x => Marca(x.Elemento) != null) / @deApartado.Count</span></h2>
+                    @foreach (var x in deApartado)
+                    {
+                        var e = x.Elemento;
+                        string? marca = Marca(e);
+                        <div class="limpieza-fila">
+                            <div class="limpieza-nombre">
+                                <strong>@e.Nombre</strong>
+                                @if (marca != null)
+                                {
+                                    <span class="suave">@EstadoLimpieza.Nombre(marca), @hechas[(e.Id, fecha)].HechaPor</span>
+                                }
+                                @if (incidencias.GetValueOrDefault(e.Id) is string nota)
+                                {
+                                    <span class="limpieza-incidencia">@nota</span>
+                                }
+                            </div>
+                            <button class="secundario limpieza-nota" disabled="@guardando" title="Incidencia del mes" @onclick="() => AbrirIncidencia(e)">✎</button>
+                            @foreach (var estado in EstadoLimpieza.Todos)
+                            {
+                                <button class="limpieza-check @(marca == estado ? Clase(estado) : "")" disabled="@guardando"
+                                        title="@EstadoLimpieza.Nombre(estado)" @onclick="() => Marcar(e, estado)">@estado</button>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+        }
+        <button class="revision limpieza-volver-abajo" @onclick="() => sitioId = 0">◀ Volver a los sitios</button>
     }
 }
 
@@ -193,12 +156,9 @@ else
     private Dictionary<(int ElementoId, DateTime Fecha), LimpiezaHecha> hechas = new();
     private ILookup<int, LimpiezaHecha> porElemento = Enumerable.Empty<LimpiezaHecha>().ToLookup(h => h.ElementoId);
     private Dictionary<int, string> incidencias = new();
-    private List<LimpiezaPendiente> pendientes = new();
-    private DateTime fecha = DateTime.Today;
+    private DateTime fecha = DateTime.Today;   // siempre hoy: se pone al día cada vez que se lee
     private DateTime mesLeido;
-    private string hoja = HojaLimpieza.General;
-    private int zonaId;              // 0 = todas (en Máquinas, 0 = sin elegir: salen los botones de las máquinas)
-    private bool irALoQueFalta;      // tras tocar una zona del aviso, bajar hasta lo que falta
+    private int sitioId;             // zona o máquina elegida; 0 = los botones de los sitios
     private bool guardando;
     private string? error;
 
@@ -232,17 +192,18 @@ else
         CargarMes();
     }
 
-    // Lo marcado del mes del día elegido (y de paso lo que hayan marcado otros)
+    // Lo marcado del mes de hoy (y de paso lo que hayan marcado otros). Si la página se queda abierta
+    // de un día para otro, al marcar ya va al día nuevo.
     private void CargarMes()
     {
         try
         {
+            fecha = DateTime.Today;
             var mes = servicio.ObtenerMes(fecha);
             hechas = mes.Hechas.ToDictionary(h => (h.ElementoId, h.Fecha.Date));
             porElemento = mes.Hechas.ToLookup(h => h.ElementoId);
             incidencias = mes.Incidencias;
             mesLeido = LimpiezaServicio.PrimerDia(fecha);
-            pendientes = servicio.Pendientes(plantilla!, DateTime.Today);
             error = null;
         }
         catch (DbException ex)
@@ -251,18 +212,16 @@ else
         }
     }
 
-    private List<LimpiezaElemento> Visibles()
-    {
-        var zonas = plantilla!.Zonas.Where(z => z.Hoja == hoja && (zonaId == 0 ? hoja != HojaLimpieza.Maquinas : z.Id == zonaId)).Select(z => z.Id).ToHashSet();
-        return plantilla.Elementos.Where(e => zonas.Contains(e.ZonaId)).ToList();
-    }
-
     private string? Marca(LimpiezaElemento e) => hechas.GetValueOrDefault((e.Id, fecha))?.Estado;
 
-    // Un semanal, mensual... ya limpiado (X) otro día de su semana, mes, trimestre o semestre
-    private LimpiezaHecha? Cubierta(LimpiezaElemento e) => LimpiezaServicio.HechaEnPeriodo(e, fecha, porElemento[e.Id]);
-
-    private bool Hecho(LimpiezaElemento e) => Marca(e) != null || Cubierta(e) != null;
+    // Color de cada hoja en los botones de los sitios
+    private static string ClaseHoja(string hoja) => hoja switch
+    {
+        HojaLimpieza.General => "hoja-general",
+        HojaLimpieza.ObradorL12 => "hoja-obrador",
+        HojaLimpieza.LineasL34 => "hoja-lineas",
+        _ => "hoja-maquinas"
+    };
 
     // Mismos colores que el escritorio: X verde, P naranja, R azul
     private static string Clase(string estado) => estado switch
@@ -272,43 +231,17 @@ else
         _ => "revisado"
     };
 
-    // "3 de esta semana · 1 de este mes"
-    private static string TextoAviso(IEnumerable<LimpiezaPendiente> deZona) =>
-        string.Join(" · ", deZona.GroupBy(p => p.Cuando)
-            .Select(c => $"{c.Count()} de {c.Key}"));
-
-    private void IrAZona(LimpiezaZona z)
+    // Las tareas de "Hoy" con su apartado ("hoy", "esta semana"...): por hojas (General, Obrador, Líneas,
+    // Máquinas) y dentro de cada una en el orden de la hoja
+    private List<(LimpiezaElemento Elemento, string Apartado)> ListaDeHoy()
     {
-        hoja = z.Hoja;
-        zonaId = z.Id;
-        irALoQueFalta = true;
-    }
-
-    protected override async Task OnAfterRenderAsync(bool primera)
-    {
-        if (!irALoQueFalta) return;
-        irALoQueFalta = false;
-        await JS.InvokeVoidAsync("gpe.irALoQueFalta");
-    }
-
-    private void ElegirHoja(string h)
-    {
-        hoja = h;
-        zonaId = 0;
-    }
-
-    private void ElegirDia(ChangeEventArgs e)
-    {
-        if (DateTime.TryParse(e.Value?.ToString(), out var dia))
-            CambiarDia(dia);
-    }
-
-    private void CambiarDia(DateTime dia)
-    {
-        dia = dia.Date;
-        if (dia > DateTime.Today || dia == fecha) return;
-        fecha = dia;
-        CargarMes();
+        var hojaDeZona = plantilla!.Zonas.ToDictionary(z => z.Id, z => Array.IndexOf(HojaLimpieza.Todas, z.Hoja));
+        return plantilla.Elementos
+            .OrderBy(e => hojaDeZona.GetValueOrDefault(e.ZonaId))
+            .Select(e => (Elemento: e, Apartado: LimpiezaServicio.ApartadoDeHoy(e, fecha, porElemento[e.Id])))
+            .Where(x => x.Apartado != null)
+            .Select(x => (x.Elemento, x.Apartado!))
+            .ToList();
     }
 
     // Pulsar la marca que ya tiene la quita
