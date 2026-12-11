@@ -1,4 +1,4 @@
-using Microsoft.Data.SqlClient;
+﻿using Microsoft.Data.SqlClient;
 
 namespace GPE.Datos;
 
@@ -13,6 +13,21 @@ public record ProductoTenDB(string Codigo, string Descripcion)
 
 // Producto pedido por primera vez a un proveedor (Nº = Código del proveedor en TenDB)
 public record ProductoNuevoTenDB(int NumeroProveedor, string NombreProveedor, string Codigo, string Descripcion);
+
+// Receta de un producto. Linea es la sección de TenDB donde se fabrica (0: sin poner)
+public record RecetaTenDB(int Id, int Producto, string Codigo, string Descripcion, int Linea, bool PorDefecto, bool Activa)
+{
+    public override string ToString() => $"{Codigo}  ·  {Descripcion}";
+}
+
+public record IngredienteTenDB(int Producto, string Codigo, string Descripcion, int Receta);
+
+public record LineaTenDB(int Numero, string Nombre)
+{
+    public override string ToString() => Nombre;
+}
+
+public record RecetasTenDB(List<RecetaTenDB> Recetas, ILookup<int, IngredienteTenDB> Ingredientes, List<LineaTenDB> Lineas);
 
 // Base de datos TenDB de la empresa, solo para leer (usuario de lectura). Los proveedores se dan de alta y se
 // cambian allí. La conexión, por orden: la variable de entorno TENDB_CONEXION o el archivo tendb.txt junto al
@@ -99,6 +114,56 @@ public class TenDBRepositorio
         while (lector.Read())
             productos.Add(new ProductoNuevoTenDB(lector.GetInt32(0), lector.GetString(1), lector.GetString(2), lector.GetString(3)));
         return productos;
+    }
+
+    // Recetas (plantillas de fabricación) con sus ingredientes y las líneas (secciones) donde se fabrica.
+    // En las líneas de la plantilla, Codigo es el IdNumero del producto y Plantilla la sub-receta, si la tiene.
+    // Fuera de los ingredientes: cajas y estuches (familia 3), papeles (10), envases (11), recursos (19), alvéolos, etiquetas
+    // y la línea "PRODUCTO ACABADO", que no es un ingrediente.
+    public RecetasTenDB Recetas()
+    {
+        const string sql = @"
+            SELECT f.IdNumero, f.Producto, LTRIM(RTRIM(ISNULL(p.Codigo, ''))), LTRIM(RTRIM(ISNULL(p.Descripcion, ''))),
+                   ISNULL(f.Seccion, 0), CAST(CASE WHEN f.PlantillaDefecto <> 0 THEN 1 ELSE 0 END AS BIT),
+                   CAST(CASE WHEN f.tenBloqueado = 0 AND p.tenBloqueado = 0 THEN 1 ELSE 0 END AS BIT)
+            FROM dbo.tblProductosPlantillasFabricacion f
+            JOIN dbo.tblProductos p ON p.IdEmpresa = f.IdEmpresa AND p.IdNumero = f.Producto
+            WHERE f.IdEmpresa = @empresa;
+
+            SELECT l.IdItemParent, p.IdNumero, LTRIM(RTRIM(ISNULL(p.Codigo, ''))), LTRIM(RTRIM(ISNULL(p.Descripcion, ''))),
+                   ISNULL(l.Plantilla, 0)
+            FROM dbo.tblProductosPlantillasFabricacionLineas l
+            JOIN dbo.tblProductos p ON p.IdEmpresa = l.IdEmpresa AND p.IdNumero = l.Codigo
+            WHERE l.IdEmpresa = @empresa AND ISNULL(p.Familia, 0) NOT IN (3, 10, 11, 19)
+              AND p.Descripcion NOT LIKE 'ALVEOLO%' AND p.Descripcion NOT LIKE 'ETIQUETA%' AND p.Codigo <> 'PRODUCTO ACABADO'
+            ORDER BY l.IdItemParent, l.IdLinea;
+
+            SELECT IdNumero, LTRIM(RTRIM(Codigo))
+            FROM dbo.tblSecciones
+            WHERE IdEmpresa = @empresa AND tenBloqueado = 0;";
+
+        using var conexion = Abrir();
+        using var comando = new SqlCommand(sql, conexion);
+        comando.Parameters.AddWithValue("@empresa", EmpresaEurochoc);
+        using var lector = comando.ExecuteReader();
+
+        var recetas = new List<RecetaTenDB>();
+        while (lector.Read())
+            recetas.Add(new RecetaTenDB(Convert.ToInt32(lector[0]), Convert.ToInt32(lector[1]), lector.GetString(2),
+                lector.GetString(3), Convert.ToInt32(lector[4]), lector.GetBoolean(5), lector.GetBoolean(6)));
+
+        lector.NextResult();
+        var ingredientes = new List<(int Receta, IngredienteTenDB Ingrediente)>();
+        while (lector.Read())
+            ingredientes.Add((Convert.ToInt32(lector[0]), new IngredienteTenDB(Convert.ToInt32(lector[1]),
+                lector.GetString(2), lector.GetString(3), Convert.ToInt32(lector[4]))));
+
+        lector.NextResult();
+        var lineas = new List<LineaTenDB>();
+        while (lector.Read())
+            lineas.Add(new LineaTenDB(Convert.ToInt32(lector[0]), lector.GetString(1)));
+
+        return new RecetasTenDB(recetas, ingredientes.ToLookup(x => x.Receta, x => x.Ingrediente), lineas);
     }
 
     // Proveedores de dbo.tblProveedores de Eurochoc, por orden alfabético. soloActivos: sin los bloqueados

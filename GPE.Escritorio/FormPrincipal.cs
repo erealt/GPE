@@ -446,6 +446,11 @@ public class FormPrincipal : Form
                 () => null,
                 () => new ModuloProductos()));
 
+            lista.Add(new Modulo("Simulador de alérgenos",
+                "Qué alérgenos lleva cada producto, según sus materias primas y la línea donde se fabrica.",
+                () => null,
+                () => new ModuloSimuladorAlergenos()));
+
             lista.Add(new Modulo("Servicios",
                 "Empresas de servicios, productos de limpieza y transportes (CP-RG05).",
                 () => null,

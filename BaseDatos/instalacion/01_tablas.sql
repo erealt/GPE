@@ -1,4 +1,4 @@
--- GPE: todas las tablas, índices y triggers de la base de datos
+﻿-- GPE: todas las tablas, índices y triggers de la base de datos
 
 SET NOCOUNT ON;
 GO
@@ -1515,4 +1515,12 @@ BEGIN
     ) c
     WHERE c.accion <> 'UPDATE' OR c.anteriores <> c.nuevos;
 END;
+GO
+
+-- Simulador de alérgenos: alérgenos de cada línea de fabricación (sección de TenDB)
+CREATE TABLE ALERGENO_LINEA (
+    seccion INT NOT NULL,
+    alergeno NVARCHAR(40) NOT NULL,
+    CONSTRAINT PK_alergeno_linea PRIMARY KEY (seccion, alergeno)
+);
 GO
