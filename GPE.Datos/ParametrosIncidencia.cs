@@ -54,7 +54,11 @@ public static class ParametrosIncidencia
         ("Otros", new[] { "Insectocaptores/Trampas", "Botiquín" })
     };
 
-    public static readonly string[] Todos = lista.Select(p => p.Parametro).ToArray();
+    // Salen por orden alfabético, con "Otros" siempre al final
+    public static readonly string[] Todos = lista.Select(p => p.Parametro)
+        .OrderBy(p => p == "Otros")
+        .ThenBy(p => p, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("es-ES"), true))
+        .ToArray();
 
     // Las opciones de un parámetro (vacío si no hay parámetro o no es de la lista)
     public static IReadOnlyList<string> Opciones(string? parametro) =>
