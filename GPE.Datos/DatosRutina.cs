@@ -66,7 +66,8 @@ public record Rutina(
 
 // Una pasada por la fábrica: la 1 es la ronda completa, las siguientes son repasos.
 // Hora: cuándo se empezó (null si aún no se ha tocado). CreadoPor: null si no se ha guardado.
-public record RevisionRutina(int Numero, TimeSpan? Hora, string? CreadoPor = null);
+// Taquillas: operarios a los que se les ha revisado la taquilla, separados por comas.
+public record RevisionRutina(int Numero, TimeSpan? Hora, string? CreadoPor = null, string? Taquillas = null);
 
 // Observación de una sección en el pie de la hoja ("EMB2 · Sigue dando el fallo de envío")
 public record ObservacionRutina(int SeccionId, string Texto);

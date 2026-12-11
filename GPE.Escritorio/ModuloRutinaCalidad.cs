@@ -43,6 +43,8 @@ public class ModuloRutinaCalidad : UserControl
     private readonly Button btnCajaOperario = Tema.BotonSecundario("", 300);
     private string? cajaOperario;
     private List<string> operarios = new();
+    private readonly Button btnTaquillas = Tema.BotonSecundario("", 300);
+    private Control barraTaquillas = null!;   // solo en la pestaña Taquillas
     private readonly CheckBox btnCajaOk = new(), btnCajaNoOk = new();  
     private readonly TextBox txtDepositos = new();
     private readonly DataGridView gridObservaciones = new();
@@ -81,6 +83,7 @@ public class ModuloRutinaCalidad : UserControl
         panelObservaciones.Visible = false;
         zona.Controls.Add(panelObservaciones);
         zona.Controls.Add(ConfigurarGrid());
+        zona.Controls.Add(CrearBarraTaquillas());   // detrás de la tabla: así queda encima de ella
 
         layout.Controls.Add(CrearCabecera(), 0, 0);
         layout.Controls.Add(CrearBarra(), 0, 1);
@@ -660,6 +663,61 @@ public class ModuloRutinaCalidad : UserControl
         MarcarCambios();
     }
 
+    // A quién se le ha revisado la taquilla en esta revisión
+    private Control CrearBarraTaquillas()
+    {
+        var barra = new Panel { Dock = DockStyle.Top, Height = 56, Padding = new Padding(0, 0, 0, 8), Visible = false };
+        btnTaquillas.Dock = DockStyle.Fill;
+        btnTaquillas.TextAlign = ContentAlignment.MiddleLeft;
+        btnTaquillas.Padding = new Padding(10, 0, 0, 0);
+        btnTaquillas.AutoEllipsis = true;
+        btnTaquillas.Click += (s, e) => ElegirTaquillas();
+        barra.Controls.Add(btnTaquillas);
+        barra.Controls.Add(new Label
+        {
+            Text = "Taquillas revisadas de:",
+            Dock = DockStyle.Left,
+            Width = 190,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Font = Tema.FuenteNegrita,
+            ForeColor = Tema.Texto
+        });
+        barraTaquillas = barra;
+        return barra;
+    }
+
+    private string? TaquillasRevisadas() => revisiones.FirstOrDefault(r => r.Numero == revisionActual)?.Taquillas;
+
+    private void ElegirTaquillas()
+    {
+        grid.EndEdit();
+        var actuales = NoConformidadServicio.Operarios(TaquillasRevisadas());
+        var nombres = operarios.ToList();
+        foreach (string antiguo in actuales.Where(a => !nombres.Contains(a, StringComparer.OrdinalIgnoreCase)))
+            nombres.Insert(0, antiguo);
+
+        var panel = new ElegirVarios("¿A quién se le ha revisado la taquilla?", nombres, actuales);
+        panel.Abrir(this, btnTaquillas.PointToScreen(new Point(0, btnTaquillas.Height)), () =>
+        {
+            if (panel.Elegidas == null) return;
+            string? elegidos = NoConformidadServicio.UnirOperarios(panel.Elegidas);
+            if (elegidos == TaquillasRevisadas()) return;
+            int i = revisiones.FindIndex(r => r.Numero == revisionActual);
+            revisiones[i] = revisiones[i] with { Taquillas = elegidos };
+            MostrarTaquillas();
+            MarcarCambios();
+        });
+    }
+
+    private void MostrarTaquillas()
+    {
+        string? elegidos = TaquillasRevisadas();
+        btnTaquillas.Text = elegidos ?? "Elige uno o varios operarios…";
+        btnTaquillas.ForeColor = elegidos == null ? Tema.Suave : Tema.Texto;
+        ayuda.SetToolTip(btnTaquillas, elegidos ?? "");
+        barraTaquillas.Visible = plantaElegida == Planta.Taquillas;
+    }
+
     private void ElegirOperario()
     {
         var nombres = operarios.ToList();
@@ -715,6 +773,7 @@ public class ModuloRutinaCalidad : UserControl
         gridObservaciones.EndEdit();
         panelObservaciones.Visible = ver;
         grid.Visible = !ver;
+        if (ver) barraTaquillas.Visible = false;   // al volver a una planta la repone Construir
     }
 
     // Tabla
@@ -836,6 +895,7 @@ public class ModuloRutinaCalidad : UserControl
         }
 
         grid.ResumeLayout();
+        MostrarTaquillas();
         grid.ClearSelection();
         AjustarAltoFilas();
     }
@@ -1439,7 +1499,8 @@ public class ModuloRutinaCalidad : UserControl
         lblProgreso.ForeColor = hayCambios ? Tema.Aviso : Tema.Suave;
 
         int ultima = revisiones.Max(r => r.Numero);
-        btnNuevaRevision.Enabled = porRevision.GetValueOrDefault(ultima)?.Count > 0;
+        btnNuevaRevision.Enabled = porRevision.GetValueOrDefault(ultima)?.Count > 0
+            || revisiones.Any(r => r.Numero == ultima && r.Taquillas != null);
 
         int escritas = LeerObservaciones().Count(o => !string.IsNullOrWhiteSpace(o.Texto))
             + (string.IsNullOrWhiteSpace(txtDepositos.Text) ? 0 : 1);

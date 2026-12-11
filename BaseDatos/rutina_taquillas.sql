@@ -13,6 +13,11 @@ IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_rutina_secci
         CHECK (planta IN ('BAJA', 'SUPERIOR', 'ALMACEN', 'TAQUILLAS'));
 GO
 
+-- A quién se le ha revisado la taquilla en cada revisión (operarios separados por comas)
+IF COL_LENGTH('RUTINA_REVISION', 'taquillas') IS NULL
+    ALTER TABLE RUTINA_REVISION ADD taquillas NVARCHAR(2000) NULL;
+GO
+
 -- Columna, detrás de todas
 IF NOT EXISTS (SELECT 1 FROM RUTINA_SECCION WHERE nombre = N'TAQUILLAS')
     INSERT INTO RUTINA_SECCION (nombre, planta, seccion_calidad, orden)

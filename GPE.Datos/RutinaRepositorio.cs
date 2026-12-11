@@ -167,7 +167,7 @@ public class RutinaRepositorio
     public List<RevisionRutina> ObtenerRevisiones(int rutinaId)
     {
         const string sql = @"
-            SELECT v.numero, v.hora, u.nombre
+            SELECT v.numero, v.hora, u.nombre, v.taquillas
             FROM RUTINA_REVISION v
             JOIN USUARIO u ON u.id = v.creado_por
             WHERE v.rutina_id = @rutina ORDER BY v.numero;";
@@ -180,7 +180,8 @@ public class RutinaRepositorio
 
         using var lector = comando.ExecuteReader();
         while (lector.Read())
-            revisiones.Add(new RevisionRutina(lector.GetInt32(0), lector.GetTimeSpan(1), lector.GetString(2)));
+            revisiones.Add(new RevisionRutina(lector.GetInt32(0), lector.GetTimeSpan(1), lector.GetString(2),
+                lector.IsDBNull(3) ? null : lector.GetString(3)));
         return revisiones;
     }
 
@@ -264,8 +265,10 @@ public class RutinaRepositorio
             id = rutina.Id;
         }
 
-        // Se guardan hasta la última revisión con casillas; las vacías del final se quitan
-        int ultima = resultados.Select(r => r.Revision).DefaultIfEmpty(1).Max();
+        // Se guardan hasta la última revisión con casillas o taquillas; las vacías del final se quitan
+        int ultima = resultados.Select(r => r.Revision)
+            .Concat(revisiones.Where(r => r.Taquillas != null).Select(r => r.Numero))
+            .DefaultIfEmpty(1).Max();
         GuardarRevisiones(id, revisiones, ultima, usuarioId, conexion, transaccion);
         GuardarResultados(id, resultados, conexion, transaccion);
         using (var borrar = new SqlCommand(
@@ -280,7 +283,8 @@ public class RutinaRepositorio
         return id;
     }
 
-    // Da de alta las revisiones 1 a ultima que aún no están guardadas, con la hora en que se empezaron
+    // Da de alta las revisiones 1 a ultima que aún no están guardadas, con la hora en que se empezaron,
+    // y cambia las taquillas de las que ya estaban
     private static void GuardarRevisiones(int rutinaId, IReadOnlyList<RevisionRutina> revisiones, int ultima,
         int usuarioId, SqlConnection conexion, SqlTransaction transaccion)
     {
@@ -296,12 +300,18 @@ public class RutinaRepositorio
 
         for (int numero = 1; numero <= ultima; numero++)
         {
-            if (guardadas.Contains(numero)) continue;
-            var hora = revisiones.FirstOrDefault(r => r.Numero == numero)?.Hora ?? DateTime.Now.TimeOfDay;
+            var revision = revisiones.FirstOrDefault(r => r.Numero == numero);
+            if (guardadas.Contains(numero))
+            {
+                if (revision != null) CambiarTaquillas(rutinaId, numero, revision.Taquillas, conexion, transaccion);
+                continue;
+            }
+            var hora = revision?.Hora ?? DateTime.Now.TimeOfDay;
 
             using var comando = new SqlCommand(@"
-                INSERT INTO RUTINA_REVISION (rutina_id, numero, hora, creado_por)
-                VALUES (@rutina, @numero, @hora, @usuario);", conexion, transaccion);
+                INSERT INTO RUTINA_REVISION (rutina_id, numero, hora, creado_por, taquillas)
+                VALUES (@rutina, @numero, @hora, @usuario, @taquillas);", conexion, transaccion);
+            comando.Parameters.AddWithValue("@taquillas", (object?)revision?.Taquillas ?? DBNull.Value);
             comando.Parameters.AddWithValue("@rutina", rutinaId);
             comando.Parameters.AddWithValue("@numero", numero);
             comando.Parameters.Add("@hora", System.Data.SqlDbType.Time).Value =
@@ -309,6 +319,18 @@ public class RutinaRepositorio
             comando.Parameters.AddWithValue("@usuario", usuarioId);
             comando.ExecuteNonQuery();
         }
+    }
+
+    private static void CambiarTaquillas(int rutinaId, int numero, string? taquillas,
+        SqlConnection conexion, SqlTransaction transaccion)
+    {
+        using var comando = new SqlCommand(
+            "UPDATE RUTINA_REVISION SET taquillas = @taquillas WHERE rutina_id = @rutina AND numero = @numero;",
+            conexion, transaccion);
+        comando.Parameters.AddWithValue("@rutina", rutinaId);
+        comando.Parameters.AddWithValue("@numero", numero);
+        comando.Parameters.AddWithValue("@taquillas", (object?)taquillas ?? DBNull.Value);
+        comando.ExecuteNonQuery();
     }
 
     // Solo escribe las casillas que cambian, para no llenar el historial con cientos de filas
@@ -421,55 +443,18 @@ public class RutinaRepositorio
         using var conexion = Conexion.Abrir();
         using var transaccion = conexion.BeginTransaction();
 
-        SqlCommand Comando(string sql)
-        {
-            var comando = new SqlCommand(sql, conexion, transaccion);
-            comando.Parameters.AddWithValue("@usuario", usuarioId);
-            return comando;
-        }
+        int rutinaId = RondaDelDia(fecha, usuarioId, conexion, transaccion);
+        if (!vacia) CrearRevisionesHasta(rutinaId, resultado.Revision, usuarioId, conexion, transaccion);
 
-        // UPDLOCK + HOLDLOCK: si dos móviles crean la ronda del día a la vez, el segundo espera al primero
-        int rutinaId;
-        using (var comando = Comando(@"
-            DECLARE @id INT = (SELECT id FROM RUTINA WITH (UPDLOCK, HOLDLOCK) WHERE fecha = @fecha);
-            IF @id IS NULL
-            BEGIN
-                INSERT INTO RUTINA (fecha, creado_por) VALUES (@fecha, @usuario);
-                SET @id = CAST(SCOPE_IDENTITY() AS INT);
-            END
-            ELSE
-                UPDATE RUTINA SET fecha = fecha WHERE id = @id;   -- solo para cambiar la versión
-            SELECT @id;"))
-        {
-            comando.Parameters.AddWithValue("@fecha", fecha.Date);
-            rutinaId = (int)comando.ExecuteScalar();
-        }
-
-        if (!vacia)
-        {
-            // Las revisiones que falten hasta esta, empezadas ahora
-            using var comando = Comando(@"
-                DECLARE @n INT = 1;
-                WHILE @n <= @revision
-                BEGIN
-                    IF NOT EXISTS (SELECT 1 FROM RUTINA_REVISION WHERE rutina_id = @rutina AND numero = @n)
-                        INSERT INTO RUTINA_REVISION (rutina_id, numero, hora, creado_por)
-                        VALUES (@rutina, @n, CAST(SYSDATETIME() AS TIME(0)), @usuario);
-                    SET @n += 1;
-                END");
-            comando.Parameters.AddWithValue("@rutina", rutinaId);
-            comando.Parameters.AddWithValue("@revision", resultado.Revision);
-            comando.ExecuteNonQuery();
-        }
-
-        using (var comando = Comando(vacia
+        using (var comando = new SqlCommand(vacia
             ? @"DELETE FROM RUTINA_RESULTADO
                 WHERE rutina_id = @rutina AND revision = @revision AND punto_id = @punto AND seccion_id = @seccion;"
             : @"UPDATE RUTINA_RESULTADO SET estado = @estado, valor = @valor, comentario = @comentario
                 WHERE rutina_id = @rutina AND revision = @revision AND punto_id = @punto AND seccion_id = @seccion;
                 IF @@ROWCOUNT = 0
                     INSERT INTO RUTINA_RESULTADO (rutina_id, revision, punto_id, seccion_id, estado, valor, comentario)
-                    VALUES (@rutina, @revision, @punto, @seccion, @estado, @valor, @comentario);"))
+                    VALUES (@rutina, @revision, @punto, @seccion, @estado, @valor, @comentario);",
+            conexion, transaccion))
         {
             void Valor(string nombre, object? valor) => comando.Parameters.AddWithValue(nombre, valor ?? DBNull.Value);
             Valor("@rutina", rutinaId);
@@ -483,6 +468,56 @@ public class RutinaRepositorio
         }
 
         transaccion.Commit();
+    }
+
+    // Web del control diario: a quién se le ha revisado la taquilla en una revisión, en el momento
+    public void GuardarTaquillas(DateTime fecha, int revision, string? taquillas, int usuarioId)
+    {
+        using var conexion = Conexion.Abrir();
+        using var transaccion = conexion.BeginTransaction();
+
+        int rutinaId = RondaDelDia(fecha, usuarioId, conexion, transaccion);
+        if (taquillas != null) CrearRevisionesHasta(rutinaId, revision, usuarioId, conexion, transaccion);
+        CambiarTaquillas(rutinaId, revision, taquillas, conexion, transaccion);
+        transaccion.Commit();
+    }
+
+    // La ronda de ese día, creándola si no la hay, y con la versión cambiada.
+    // UPDLOCK + HOLDLOCK: si dos móviles crean la ronda del día a la vez, el segundo espera al primero
+    private static int RondaDelDia(DateTime fecha, int usuarioId, SqlConnection conexion, SqlTransaction transaccion)
+    {
+        using var comando = new SqlCommand(@"
+            DECLARE @id INT = (SELECT id FROM RUTINA WITH (UPDLOCK, HOLDLOCK) WHERE fecha = @fecha);
+            IF @id IS NULL
+            BEGIN
+                INSERT INTO RUTINA (fecha, creado_por) VALUES (@fecha, @usuario);
+                SET @id = CAST(SCOPE_IDENTITY() AS INT);
+            END
+            ELSE
+                UPDATE RUTINA SET fecha = fecha WHERE id = @id;   -- solo para cambiar la versión
+            SELECT @id;", conexion, transaccion);
+        comando.Parameters.AddWithValue("@fecha", fecha.Date);
+        comando.Parameters.AddWithValue("@usuario", usuarioId);
+        return (int)comando.ExecuteScalar();
+    }
+
+    // Las revisiones que falten hasta esta, empezadas ahora
+    private static void CrearRevisionesHasta(int rutinaId, int revision, int usuarioId,
+        SqlConnection conexion, SqlTransaction transaccion)
+    {
+        using var comando = new SqlCommand(@"
+            DECLARE @n INT = 1;
+            WHILE @n <= @revision
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM RUTINA_REVISION WHERE rutina_id = @rutina AND numero = @n)
+                    INSERT INTO RUTINA_REVISION (rutina_id, numero, hora, creado_por)
+                    VALUES (@rutina, @n, CAST(SYSDATETIME() AS TIME(0)), @usuario);
+                SET @n += 1;
+            END", conexion, transaccion);
+        comando.Parameters.AddWithValue("@rutina", rutinaId);
+        comando.Parameters.AddWithValue("@revision", revision);
+        comando.Parameters.AddWithValue("@usuario", usuarioId);
+        comando.ExecuteNonQuery();
     }
 
     // Web del control diario: caja de herramientas, depósitos y observaciones por sección de un día, sin

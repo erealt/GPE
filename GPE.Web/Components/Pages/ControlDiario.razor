@@ -149,6 +149,13 @@ else
     var secciones = plantilla.Secciones.Where(s => s.Planta == planta).ToList();
     var puntos = plantilla.Puntos.Where(p => secciones.Any(s => Editable(p, s))).ToList();
 
+    @if (planta == Planta.Taquillas)
+    {
+        <button class="secundario ancho" disabled="@guardando" @onclick="AbrirTaquillas">
+            Taquillas revisadas de: @(TaquillasRevisadas() ?? "elige uno o varios operarios…")
+        </button>
+    }
+
     <div class="tabla-rutina">
         <table>
             <thead>
@@ -197,6 +204,31 @@ else
             </div>
             <FichaNoConformidad Borrador="fichaBorrador" Usuario="usuario!" ClaveBorrador="@ClaveFicha(fichaPunto, fichaMaquina)"
                                 OnGuardado="IncidenciaGuardada" OnCancelar="CerrarFicha" />
+        </div>
+    }
+
+    @if (marcadas != null)
+    {
+        <div class="fondo-panel" @onclick="() => marcadas = null"></div>
+        <div class="panel-casilla">
+            <div class="panel-titulo">
+                <strong>¿A quién se le ha revisado la taquilla?</strong>
+                <button class="quitar" @onclick="() => marcadas = null">✕</button>
+            </div>
+            @if (panelError != null)
+            {
+                <p class="error-campo">@panelError</p>
+            }
+            <div class="estados">
+                @foreach (var nombre in operarios.Union(marcadas, StringComparer.OrdinalIgnoreCase))
+                {
+                    <button class="estado @(marcadas.Contains(nombre) ? "ok marcado" : "")" disabled="@guardando"
+                            @onclick="() => Marcar(nombre)">@nombre</button>
+                }
+            </div>
+            <button class="principal ancho" disabled="@guardando" @onclick="GuardarTaquillas">
+                @(guardando ? "Guardando..." : "Guardar")
+            </button>
         </div>
     }
 
@@ -437,24 +469,76 @@ else
     {
         CerrarPanel();
         Cargar();
-        if (operarios.Count == 0)
-        {
-            try
-            {
-                operarios = (new NoConformidadServicio().ObtenerListas().GetValueOrDefault(ListaCalidad.Operario) ?? new())
-                    .Select(o => o.Valor).ToList();
-            }
-            catch (DbException)
-            {
-                // Sin la lista se puede seguir: el operario ya apuntado sigue saliendo
-            }
-        }
+        CargarOperarios();
         obsCajaOperario = rutinaDia?.CajaOperario;
         obsCajaEstado = rutinaDia?.CajaEstado;
         obsDepositos = rutinaDia?.Depositos;
         obsNotas = observacionesDia.Select(o => new NotaSeccion { SeccionId = o.SeccionId, Texto = o.Texto }).ToList();
         obsError = null;
         verObservaciones = true;
+    }
+
+    private void CargarOperarios()
+    {
+        if (operarios.Count > 0) return;
+        try
+        {
+            operarios = (new NoConformidadServicio().ObtenerListas().GetValueOrDefault(ListaCalidad.Operario) ?? new())
+                .Select(o => o.Valor).ToList();
+        }
+        catch (DbException)
+        {
+            // Sin la lista se puede seguir: los operarios ya apuntados siguen saliendo
+        }
+    }
+
+    // A quién se le ha revisado la taquilla en la revisión elegida (null: panel cerrado)
+    private List<string>? marcadas;
+
+    private string? TaquillasRevisadas() => revisiones.FirstOrDefault(r => r.Numero == revision)?.Taquillas;
+
+    private void AbrirTaquillas()
+    {
+        CerrarPanel();
+        Cargar();
+        CargarOperarios();
+        panelError = null;
+        marcadas = NoConformidadServicio.Operarios(TaquillasRevisadas());
+    }
+
+    private void Marcar(string nombre)
+    {
+        if (!marcadas!.Remove(nombre)) marcadas.Add(nombre);
+    }
+
+    private async Task GuardarTaquillas()
+    {
+        guardando = true;
+        panelError = null;
+        avisoGuardada = null;
+        await Task.Yield();
+        try
+        {
+            using (Sesion.Como(usuario!))
+                servicio.GuardarTaquillas(fecha, revision, NoConformidadServicio.UnirOperarios(marcadas!));
+            marcadas = null;
+            // La revisión nueva ya está guardada: se lee de la base de datos, con su hora
+            revisiones.RemoveAll(r => r.Numero == revision && r.Hora == null);
+            Cargar();
+            if (!revisiones.Any(r => r.Numero == revision)) revisiones.Add(new RevisionRutina(revision, null));
+        }
+        catch (ReglaNegocioException ex)
+        {
+            panelError = ex.Message;
+        }
+        catch (DbException ex)
+        {
+            panelError = "No se ha guardado. Comprueba la conexión y prueba otra vez. " + ex.Message;
+        }
+        finally
+        {
+            guardando = false;
+        }
     }
 
     private async Task GuardarObservaciones()
@@ -531,6 +615,7 @@ else
 
     private void CerrarPanel()
     {
+        marcadas = null;
         panelPuntos = new();
         panelPunto = null;
         panelSeccion = null;

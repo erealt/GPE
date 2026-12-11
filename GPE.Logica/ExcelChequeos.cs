@@ -217,7 +217,7 @@ public static class ExcelChequeos
         }
         if (f.Observaciones != null) CopiarFila(datos, f.Observaciones, numero++);
         if (f.Seccion != null) CopiarFila(datos, f.Seccion, numero++);
-        foreach (var (titulo, texto) in LineasObservaciones(ronda, observaciones, casillas.Values, secciones, puntos))
+        foreach (var (titulo, texto) in LineasObservaciones(ronda, revisiones, observaciones, casillas.Values, secciones, puntos))
         {
             var fila = NuevaFila(datos, numero);
             Poner(fila, 1, titulo, f.LineaA);
@@ -245,12 +245,14 @@ public static class ExcelChequeos
     }
 
     // Lo de abajo: caja de herramientas, depósitos, observaciones de cada sección y comentarios de las casillas
-    private static IEnumerable<(string Titulo, string Texto)> LineasObservaciones(Rutina ronda, List<ObservacionRutina> observaciones,
-        IEnumerable<ResultadoRutina> casillas, Dictionary<int, RutinaSeccion> secciones, Dictionary<int, RutinaPunto> puntos)
+    private static IEnumerable<(string Titulo, string Texto)> LineasObservaciones(Rutina ronda, List<RevisionRutina> revisiones,
+        List<ObservacionRutina> observaciones, IEnumerable<ResultadoRutina> casillas, Dictionary<int, RutinaSeccion> secciones, Dictionary<int, RutinaPunto> puntos)
     {
         string caja = string.Join(" - ", new[] { ronda.CajaOperario, ronda.CajaEstado }.Where(t => !string.IsNullOrWhiteSpace(t)));
         if (caja != "") yield return ("CAJA HERRAMIENTAS", caja);
         if (!string.IsNullOrWhiteSpace(ronda.Depositos)) yield return ("DEPOSITOS", ronda.Depositos);
+        foreach (var r in revisiones.Where(r => r.Taquillas != null))
+            yield return ("TAQUILLAS REVISADAS", $"{r.Numero}ª visita: {r.Taquillas}");
         foreach (var o in observaciones)
             yield return (secciones.TryGetValue(o.SeccionId, out var s) ? s.Nombre : "", o.Texto);
 

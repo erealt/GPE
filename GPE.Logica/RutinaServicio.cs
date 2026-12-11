@@ -38,6 +38,14 @@ public class RutinaServicio
     public const int LargoComentario = 1000;
     public const int LargoCaja = 100;   // operario y estado de la caja de herramientas
 
+    public const int LargoTaquillas = 2000;   // RUTINA_REVISION.taquillas
+
+    private static void ComprobarTaquillas(string? taquillas)
+    {
+        if (taquillas?.Length > LargoTaquillas)
+            throw new ReglaNegocioException($"Son demasiados operarios: caben {LargoTaquillas} letras en total.");
+    }
+
     // Quita espacios y deja en null lo vacío
     public static ResultadoRutina Normalizar(ResultadoRutina resultado) => resultado with
     {
@@ -93,6 +101,8 @@ public class RutinaServicio
                 throw new ReglaNegocioException(error);
             lista.Add(resultado);
         }
+
+        foreach (var revision in revisiones) ComprobarTaquillas(revision.Taquillas);
 
         var (limpia, notas) = LimpiarObservaciones(rutina, observaciones, plantilla);
         return repositorio.Guardar(limpia, revisiones, lista, notas, usuario.Id)
@@ -162,6 +172,20 @@ public class RutinaServicio
             throw new ReglaNegocioException(error);
 
         repositorio.GuardarCasilla(fecha, resultado, Vacia(resultado), usuario.Id);
+    }
+
+    // Web del control diario: a quién se le ha revisado la taquilla, en el momento
+    public void GuardarTaquillas(DateTime fecha, int revision, string? taquillas)
+    {
+        if (Sesion.UsuarioActual is not Usuario usuario)
+            throw new ReglaNegocioException("No hay ningún usuario elegido.");
+        if (fecha.Date > DateTime.Today)
+            throw new ReglaNegocioException("No se puede rellenar la ronda de un día que todavía no ha llegado.");
+        if (revision < 1)
+            throw new ReglaNegocioException("Revisión no válida.");
+        ComprobarTaquillas(taquillas);
+
+        repositorio.GuardarTaquillas(fecha, revision, taquillas, usuario.Id);
     }
 
     public void GuardarPlantilla(IReadOnlyCollection<(int PuntoId, int SeccionId)> aplica) =>

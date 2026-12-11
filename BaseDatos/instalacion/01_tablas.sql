@@ -1122,6 +1122,7 @@ CREATE TABLE RUTINA_REVISION (
     numero INT NOT NULL,
     hora TIME(0) NOT NULL,
     creado_por INT NOT NULL,
+    taquillas NVARCHAR(2000) NULL,               -- operarios a los que se les ha revisado la taquilla
     CONSTRAINT UQ_rutina_revision UNIQUE (rutina_id, numero),
     CONSTRAINT CK_rutina_revision_numero CHECK (numero >= 1),
     CONSTRAINT FK_rutina_revision_rutina FOREIGN KEY (rutina_id) REFERENCES RUTINA(id) ON DELETE CASCADE,
