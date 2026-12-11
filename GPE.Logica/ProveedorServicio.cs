@@ -280,6 +280,10 @@ public class ProveedorServicio
     public List<CertificadoPorCaducar> ObtenerCertificadosPorCaducar() =>
         repositorio.ObtenerCertificadosHasta(DateTime.Today.AddDays(DiasAvisoCertificado));
 
+    // Ensayo de trazabilidad y revisiones se repiten cada año: toca cuando ha pasado un año de la fecha apuntada.
+    // Sin fecha no se avisa.
+    public static bool HaPasadoUnAnio(DateTime? fecha) => fecha != null && fecha.Value.Date <= DateTime.Today.AddYears(-1);
+
     // Días que faltan para que caduque: 0 = caduca hoy, negativo = ya caducado
     public static int DiasParaCaducar(CertificadoProveedor c) => (c.Caduca.Date - DateTime.Today).Days;
 

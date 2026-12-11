@@ -144,6 +144,7 @@ public class FormPrincipal : Form
         {
             secciones.Add(SeccionAccionesHechas());
             secciones.Add(SeccionCertificados());
+            secciones.AddRange(SeccionesAnuales());
             secciones.Add(SeccionNovedadesTenDB());
             secciones.Add(SeccionMantenimiento());
         }
@@ -256,6 +257,52 @@ public class FormPrincipal : Form
         {
         }
         return new SeccionNotificaciones("Certificados de proveedores", "📄", items);
+    }
+
+    // Lo que se repite cada año, al año de la fecha apuntada en la ficha: el ensayo de trazabilidad (solo los
+    // proveedores B y C, que son los que lo piden) y la revisión de proveedores y de productos. Solo los activos.
+    private List<SeccionNotificaciones> SeccionesAnuales()
+    {
+        var ensayos = new List<Notificacion>();
+        var proveedores = new List<Notificacion>();
+        var productos = new List<Notificacion>();
+        try
+        {
+            foreach (var (p, susProductos) in new ProveedorServicio().ObtenerProveedores()
+                         .Where(x => !x.Proveedor.Baja).OrderBy(x => x.Proveedor.Nombre))
+            {
+                Action abrir = Abre(() => AbrirProveedorEnModulo(p.Id));
+
+                string? evaluacion = ProveedorServicio.Evaluacion(p);
+                if (evaluacion is "B" or "C" && !p.EnsayoNoAplica && ProveedorServicio.HaPasadoUnAnio(p.EnsayoFecha))
+                    ensayos.Add(new Notificacion($"ensayo-{p.Id}-{p.EnsayoFecha:yyyyMMdd}", p.Nombre,
+                        $"Evaluación {evaluacion}. Último ensayo: {p.EnsayoFecha:dd/MM/yyyy}.", abrir));
+
+                if (ProveedorServicio.HaPasadoUnAnio(p.FechaRevision))
+                    proveedores.Add(new Notificacion($"revision-{p.Id}-{p.FechaRevision:yyyyMMdd}", p.Nombre,
+                        $"Última revisión: {p.FechaRevision:dd/MM/yyyy}.", abrir));
+
+                // Los productos, juntos por proveedor: de uno en uno serían cientos de líneas
+                var sinRevisar = susProductos.Where(x => !x.Baja && ProveedorServicio.HaPasadoUnAnio(x.FechaRevision)).ToList();
+                if (sinRevisar.Count > 0)
+                {
+                    var masAntigua = sinRevisar.Min(x => x.FechaRevision);
+                    productos.Add(new Notificacion($"revision-productos-{p.Id}-{sinRevisar.Count}-{masAntigua:yyyyMMdd}",
+                        p.Nombre,
+                        (sinRevisar.Count == 1 ? "1 producto" : $"{sinRevisar.Count} productos")
+                            + $" sin revisar. El más antiguo, del {masAntigua:dd/MM/yyyy}.", abrir));
+                }
+            }
+        }
+        catch (DbException)
+        {
+        }
+        return new()
+        {
+            new SeccionNotificaciones("Ensayos de trazabilidad", "🔎", ensayos),
+            new SeccionNotificaciones("Revisión de proveedores", "🏭", proveedores),
+            new SeccionNotificaciones("Revisión de productos", "📦", productos)
+        };
     }
 
     private SeccionNotificaciones SeccionNovedadesTenDB()
