@@ -54,7 +54,7 @@ public class FormPrincipal : Form
 
     // Notificaciones: la campana de la barra superior las guarda todas, repartidas por apartados, hasta que se
     // resuelven (o, las acciones hechas desde la web, hasta que se ven). Se leen al abrir GPE y cada minuto; al abrir
-    // GPE y cuando aparece alguna nueva sale además un recuadro abajo a la derecha que lleva a la campana.
+    // GPE y cuando aparece alguna nueva sale además un recuadro debajo de ella, que se quita solo.
     private const int SegundosRefrescarNotificaciones = 60;
     private readonly BotonCampana campana = new();
     private readonly AccionHechaWebServicio accionesHechas = new();
@@ -124,7 +124,7 @@ public class FormPrincipal : Form
         aviso.VerPulsado += (s, e) => AbrirCampana();
         aviso.FormClosed += (s, e) => { if (avisoNotificaciones == aviso) avisoNotificaciones = null; };
         avisoNotificaciones = aviso;
-        aviso.MostrarEn(this);
+        aviso.MostrarBajo(this, campana);
     }
 
     private void AbrirCampana()

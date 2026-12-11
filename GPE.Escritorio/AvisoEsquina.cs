@@ -1,13 +1,14 @@
 namespace GPE.Escritorio;
 
-// Recuadro pequeño abajo a la derecha de la ventana principal. No coge el foco y no hay que cerrarlo.
-// Normalmente se quita solo a los 15 segundos (mientras el ratón está encima, espera); con
+// Recuadro pequeño debajo de la campana de la barra superior. No coge el foco y no hay que cerrarlo.
+// Normalmente se quita solo a los 8 segundos (mientras el ratón está encima, espera); con
 // seQuitaSolo = false se queda hasta que se pulsa "Ver" o la ✕.
 public class FormAvisoEsquina : Form
 {
-    private const int SegundosVisible = 15;
+    private const int SegundosVisible = 8;
     private readonly System.Windows.Forms.Timer? temporizador;
     private Form? principal;
+    private Control? bajo;   // el botón debajo del que sale
 
     public event EventHandler? VerPulsado;
     public event EventHandler? CerrarPulsado;
@@ -101,11 +102,12 @@ public class FormAvisoEsquina : Form
         e.Graphics.DrawRectangle(borde, 0, 0, Width - 1, Height - 1);
     }
 
-    // Abajo a la derecha de la ventana principal, sin quitarle el foco.
+    // Debajo de "boton" (la campana), con el borde derecho alineado con el suyo, sin quitarle el foco.
     // Si la ventana se mueve o cambia de tamaño, el aviso la sigue.
-    public void MostrarEn(Form principal)
+    public void MostrarBajo(Form principal, Control boton)
     {
         this.principal = principal;
+        bajo = boton;
         Colocar(this, EventArgs.Empty);
         principal.LocationChanged += Colocar;
         principal.SizeChanged += Colocar;
@@ -114,8 +116,8 @@ public class FormAvisoEsquina : Form
 
     private void Colocar(object? sender, EventArgs e)
     {
-        if (principal == null || principal.WindowState == FormWindowState.Minimized) return;
-        var esquina = principal.PointToScreen(new Point(principal.ClientSize.Width, principal.ClientSize.Height));
-        Location = new Point(esquina.X - Width - 20, esquina.Y - Height - 20);
+        if (principal == null || bajo == null || principal.WindowState == FormWindowState.Minimized) return;
+        var abajo = bajo.PointToScreen(new Point(bajo.Width, bajo.Height));
+        Location = new Point(abajo.X - Width, abajo.Y + 4);
     }
 }
