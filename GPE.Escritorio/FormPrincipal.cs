@@ -459,7 +459,7 @@ public class FormPrincipal : Form
                 () => new ModuloDeca()));
 
         if (Sesion.VeUsuarios)
-            lista.Add(new Modulo(" Gestión de Usuarios",
+            lista.Add(new Modulo("Gestión de Usuarios",
                 "Altas, bajas, contraseñas y permisos de quien entra en el programa y en la web.",
                 () => null,
                 () => new ModuloUsuarios()));
