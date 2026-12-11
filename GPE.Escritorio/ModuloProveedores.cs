@@ -83,16 +83,32 @@ public class ModuloProveedores : UserControl
             RowCount = 1
         };
         cabecera.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        cabecera.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 230));
+        cabecera.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 380));
 
         var btnNuevo = Tema.BotonPrincipal("+  Nuevo proveedor", 210);
         btnNuevo.Height = 46;
-        btnNuevo.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         btnNuevo.Margin = new Padding(0, 10, 0, 0);
         btnNuevo.Click += (s, e) => AbrirFicha(null);
 
         cabecera.Controls.Add(CrearTitulos(), 0, 0);
-        cabecera.Controls.Add(btnNuevo, 1, 0);
+        var btnRevisiones = Tema.BotonSecundario("Revisiones", 140);
+        btnRevisiones.Height = 46;
+        btnRevisiones.Margin = new Padding(0, 10, 10, 0);
+        btnRevisiones.Click += (s, e) =>
+        {
+            using var ventana = new FormRevisiones();
+            ventana.ShowDialog(this);
+        };
+        var botones = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            Margin = Padding.Empty
+        };
+        botones.Controls.Add(btnNuevo);
+        botones.Controls.Add(btnRevisiones);
+        cabecera.Controls.Add(botones, 1, 0);
         return cabecera;
     }
 

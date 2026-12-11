@@ -12,6 +12,9 @@ public record ProductoLimpieza(int Id, string? Proveedor, string Producto, short
 public record Transporte(int Id, string Agencia, byte? Estatus, byte? Impacto, byte? Reclamaciones, string? Medidas,
     DateTime? Revision, bool Baja, byte[]? Version);
 
+// Hoja REVISIONES (BaseDatos/revisiones_proveedores.sql)
+public record RevisionProveedores(int Id, int Numero, DateTime Fecha, string Modificacion, byte[]? Version);
+
 public class ServiciosRepositorio
 {
     public List<EmpresaServicio> Empresas() => Leer(
@@ -31,6 +34,13 @@ public class ServiciosRepositorio
           FROM TRANSPORTE ORDER BY agencia;",
         l => new Transporte(l.GetInt32(0), l.GetString(1), Nota(l, 2), Nota(l, 3), Nota(l, 4), Texto(l, 5),
             Fecha(l, 6), l.GetBoolean(7), (byte[])l[8]));
+
+    public List<RevisionProveedores> Revisiones() => Leer(
+        "SELECT id, numero, fecha, modificacion, version FROM PROVEEDOR_REVISION ORDER BY numero DESC;",
+        l => new RevisionProveedores(l.GetInt32(0), l.GetInt32(1), l.GetDateTime(2), l.GetString(3), (byte[])l[4]));
+
+    public bool Guardar(RevisionProveedores x) => Guardar("PROVEEDOR_REVISION", x.Id, x.Version,
+        ("numero", x.Numero), ("fecha", x.Fecha), ("modificacion", x.Modificacion));
 
     // Guardar: nuevo si el id es 0. false si otro lo ha cambiado desde que se leyó (no se guarda nada).
     public bool Guardar(EmpresaServicio x) => Guardar("SERVICIO", x.Id, x.Version,

@@ -10,10 +10,12 @@ public class ServiciosServicio
     public List<EmpresaServicio> Empresas() => repositorio.Empresas();
     public List<ProductoLimpieza> Productos() => repositorio.Productos();
     public List<Transporte> Transportes() => repositorio.Transportes();
+    public List<RevisionProveedores> Revisiones() => repositorio.Revisiones();
 
     public bool Guardar(EmpresaServicio x) => repositorio.Guardar(x);
     public bool Guardar(ProductoLimpieza x) => repositorio.Guardar(x);
     public bool Guardar(Transporte x) => repositorio.Guardar(x);
+    public bool Guardar(RevisionProveedores x) => repositorio.Guardar(x);
 
     public const string Supervision = "Supervisión";
     public const string Acompanamiento = "Acompañamiento";

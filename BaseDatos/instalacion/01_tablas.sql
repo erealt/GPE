@@ -1,4 +1,4 @@
--- GPE: todas las tablas, índices y triggers de la base de datos
+﻿-- GPE: todas las tablas, índices y triggers de la base de datos
 
 SET NOCOUNT ON;
 GO
@@ -1512,6 +1512,173 @@ BEGIN
              ELSE (SELECT d.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES) END AS anteriores,
         CASE WHEN i.id IS NULL THEN NULL
              ELSE (SELECT i.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES) END AS nuevos
+    ) c
+    WHERE c.accion <> 'UPDATE' OR c.anteriores <> c.nuevos;
+END;
+GO
+
+-- Servicios, limpieza, transportes y revisiones de proveedores (CP-RG05). Los datos: servicios.sql y revisiones_proveedores.sql
+IF OBJECT_ID('SERVICIO') IS NULL
+CREATE TABLE SERVICIO (
+    id INT IDENTITY PRIMARY KEY,
+    proveedor NVARCHAR(200) NOT NULL,
+    funcion NVARCHAR(300) NULL,
+    accede_planta BIT NULL,        -- pregunta 1
+    compromete BIT NULL,           -- pregunta 2
+    quimicos BIT NULL,             -- pregunta 3
+    habitual BIT NULL,             -- pregunta 4
+    incidencias NVARCHAR(500) NULL,
+    revision DATE NULL,
+    baja BIT NOT NULL DEFAULT 0,
+    version ROWVERSION
+);
+
+IF OBJECT_ID('PRODUCTO_LIMPIEZA') IS NULL
+CREATE TABLE PRODUCTO_LIMPIEZA (
+    id INT IDENTITY PRIMARY KEY,
+    proveedor NVARCHAR(200) NULL,
+    producto NVARCHAR(200) NOT NULL,
+    ficha_tecnica SMALLINT NULL,   -- año
+    ficha_seguridad NVARCHAR(50) NULL,
+    impacto TINYINT NULL,
+    estatus TINYINT NULL,
+    incidencias TINYINT NULL,
+    revision DATE NULL,
+    baja BIT NOT NULL DEFAULT 0,
+    version ROWVERSION
+);
+
+IF OBJECT_ID('TRANSPORTE') IS NULL
+CREATE TABLE TRANSPORTE (
+    id INT IDENTITY PRIMARY KEY,
+    agencia NVARCHAR(200) NOT NULL,
+    estatus TINYINT NULL,
+    impacto TINYINT NULL,
+    reclamaciones TINYINT NULL,
+    medidas NVARCHAR(500) NULL,
+    revision DATE NULL,
+    baja BIT NOT NULL DEFAULT 0,
+    version ROWVERSION
+);
+GO
+
+CREATE OR ALTER TRIGGER TR_SERVICIO_HISTORIAL ON SERVICIO
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+
+    DECLARE @usuario INT = CAST(SESSION_CONTEXT(N'usuario_id') AS INT);
+    IF @usuario IS NULL
+        THROW 50001, 'No se ha indicado el usuario que realiza el cambio (sp_set_session_context).', 1;
+
+    INSERT INTO HISTORIAL_CAMBIOS
+        (devolucion_id, usuario_id, tabla_afectada, registro_id, accion, valores_anteriores, valores_nuevos, transaccion_id)
+    SELECT NULL, @usuario, 'SERVICIO', c.registro_id, c.accion, c.anteriores, c.nuevos, CURRENT_TRANSACTION_ID()
+    FROM inserted i
+    FULL OUTER JOIN deleted d ON d.id = i.id
+    CROSS APPLY (SELECT
+        COALESCE(i.id, d.id) AS registro_id,
+        CASE WHEN i.id IS NULL THEN 'DELETE' WHEN d.id IS NULL THEN 'INSERT' ELSE 'UPDATE' END AS accion,
+        CASE WHEN d.id IS NULL THEN NULL
+             ELSE JSON_MODIFY((SELECT d.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES), '$.version', NULL) END AS anteriores,
+        CASE WHEN i.id IS NULL THEN NULL
+             ELSE JSON_MODIFY((SELECT i.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES), '$.version', NULL) END AS nuevos
+    ) c
+    WHERE c.accion <> 'UPDATE' OR c.anteriores <> c.nuevos;
+END;
+GO
+
+CREATE OR ALTER TRIGGER TR_PRODUCTO_LIMPIEZA_HISTORIAL ON PRODUCTO_LIMPIEZA
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+
+    DECLARE @usuario INT = CAST(SESSION_CONTEXT(N'usuario_id') AS INT);
+    IF @usuario IS NULL
+        THROW 50001, 'No se ha indicado el usuario que realiza el cambio (sp_set_session_context).', 1;
+
+    INSERT INTO HISTORIAL_CAMBIOS
+        (devolucion_id, usuario_id, tabla_afectada, registro_id, accion, valores_anteriores, valores_nuevos, transaccion_id)
+    SELECT NULL, @usuario, 'PRODUCTO_LIMPIEZA', c.registro_id, c.accion, c.anteriores, c.nuevos, CURRENT_TRANSACTION_ID()
+    FROM inserted i
+    FULL OUTER JOIN deleted d ON d.id = i.id
+    CROSS APPLY (SELECT
+        COALESCE(i.id, d.id) AS registro_id,
+        CASE WHEN i.id IS NULL THEN 'DELETE' WHEN d.id IS NULL THEN 'INSERT' ELSE 'UPDATE' END AS accion,
+        CASE WHEN d.id IS NULL THEN NULL
+             ELSE JSON_MODIFY((SELECT d.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES), '$.version', NULL) END AS anteriores,
+        CASE WHEN i.id IS NULL THEN NULL
+             ELSE JSON_MODIFY((SELECT i.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES), '$.version', NULL) END AS nuevos
+    ) c
+    WHERE c.accion <> 'UPDATE' OR c.anteriores <> c.nuevos;
+END;
+GO
+
+CREATE OR ALTER TRIGGER TR_TRANSPORTE_HISTORIAL ON TRANSPORTE
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+
+    DECLARE @usuario INT = CAST(SESSION_CONTEXT(N'usuario_id') AS INT);
+    IF @usuario IS NULL
+        THROW 50001, 'No se ha indicado el usuario que realiza el cambio (sp_set_session_context).', 1;
+
+    INSERT INTO HISTORIAL_CAMBIOS
+        (devolucion_id, usuario_id, tabla_afectada, registro_id, accion, valores_anteriores, valores_nuevos, transaccion_id)
+    SELECT NULL, @usuario, 'TRANSPORTE', c.registro_id, c.accion, c.anteriores, c.nuevos, CURRENT_TRANSACTION_ID()
+    FROM inserted i
+    FULL OUTER JOIN deleted d ON d.id = i.id
+    CROSS APPLY (SELECT
+        COALESCE(i.id, d.id) AS registro_id,
+        CASE WHEN i.id IS NULL THEN 'DELETE' WHEN d.id IS NULL THEN 'INSERT' ELSE 'UPDATE' END AS accion,
+        CASE WHEN d.id IS NULL THEN NULL
+             ELSE JSON_MODIFY((SELECT d.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES), '$.version', NULL) END AS anteriores,
+        CASE WHEN i.id IS NULL THEN NULL
+             ELSE JSON_MODIFY((SELECT i.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES), '$.version', NULL) END AS nuevos
+    ) c
+    WHERE c.accion <> 'UPDATE' OR c.anteriores <> c.nuevos;
+END;
+GO
+
+IF OBJECT_ID('PROVEEDOR_REVISION') IS NULL
+CREATE TABLE PROVEEDOR_REVISION (
+    id INT IDENTITY PRIMARY KEY,
+    numero INT NOT NULL,
+    fecha DATE NOT NULL,
+    modificacion NVARCHAR(1000) NOT NULL,
+    version ROWVERSION
+);
+GO
+
+CREATE OR ALTER TRIGGER TR_PROVEEDOR_REVISION_HISTORIAL ON PROVEEDOR_REVISION
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+
+    DECLARE @usuario INT = CAST(SESSION_CONTEXT(N'usuario_id') AS INT);
+    IF @usuario IS NULL
+        THROW 50001, 'No se ha indicado el usuario que realiza el cambio (sp_set_session_context).', 1;
+
+    INSERT INTO HISTORIAL_CAMBIOS
+        (devolucion_id, usuario_id, tabla_afectada, registro_id, accion, valores_anteriores, valores_nuevos, transaccion_id)
+    SELECT NULL, @usuario, 'PROVEEDOR_REVISION', c.registro_id, c.accion, c.anteriores, c.nuevos, CURRENT_TRANSACTION_ID()
+    FROM inserted i
+    FULL OUTER JOIN deleted d ON d.id = i.id
+    CROSS APPLY (SELECT
+        COALESCE(i.id, d.id) AS registro_id,
+        CASE WHEN i.id IS NULL THEN 'DELETE' WHEN d.id IS NULL THEN 'INSERT' ELSE 'UPDATE' END AS accion,
+        CASE WHEN d.id IS NULL THEN NULL
+             ELSE JSON_MODIFY((SELECT d.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES), '$.version', NULL) END AS anteriores,
+        CASE WHEN i.id IS NULL THEN NULL
+             ELSE JSON_MODIFY((SELECT i.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES), '$.version', NULL) END AS nuevos
     ) c
     WHERE c.accion <> 'UPDATE' OR c.anteriores <> c.nuevos;
 END;
