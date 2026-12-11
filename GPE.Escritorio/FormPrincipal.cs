@@ -145,6 +145,7 @@ public class FormPrincipal : Form
             secciones.Add(SeccionAccionesHechas());
             secciones.Add(SeccionCertificados());
             secciones.AddRange(SeccionesAnuales());
+            secciones.Add(SeccionServicios());
             secciones.Add(SeccionNovedadesTenDB());
             secciones.Add(SeccionMantenimiento());
         }
@@ -308,6 +309,39 @@ public class FormPrincipal : Form
         };
     }
 
+    // Revisiones de la pantalla Servicios, con el mismo margen que las de proveedores: una línea por pestaña
+    private SeccionNotificaciones SeccionServicios()
+    {
+        var items = new List<Notificacion>();
+
+        void Anadir(int pestana, string nombre, IEnumerable<DateTime?> revisiones)
+        {
+            var tocan = revisiones.Where(ProveedorServicio.TocaRevisar).ToList();
+            if (tocan.Count == 0) return;
+            var masAntigua = tocan.Min();
+            items.Add(new Notificacion($"revision-servicios-{pestana}-{tocan.Count}-{masAntigua:yyyyMMdd}", nombre,
+                $"{tocan.Count} por revisar. La revisión más antigua es del {masAntigua:dd/MM/yyyy}.",
+                Abre(() =>
+                {
+                    var modulo = modulos.First(m => m.Nombre == "Servicios");
+                    Mostrar(modulo);
+                    ((ModuloServicios)modulo.Contenido!).Elegir(pestana);
+                })));
+        }
+
+        try
+        {
+            var servicio = new ServiciosServicio();
+            Anadir(ModuloServicios.PestanaServicios, "Servicios", servicio.Empresas().Where(x => !x.Baja).Select(x => x.Revision));
+            Anadir(ModuloServicios.PestanaLimpieza, "Productos de limpieza", servicio.Productos().Where(x => !x.Baja).Select(x => x.Revision));
+            Anadir(ModuloServicios.PestanaTransportes, "Transportes", servicio.Transportes().Where(x => !x.Baja).Select(x => x.Revision));
+        }
+        catch (DbException)
+        {
+        }
+        return new SeccionNotificaciones("Revisión de servicios", "🧹", items);
+    }
+
     private SeccionNotificaciones SeccionNovedadesTenDB()
     {
         var items = new List<Notificacion>();
@@ -411,6 +445,11 @@ public class FormPrincipal : Form
                 "Los productos de todos los proveedores, con su muestreo y riesgo de fraude.",
                 () => null,
                 () => new ModuloProductos()));
+
+            lista.Add(new Modulo("Servicios",
+                "Empresas de servicios, productos de limpieza y transportes (CP-RG05).",
+                () => null,
+                () => new ModuloServicios()));
         }
 
         if (Sesion.VeDeca)
