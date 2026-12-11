@@ -524,6 +524,7 @@ CREATE TABLE PROVEEDOR (
     ensayo_fecha DATE NULL,
     ensayo_no_aplica BIT NOT NULL CONSTRAINT DF_proveedor_ensayo_no_aplica DEFAULT 0,
     ensayo_motivo NVARCHAR(500) NULL,
+    ensayo_aviso DATE NULL,                     -- "Avisar el"; vacía = al año del último ensayo
     auditoria_fecha DATE NULL,
     auditoria_no_aplica BIT NOT NULL CONSTRAINT DF_proveedor_auditoria_no_aplica DEFAULT 0,
     auditoria_motivo NVARCHAR(500) NULL,

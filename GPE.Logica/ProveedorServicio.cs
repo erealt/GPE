@@ -141,6 +141,7 @@ public class ProveedorServicio
             // Con "No aplica" no hay fecha; sin él, no hay motivo
             EnsayoFecha = p.EnsayoNoAplica ? null : p.EnsayoFecha,
             EnsayoMotivo = p.EnsayoNoAplica ? Limpio(p.EnsayoMotivo) : null,
+            EnsayoAviso = p.EnsayoNoAplica ? null : p.EnsayoAviso,
             AuditoriaFecha = p.AuditoriaNoAplica ? null : p.AuditoriaFecha,
             AuditoriaMotivo = p.AuditoriaNoAplica ? Limpio(p.AuditoriaMotivo) : null
         };
@@ -280,9 +281,20 @@ public class ProveedorServicio
     public List<CertificadoPorCaducar> ObtenerCertificadosPorCaducar() =>
         repositorio.ObtenerCertificadosHasta(DateTime.Today.AddDays(DiasAvisoCertificado));
 
-    // Ensayo de trazabilidad y revisiones se repiten cada año: toca cuando ha pasado un año de la fecha apuntada.
-    // Sin fecha no se avisa.
-    public static bool HaPasadoUnAnio(DateTime? fecha) => fecha != null && fecha.Value.Date <= DateTime.Today.AddYears(-1);
+    // Cuándo avisar del próximo ensayo de trazabilidad: el día de "Avisar el" si lo han puesto (para cualquier
+    // nota) y es posterior al último ensayo; si no, al año del último, solo para B y C. null = no se avisa.
+    public static DateTime? FechaAvisoEnsayo(Proveedor p)
+    {
+        if (p.EnsayoNoAplica) return null;
+        if (p.EnsayoAviso != null && (p.EnsayoFecha == null || p.EnsayoAviso > p.EnsayoFecha)) return p.EnsayoAviso;
+        return Evaluacion(p) is "B" or "C" ? p.EnsayoFecha?.AddYears(1) : null;
+    }
+
+    // Las revisiones de proveedor y de producto son anuales; se avisa 30 días antes. Sin fecha no se avisa.
+    public const int DiasAntesRevision = 30;
+
+    public static bool TocaRevisar(DateTime? ultima) =>
+        ultima != null && ultima.Value.Date.AddYears(1).AddDays(-DiasAntesRevision) <= DateTime.Today;
 
     // Días que faltan para que caduque: 0 = caduca hoy, negativo = ya caducado
     public static int DiasParaCaducar(CertificadoProveedor c) => (c.Caduca.Date - DateTime.Today).Days;

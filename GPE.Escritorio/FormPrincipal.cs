@@ -259,8 +259,8 @@ public class FormPrincipal : Form
         return new SeccionNotificaciones("Certificados de proveedores", "📄", items);
     }
 
-    // Lo que se repite cada año, al año de la fecha apuntada en la ficha: el ensayo de trazabilidad (solo los
-    // proveedores B y C, que son los que lo piden) y la revisión de proveedores y de productos. Solo los activos.
+    // Lo que se repite cada año, con las fechas de la ficha: el ensayo de trazabilidad (ver FechaAvisoEnsayo)
+    // y la revisión de proveedores y de productos, que avisa 30 días antes. Solo los activos.
     private List<SeccionNotificaciones> SeccionesAnuales()
     {
         var ensayos = new List<Notificacion>();
@@ -274,23 +274,26 @@ public class FormPrincipal : Form
                 Action abrir = Abre(() => AbrirProveedorEnModulo(p.Id));
 
                 string? evaluacion = ProveedorServicio.Evaluacion(p);
-                if (evaluacion is "B" or "C" && !p.EnsayoNoAplica && ProveedorServicio.HaPasadoUnAnio(p.EnsayoFecha))
-                    ensayos.Add(new Notificacion($"ensayo-{p.Id}-{p.EnsayoFecha:yyyyMMdd}", p.Nombre,
-                        $"Evaluación {evaluacion}. Último ensayo: {p.EnsayoFecha:dd/MM/yyyy}.", abrir));
+                if (ProveedorServicio.FechaAvisoEnsayo(p) is DateTime aviso && aviso <= DateTime.Today)
+                    ensayos.Add(new Notificacion($"ensayo-{p.Id}-{aviso:yyyyMMdd}", p.Nombre,
+                        (evaluacion != null ? $"Evaluación {evaluacion}. " : "")
+                            + (p.EnsayoFecha != null ? $"Último ensayo: {p.EnsayoFecha:dd/MM/yyyy}." : "Sin ensayo apuntado."),
+                        abrir));
 
-                if (ProveedorServicio.HaPasadoUnAnio(p.FechaRevision))
+                if (ProveedorServicio.TocaRevisar(p.FechaRevision))
                     proveedores.Add(new Notificacion($"revision-{p.Id}-{p.FechaRevision:yyyyMMdd}", p.Nombre,
-                        $"Última revisión: {p.FechaRevision:dd/MM/yyyy}.", abrir));
+                        $"Última revisión: {p.FechaRevision:dd/MM/yyyy}. Toca el {p.FechaRevision!.Value.AddYears(1):dd/MM/yyyy}.",
+                        abrir));
 
                 // Los productos, juntos por proveedor: de uno en uno serían cientos de líneas
-                var sinRevisar = susProductos.Where(x => !x.Baja && ProveedorServicio.HaPasadoUnAnio(x.FechaRevision)).ToList();
+                var sinRevisar = susProductos.Where(x => !x.Baja && ProveedorServicio.TocaRevisar(x.FechaRevision)).ToList();
                 if (sinRevisar.Count > 0)
                 {
                     var masAntigua = sinRevisar.Min(x => x.FechaRevision);
                     productos.Add(new Notificacion($"revision-productos-{p.Id}-{sinRevisar.Count}-{masAntigua:yyyyMMdd}",
                         p.Nombre,
                         (sinRevisar.Count == 1 ? "1 producto" : $"{sinRevisar.Count} productos")
-                            + $" sin revisar. El más antiguo, del {masAntigua:dd/MM/yyyy}.", abrir));
+                            + $" por revisar. El más antiguo, revisado el {masAntigua:dd/MM/yyyy}.", abrir));
                 }
             }
         }

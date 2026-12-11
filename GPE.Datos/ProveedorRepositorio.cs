@@ -19,7 +19,7 @@ public class ProveedorRepositorio
         const string sqlProveedores = @"
             SELECT id, numero, nombre, fecha_alta, baja, tipo, fecha_revision, impacto, estatus, reclamaciones,
                    certificados, ensayo_fecha, ensayo_no_aplica, ensayo_motivo, auditoria_fecha, auditoria_no_aplica,
-                   auditoria_motivo, rfa_anio, revisar, version
+                   auditoria_motivo, rfa_anio, revisar, version, ensayo_aviso
             FROM PROVEEDOR
             ORDER BY CASE WHEN numero IS NULL THEN 1 ELSE 0 END, numero, nombre;";
 
@@ -60,7 +60,8 @@ public class ProveedorRepositorio
                     AuditoriaMotivo: Texto(16),
                     RfaAnio: lector.IsDBNull(17) ? null : lector.GetInt16(17),
                     Revisar: Texto(18),
-                    Version: (byte[])lector[19]));
+                    Version: (byte[])lector[19],
+                    EnsayoAviso: Fecha(20)));
         }
 
         using (var comando = new SqlCommand(sqlProductos, conexion))
@@ -444,10 +445,10 @@ public class ProveedorRepositorio
         const string sql = @"
             INSERT INTO PROVEEDOR (numero, nombre, fecha_alta, baja, tipo, fecha_revision, impacto, estatus,
                 certificados, ensayo_fecha, ensayo_no_aplica, ensayo_motivo, auditoria_fecha, auditoria_no_aplica,
-                auditoria_motivo, rfa_anio, creado_por)
+                auditoria_motivo, rfa_anio, creado_por, ensayo_aviso)
             VALUES (@numero, @nombre, @alta, @baja, @tipo, @revision, @impacto, @estatus,
                 @certificados, @ensayoFecha, @ensayoNoAplica, @ensayoMotivo, @auditoriaFecha, @auditoriaNoAplica,
-                @auditoriaMotivo, @rfa, @usuario);
+                @auditoriaMotivo, @rfa, @usuario, @ensayoAviso);
             SELECT CAST(SCOPE_IDENTITY() AS INT);";
 
         using var conexion = Conexion.Abrir();
@@ -466,7 +467,7 @@ public class ProveedorRepositorio
                 fecha_revision = @revision, impacto = @impacto, estatus = @estatus,
                 certificados = @certificados, ensayo_fecha = @ensayoFecha, ensayo_no_aplica = @ensayoNoAplica,
                 ensayo_motivo = @ensayoMotivo, auditoria_fecha = @auditoriaFecha, auditoria_no_aplica = @auditoriaNoAplica,
-                auditoria_motivo = @auditoriaMotivo, rfa_anio = @rfa,
+                auditoria_motivo = @auditoriaMotivo, rfa_anio = @rfa, ensayo_aviso = @ensayoAviso,
                 revisar = NULL
             WHERE id = @id AND version = @version;";
 
@@ -494,6 +495,7 @@ public class ProveedorRepositorio
         Valor("@ensayoFecha", p.EnsayoFecha);
         Valor("@ensayoNoAplica", p.EnsayoNoAplica);
         Valor("@ensayoMotivo", p.EnsayoMotivo);
+        Valor("@ensayoAviso", p.EnsayoAviso);
         Valor("@auditoriaFecha", p.AuditoriaFecha);
         Valor("@auditoriaNoAplica", p.AuditoriaNoAplica);
         Valor("@auditoriaMotivo", p.AuditoriaMotivo);
