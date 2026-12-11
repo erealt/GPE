@@ -50,6 +50,7 @@ public static class ParametrosIncidencia
         ("Higiene", new[] { "Comida/Bebida", "Guantes", "Manos/Uñas", "Maquillaje/Joyas/Pestañas", "Ropa" ,"Estado caja herramientas"}),
         ("Instalaciones", Array.Empty<string>()),   // de momento sin opciones (02/12/2026)
         ("Vestuarios", new[] { "Enseres personales fuera de su sitio", "Limpieza vestuario", "Orden taquilla" }),
+        ("Administración", Array.Empty<string>()),   // sin opciones: calidad no ha dado ninguna
         ("Otros", new[] { "Insectocaptores/Trampas", "Botiquín" })
     };
 
