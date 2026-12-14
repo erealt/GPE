@@ -27,6 +27,7 @@ public class FormProveedor : Form
     private readonly ComboBox cmbTipo;
     private readonly DateTimePicker dtpRevision = CamposProveedor.Fecha();
     private readonly DateTimePicker dtpEnsayo = CamposProveedor.Fecha();
+    private readonly DateTimePicker dtpAvisoEnsayo = CamposProveedor.Fecha();
     private readonly CheckBox chkEnsayoNoAplica = new();
     private readonly TextBox txtEnsayoMotivo = new();
     private readonly DateTimePicker dtpAuditoria = CamposProveedor.Fecha();
@@ -332,13 +333,51 @@ public class FormProveedor : Form
     {
         var rejilla = Componentes.Rejilla(4);
         rejilla.Margin = new Padding(0, 20, 0, 0);
-        rejilla.Controls.Add(campos.Campo("Ensayo trazabilidad", dtpEnsayo,
-            NoAplica(dtpEnsayo, chkEnsayoNoAplica, txtEnsayoMotivo)));
+        rejilla.Controls.Add(RecuadroEnsayo());
+        rejilla.SetColumnSpan(rejilla.Controls[0], 2);
         rejilla.Controls.Add(campos.Campo("Auditoría", dtpAuditoria,
             NoAplica(dtpAuditoria, chkAuditoriaNoAplica, txtAuditoriaMotivo)));
         rejilla.Controls.Add(campos.Campo("RFA", txtRfa));
+        // Alineadas con los campos de dentro del recuadro, que empiezan debajo de su título
+        foreach (Control campo in new[] { rejilla.Controls[1], rejilla.Controls[2] })
+            campo.Margin = new Padding(campo.Margin.Left, campo.Margin.Top + 40, campo.Margin.Right, campo.Margin.Bottom);
         certificados.Tarjeta.Controls.Add(rejilla);
         return certificados.Tarjeta;
+    }
+
+    // Las dos fechas del ensayo de trazabilidad, juntas en un recuadro para que se vea que van una con otra
+    private Control RecuadroEnsayo()
+    {
+        var recuadro = Componentes.Rejilla(2);
+        recuadro.BackColor = Tema.Fondo;
+        recuadro.Padding = new Padding(14, 10, 4, 0);
+        recuadro.Margin = new Padding(0, 0, 25, 10);
+        recuadro.Paint += (s, e) =>
+        {
+            using var borde = new Pen(Tema.Acento);
+            e.Graphics.DrawRectangle(borde, 0, 0, recuadro.Width - 1, recuadro.Height - 1);
+        };
+        recuadro.Resize += (s, e) => recuadro.Invalidate();
+
+        var titulo = new Label
+        {
+            Text = "Ensayo de trazabilidad",
+            AutoSize = true,
+            Font = Tema.FuenteNegrita,
+            ForeColor = Tema.Acento,
+            Margin = new Padding(0, 0, 0, 10)
+        };
+        recuadro.Controls.Add(titulo);
+        recuadro.SetColumnSpan(titulo, 2);
+
+        recuadro.Controls.Add(campos.Campo("Último ensayo hecho", dtpEnsayo,
+            NoAplica(dtpEnsayo, chkEnsayoNoAplica, txtEnsayoMotivo)));
+        // Cuando calidad quiere el aviso del próximo ensayo, si no es al año
+        recuadro.Controls.Add(campos.Campo("Avisar del próximo el", dtpAvisoEnsayo));
+        // Al cambiar la fecha del ensayo, el "Avisar el" que había era para el anterior
+        dtpEnsayo.ValueChanged += (s, e) => dtpAvisoEnsayo.Checked = false;
+        chkEnsayoNoAplica.CheckedChanged += (s, e) => dtpAvisoEnsayo.Enabled = !chkEnsayoNoAplica.Checked;
+        return recuadro;
     }
 
     // Debajo de la fecha: casilla "No aplica" y, si se marca, el motivo. Con "No aplica" no se puede poner fecha.
@@ -400,6 +439,8 @@ public class FormProveedor : Form
         CamposProveedor.PonerFecha(dtpEnsayo, p.EnsayoFecha);
         chkEnsayoNoAplica.Checked = p.EnsayoNoAplica;
         txtEnsayoMotivo.Text = p.EnsayoMotivo ?? "";
+        CamposProveedor.PonerFecha(dtpAvisoEnsayo, p.EnsayoAviso);
+        dtpAvisoEnsayo.Enabled = !p.EnsayoNoAplica;
         CamposProveedor.PonerFecha(dtpAuditoria, p.AuditoriaFecha);
         chkAuditoriaNoAplica.Checked = p.AuditoriaNoAplica;
         txtAuditoriaMotivo.Text = p.AuditoriaMotivo ?? "";
@@ -420,6 +461,7 @@ public class FormProveedor : Form
         EnsayoFecha = CamposProveedor.LeerFecha(dtpEnsayo),
         EnsayoNoAplica = chkEnsayoNoAplica.Checked,
         EnsayoMotivo = txtEnsayoMotivo.Text,
+        EnsayoAviso = CamposProveedor.LeerFecha(dtpAvisoEnsayo),
         AuditoriaFecha = CamposProveedor.LeerFecha(dtpAuditoria),
         AuditoriaNoAplica = chkAuditoriaNoAplica.Checked,
         AuditoriaMotivo = txtAuditoriaMotivo.Text,

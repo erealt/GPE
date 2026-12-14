@@ -33,7 +33,8 @@ public record Proveedor(
     string? AuditoriaMotivo,   // solo con "No aplica"
     short? RfaAnio,
     string? Revisar,   // datos que en el Excel eran distintos según la fila
-    byte[]? Version);  // null = proveedor nuevo, sin guardar
+    byte[]? Version,   // null = proveedor nuevo, sin guardar
+    DateTime? EnsayoAviso = null);   // "Avisar el" del ensayo; vacía = al año del último
 
 // Columnas O-AY de la hoja PRODUCTOS, sin las calculadas
 public record ProductoProveedor(

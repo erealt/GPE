@@ -144,6 +144,8 @@ public class FormPrincipal : Form
         {
             secciones.Add(SeccionAccionesHechas());
             secciones.Add(SeccionCertificados());
+            secciones.AddRange(SeccionesAnuales());
+            secciones.Add(SeccionServicios());
             secciones.Add(SeccionNovedadesTenDB());
             secciones.Add(SeccionMantenimiento());
         }
@@ -258,6 +260,88 @@ public class FormPrincipal : Form
         return new SeccionNotificaciones("Certificados de proveedores", "📄", items);
     }
 
+    // Lo que se repite cada año, con las fechas de la ficha: el ensayo de trazabilidad (ver FechaAvisoEnsayo)
+    // y la revisión de proveedores y de productos, que avisa 30 días antes. Solo los activos.
+    private List<SeccionNotificaciones> SeccionesAnuales()
+    {
+        var ensayos = new List<Notificacion>();
+        var proveedores = new List<Notificacion>();
+        var productos = new List<Notificacion>();
+        try
+        {
+            foreach (var (p, susProductos) in new ProveedorServicio().ObtenerProveedores()
+                         .Where(x => !x.Proveedor.Baja).OrderBy(x => x.Proveedor.Nombre))
+            {
+                Action abrir = Abre(() => AbrirProveedorEnModulo(p.Id));
+
+                string? evaluacion = ProveedorServicio.Evaluacion(p);
+                if (ProveedorServicio.FechaAvisoEnsayo(p) is DateTime aviso && aviso <= DateTime.Today)
+                    ensayos.Add(new Notificacion($"ensayo-{p.Id}-{aviso:yyyyMMdd}", p.Nombre,
+                        (evaluacion != null ? $"Evaluación {evaluacion}. " : "")
+                            + (p.EnsayoFecha != null ? $"Último ensayo: {p.EnsayoFecha:dd/MM/yyyy}." : "Sin ensayo apuntado."),
+                        abrir));
+
+                if (ProveedorServicio.TocaRevisar(p.FechaRevision))
+                    proveedores.Add(new Notificacion($"revision-{p.Id}-{p.FechaRevision:yyyyMMdd}", p.Nombre,
+                        $"Última revisión: {p.FechaRevision:dd/MM/yyyy}. Toca el {p.FechaRevision!.Value.AddYears(1):dd/MM/yyyy}.",
+                        abrir));
+
+                // Los productos, juntos por proveedor: de uno en uno serían cientos de líneas
+                var sinRevisar = susProductos.Where(x => !x.Baja && ProveedorServicio.TocaRevisar(x.FechaRevision)).ToList();
+                if (sinRevisar.Count > 0)
+                {
+                    var masAntigua = sinRevisar.Min(x => x.FechaRevision);
+                    productos.Add(new Notificacion($"revision-productos-{p.Id}-{sinRevisar.Count}-{masAntigua:yyyyMMdd}",
+                        p.Nombre,
+                        (sinRevisar.Count == 1 ? "1 producto" : $"{sinRevisar.Count} productos")
+                            + $" por revisar. El más antiguo, revisado el {masAntigua:dd/MM/yyyy}.", abrir));
+                }
+            }
+        }
+        catch (DbException)
+        {
+        }
+        return new()
+        {
+            new SeccionNotificaciones("Ensayos de trazabilidad", "🔎", ensayos),
+            new SeccionNotificaciones("Revisión de proveedores", "🏭", proveedores),
+            new SeccionNotificaciones("Revisión de productos", "📦", productos)
+        };
+    }
+
+    // Revisiones de la pantalla Servicios, con el mismo margen que las de proveedores: una línea por pestaña
+    private SeccionNotificaciones SeccionServicios()
+    {
+        var items = new List<Notificacion>();
+
+        void Anadir(int pestana, string nombre, IEnumerable<DateTime?> revisiones)
+        {
+            var tocan = revisiones.Where(ProveedorServicio.TocaRevisar).ToList();
+            if (tocan.Count == 0) return;
+            var masAntigua = tocan.Min();
+            items.Add(new Notificacion($"revision-servicios-{pestana}-{tocan.Count}-{masAntigua:yyyyMMdd}", nombre,
+                $"{tocan.Count} por revisar. La revisión más antigua es del {masAntigua:dd/MM/yyyy}.",
+                Abre(() =>
+                {
+                    var modulo = modulos.First(m => m.Nombre == "Servicios");
+                    Mostrar(modulo);
+                    ((ModuloServicios)modulo.Contenido!).Elegir(pestana);
+                })));
+        }
+
+        try
+        {
+            var servicio = new ServiciosServicio();
+            Anadir(ModuloServicios.PestanaServicios, "Servicios", servicio.Empresas().Where(x => !x.Baja).Select(x => x.Revision));
+            Anadir(ModuloServicios.PestanaLimpieza, "Productos de limpieza", servicio.Productos().Where(x => !x.Baja).Select(x => x.Revision));
+            Anadir(ModuloServicios.PestanaTransportes, "Transportes", servicio.Transportes().Where(x => !x.Baja).Select(x => x.Revision));
+        }
+        catch (DbException)
+        {
+        }
+        return new SeccionNotificaciones("Revisión de servicios", "🧹", items);
+    }
+
     private SeccionNotificaciones SeccionNovedadesTenDB()
     {
         var items = new List<Notificacion>();
@@ -361,6 +445,11 @@ public class FormPrincipal : Form
                 "Los productos de todos los proveedores, con su muestreo y riesgo de fraude.",
                 () => null,
                 () => new ModuloProductos()));
+
+            lista.Add(new Modulo("Servicios",
+                "Empresas de servicios, productos de limpieza y transportes (CP-RG05).",
+                () => null,
+                () => new ModuloServicios()));
         }
 
         if (Sesion.VeDeca)
@@ -370,7 +459,7 @@ public class FormPrincipal : Form
                 () => new ModuloDeca()));
 
         if (Sesion.VeUsuarios)
-            lista.Add(new Modulo(" Gestión de Usuarios",
+            lista.Add(new Modulo("Gestión de Usuarios",
                 "Altas, bajas, contraseñas y permisos de quien entra en el programa y en la web.",
                 () => null,
                 () => new ModuloUsuarios()));
