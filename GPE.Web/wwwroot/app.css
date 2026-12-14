@@ -670,8 +670,6 @@ label.boton-foto.secundario { color: var(--texto); border-color: var(--borde); }
 /* ---------- Mantenimiento de instalaciones (/mantenimiento): un mes, por zonas ---------- */
 
 .mant-filtros label { min-width: 200px; }
-/* Nombres de zona largos (los de frágiles): en dos líneas si no caben */
-.mant-zonas .revision { height: auto; min-height: 42px; padding-top: 6px; padding-bottom: 6px; white-space: normal; line-height: 1.2; }
 .mant-elemento { display: block; margin-bottom: 12px; }
 
 /* Acciones pendientes de todos (/pendientes) */
@@ -709,4 +707,27 @@ label.boton-foto.secundario { color: var(--texto); border-color: var(--borde); }
 @media (max-width: 600px) {
     .mant-filtros label { width: 100%; }
     .mant-filtros input[type="date"] { width: 100%; }
+}
+
+/* Registro de roturas (/fragiles) */
+.roturas-ficha { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.roturas-ficha label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--suave); }
+.roturas-cantidades { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.roturas-cantidades input { width: 100%; box-sizing: border-box; }
+.roturas-fila { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 8px; }
+.roturas-fila > div:first-child { flex: 1; }
+
+/* Zonas de mantenimiento y frágiles: píldoras por planta, como en el escritorio (BotonZona) */
+.zonas-grupo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.zonas-planta { min-width: 130px; font-size: 12px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--suave); }
+.zona { height: auto; min-height: 36px; padding: 6px 14px; border-radius: 999px; background: white; color: var(--texto);
+    border-color: var(--borde); font-size: 14px; font-weight: 500; }
+.zona:hover:not(:disabled) { border-color: var(--acento); background: var(--acento-suave); }
+.zona.elegida, .zona.elegida:hover:not(:disabled) { background: var(--acento); border-color: var(--acento); color: white; font-weight: 700; }
+/* Cambio entre la revisión mensual y el registro de roturas */
+.vistas { display: flex; gap: 20px; margin-bottom: 14px; }
+.vistas button { background: none; border: none; border-bottom: 3px solid transparent; border-radius: 0; padding: 0 4px; font-size: 16px; color: var(--suave); }
+.vistas button.elegida { border-bottom-color: var(--acento); color: var(--acento); }
+@media (max-width: 600px) {
+    .zonas-planta { width: 100%; }
 }

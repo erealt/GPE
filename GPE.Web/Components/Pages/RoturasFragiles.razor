@@ -1,0 +1,151 @@
+@inject IJSRuntime JS
+@using System.Globalization
+
+@* La pestaña "Registro de roturas" de /fragiles (PanelRoturas en el escritorio): las del mes elegido *@
+
+@if (error != null)
+{
+    <div class="aviso error">@error</div>
+}
+
+<div class="tarjeta roturas-ficha">
+    <label>
+        Fecha
+        <input type="date" @bind="fecha" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+    </label>
+    <div class="roturas-cantidades">
+        <label>Placas B. <input type="number" inputmode="numeric" min="1" @bind="placasB" /></label>
+        <label>Placas A. <input type="number" inputmode="numeric" min="1" @bind="placasA" /></label>
+        <label>Moldes <input type="number" inputmode="numeric" min="1" @bind="moldes" /></label>
+    </div>
+    <label>
+        Tipo
+        <input type="text" list="tipos-rotura" maxlength="@RoturasServicio.LargoTipo" @bind="tipo" />
+    </label>
+    <datalist id="tipos-rotura">
+        @foreach (var t in tipos)
+        {
+            <option value="@t"></option>
+        }
+    </datalist>
+    <button class="principal ancho" disabled="@guardando" @onclick="Guardar">@(id == 0 ? "Añadir" : "Guardar cambios")</button>
+    @if (id != 0)
+    {
+        <button class="secundario ancho" disabled="@guardando" @onclick="Limpiar">Cancelar</button>
+    }
+</div>
+
+<p class="suave contador">@RoturasServicio.Totales(roturas)</p>
+
+@foreach (var r in roturas)
+{
+    <div class="tarjeta roturas-fila">
+        <div>
+            <strong>@r.Fecha.ToString("dd/MM/yyyy")</strong> @r.Tipo
+            <div class="suave">@Cantidades(r)</div>
+        </div>
+        <button class="secundario" disabled="@guardando" @onclick="() => Editar(r)">Editar</button>
+        <button class="quitar" title="Borrar" disabled="@guardando" @onclick="() => Borrar(r)">✕</button>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Usuario Usuario { get; set; } = default!;
+    [Parameter, EditorRequired] public DateTime Mes { get; set; }
+
+    private readonly RoturasServicio servicio = new();
+    private List<RoturaFragil> roturas = new();
+    private List<string> tipos = new();
+    private DateTime? mesCargado;
+    private int id;                      // 0 = nueva
+    private DateTime fecha = DateTime.Today;
+    private string? placasB, placasA, moldes, tipo;
+    private string? error;
+    private bool guardando;
+
+    protected override void OnParametersSet()
+    {
+        if (mesCargado == Mes) return;
+        mesCargado = Mes;
+        Limpiar();
+        Cargar();
+    }
+
+    private void Cargar()
+    {
+        try
+        {
+            roturas = servicio.Listar(Mes, Mes.AddMonths(1));
+            tipos = servicio.Tipos();
+        }
+        catch (DbException ex)
+        {
+            error = "No se ha podido leer de la base de datos. " + ex.Message;
+        }
+    }
+
+    private static string Cantidades(RoturaFragil r) => string.Join(" · ", new[]
+    {
+        r.PlacasB is int b ? $"Placas B. {b}" : null,
+        r.PlacasA is int a ? $"Placas A. {a}" : null,
+        r.Moldes is int m ? $"Moldes {m}" : null
+    }.Where(t => t != null));
+
+    // En el mes actual se propone hoy; en uno pasado, su último día
+    private void Limpiar()
+    {
+        id = 0;
+        fecha = MantenimientoServicio.FechaPropuesta(Mes);
+        placasB = placasA = moldes = tipo = null;
+        error = null;
+    }
+
+    private void Editar(RoturaFragil r)
+    {
+        id = r.Id;
+        fecha = r.Fecha;
+        placasB = r.PlacasB?.ToString();
+        placasA = r.PlacasA?.ToString();
+        moldes = r.Moldes?.ToString();
+        tipo = r.Tipo;
+        error = null;
+    }
+
+    private Task Guardar() => Escribir(() =>
+    {
+        servicio.Guardar(new RoturaFragil(id, fecha, RoturasServicio.Cantidad(placasB),
+            RoturasServicio.Cantidad(placasA), RoturasServicio.Cantidad(moldes), tipo));
+        Limpiar();
+    });
+
+    private async Task Borrar(RoturaFragil r)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"¿Borrar la rotura del {r.Fecha:dd/MM/yyyy}?")) return;
+        await Escribir(() =>
+        {
+            servicio.Borrar(r.Id);
+            if (id == r.Id) Limpiar();
+        });
+    }
+
+    private async Task Escribir(Action accion)
+    {
+        guardando = true;
+        error = null;
+        await Task.Yield();   // para que se vean los botones desactivados mientras tanto
+        try
+        {
+            using (Sesion.Como(Usuario))
+                accion();
+        }
+        catch (Exception ex) when (ex is ReglaNegocioException or DbException)
+        {
+            error = ex is DbException ? "No se ha guardado. Comprueba la conexión y prueba otra vez. " + ex.Message : ex.Message;
+        }
+        finally
+        {
+            guardando = false;
+        }
+        Cargar();
+    }
+}

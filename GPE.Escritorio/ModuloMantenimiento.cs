@@ -18,6 +18,7 @@ public class ModuloMantenimiento : UserControl
     private const string ClaveIncidencia = "INCIDENCIA";
 
     private const int AnchoGrupo = 230;
+    private const int ZonaRoturas = -1;   // la pestaña "Registro de roturas" de frágiles, que no es una zona
 
     private readonly ControlMensual control;
     private readonly MantenimientoServicio servicio;
@@ -30,7 +31,14 @@ public class ModuloMantenimiento : UserControl
     private readonly Label lblAnio = new();
     private readonly Label lblResumen = new();
     private readonly FlowLayoutPanel pestanas = new();
+    private readonly Dictionary<int, BotonZona> botonesZona = new();
+    private readonly List<Control> filasZonas = new();   // etiquetas y botones de zonas, que se ocultan en roturas
+    private BotonZona? btnRevision, btnRoturas;
+    private int ultimaZona;
     private readonly DataGridView grid = new();
+    private PanelRoturas? roturas;        // solo en frágiles
+    private Control? leyenda, filtroElemento;
+    private TableLayoutPanel? contenido;
     private readonly ToolTip ayuda = new();
 
     private static readonly Color FondoMesActual = Color.FromArgb(250, 248, 255);
@@ -63,16 +71,24 @@ public class ModuloMantenimiento : UserControl
 
         pestanas.Dock = DockStyle.Fill;
         pestanas.AutoSize = true;
+        pestanas.Padding = new Padding(0, 10, 0, 2);
         pestanas.WrapContents = true;
-        pestanas.Padding = new Padding(0, 6, 0, 6);
 
         layout.Controls.Add(CrearCabecera(), 0, 0);
         layout.Controls.Add(CrearBarra(), 0, 1);
-        layout.Controls.Add(CrearLeyenda(), 0, 2);
+        layout.Controls.Add(leyenda = CrearLeyenda(), 0, 2);
         layout.Controls.Add(pestanas, 0, 3);
-        if (control.ColumnaGrupo != null) layout.Controls.Add(CrearFiltroElemento(), 0, 4);
-        layout.Controls.Add(ConfigurarGrid(), 0, 5);
-        return layout;
+        if (control.ColumnaGrupo != null) layout.Controls.Add(filtroElemento = CrearFiltroElemento(), 0, 4);
+        var tabla = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0) };
+        tabla.Controls.Add(ConfigurarGrid());
+        if (control == ControlMensual.Fragiles)
+        {
+            roturas = new PanelRoturas { Dock = DockStyle.Fill, Visible = false };
+            roturas.Cambiado += (s, e) => ActualizarResumen();
+            tabla.Controls.Add(roturas);
+        }
+        layout.Controls.Add(tabla, 0, 5);
+        return contenido = layout;
     }
 
     // Filtro por elemento (LINEA 1, AWEMA MINI 2...) de la zona elegida
@@ -222,39 +238,79 @@ public class ModuloMantenimiento : UserControl
         return leyenda;
     }
 
-    // Una pestaña por zona, con el aspecto de las de planta de la rutina
+    // Las zonas como píldoras, una fila por planta. En frágiles, encima, el cambio entre la revisión
+    // mensual y el registro de roturas.
     private void CrearPestanas()
     {
         pestanas.SuspendLayout();
-        foreach (Control control in pestanas.Controls.Cast<Control>().ToList()) control.Dispose();
+        foreach (Control anterior in pestanas.Controls.Cast<Control>().ToList()) anterior.Dispose();
         pestanas.Controls.Clear();
+        botonesZona.Clear();
+        filasZonas.Clear();
 
-        if (!plantilla.Zonas.Any(z => z.Id == zonaId)) zonaId = plantilla.Zonas.FirstOrDefault()?.Id ?? 0;
-        foreach (var zona in plantilla.Zonas)
+        if (!(zonaId == ZonaRoturas && roturas != null) && !plantilla.Zonas.Any(z => z.Id == zonaId))
+            zonaId = plantilla.Zonas.FirstOrDefault()?.Id ?? 0;
+
+        if (roturas != null)
         {
-            int id = zona.Id;
-            var boton = new RadioButton
+            btnRevision = new BotonZona("Revisión mensual", subrayado: true);
+            btnRevision.Click += (s, e) => ElegirZona(ultimaZona);
+            btnRoturas = new BotonZona("Registro de roturas", subrayado: true);
+            btnRoturas.Click += (s, e) => ElegirZona(ZonaRoturas);
+            btnRoturas.Margin = new Padding(0, 0, 0, 12);
+            btnRevision.Margin = new Padding(0, 0, 24, 12);
+            pestanas.Controls.Add(btnRevision);
+            pestanas.Controls.Add(btnRoturas);
+            pestanas.SetFlowBreak(btnRoturas, true);
+        }
+
+        foreach (var (titulo, zonas) in ZonasPorPlanta.Agrupar(plantilla.Zonas))
+        {
+            if (titulo != null)
             {
-                Text = zona.Nombre,
-                Appearance = Appearance.Button,
-                FlatStyle = FlatStyle.Flat,
-                TextAlign = ContentAlignment.MiddleCenter,
-                Size = new Size(TextRenderer.MeasureText(zona.Nombre, Tema.FuenteOpcionElegida).Width + 40, 44),
-                Margin = new Padding(0, 0, 6, 6),
-                Cursor = Cursors.Hand,
-                Checked = id == zonaId
-            };
-            boton.CheckedChanged += (s, e) =>
+                var etiqueta = new Label
+                {
+                    Text = titulo.ToUpper(),
+                    Size = new Size(150, 34),
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    Font = Tema.FuenteEtiqueta,
+                    ForeColor = Tema.Suave,
+                    Margin = new Padding(0, 0, 8, 8)
+                };
+                pestanas.Controls.Add(etiqueta);
+                filasZonas.Add(etiqueta);
+            }
+            foreach (var (zona, nombre) in zonas)
             {
-                ModuloRutinaCalidad.PintarPestana(boton);
-                if (!boton.Checked) return;
-                zonaId = id;
-                Construir();
-            };
-            ModuloRutinaCalidad.PintarPestana(boton);
-            pestanas.Controls.Add(boton);
+                int id = zona.Id;
+                var boton = new BotonZona(nombre);
+                boton.Click += (s, e) => ElegirZona(id);
+                botonesZona[id] = boton;
+                pestanas.Controls.Add(boton);
+                filasZonas.Add(boton);
+            }
+            pestanas.SetFlowBreak(filasZonas[^1], true);
         }
         pestanas.ResumeLayout();
+        MarcarZona();
+    }
+
+    private void ElegirZona(int id)
+    {
+        if (id == zonaId) return;
+        zonaId = id;
+        MarcarZona();
+        Construir();
+    }
+
+    private void MarcarZona()
+    {
+        bool enRoturas = zonaId == ZonaRoturas;
+        if (!enRoturas) ultimaZona = zonaId;
+        if (btnRevision != null) btnRevision.Elegido = !enRoturas;
+        if (btnRoturas != null) btnRoturas.Elegido = enRoturas;
+        foreach (var fila in filasZonas) fila.Visible = !enRoturas;
+        foreach (var (id, boton) in botonesZona) boton.Elegido = id == zonaId;
     }
 
     // Tabla
@@ -293,6 +349,7 @@ public class ModuloMantenimiento : UserControl
     // Rehace la tabla con los requisitos de la zona elegida y los meses del año
     private void Construir()
     {
+        if (MostrarRoturas()) return;
         grid.SuspendLayout();
         grid.Rows.Clear();
         grid.Columns.Clear();
@@ -367,6 +424,23 @@ public class ModuloMantenimiento : UserControl
         grid.ResumeLayout();
         grid.ClearSelection();
         ActualizarResumen();
+    }
+
+    // En la pestaña de roturas, su panel en el sitio de la tabla, sin leyenda ni filtro. true si es esa.
+    private bool MostrarRoturas()
+    {
+        if (roturas == null) return false;
+        bool enRoturas = zonaId == ZonaRoturas;
+        roturas.Visible = enRoturas;
+        grid.Visible = !enRoturas;
+        leyenda!.Visible = !enRoturas;
+        contenido!.RowStyles[2].Height = enRoturas ? 0 : 44;
+        if (filtroElemento != null) filtroElemento.Visible = !enRoturas;
+        if (!enRoturas) return false;
+
+        grid.ClearSelection();
+        roturas.Cargar(anio);   // avisa con Cambiado, que rehace el resumen
+        return true;
     }
 
     private static string NombreMes(DateTime mes) => mes.ToString("MMMM", Componentes.Es).ToUpper();
@@ -729,6 +803,11 @@ public class ModuloMantenimiento : UserControl
     // Este año: "Diciembre: 12 de 80 revisados · 1 incorrecto"; otros años, lo del año
     private void ActualizarResumen()
     {
+        if (zonaId == ZonaRoturas && roturas != null)
+        {
+            lblResumen.Text = roturas.Resumen;
+            return;
+        }
         int total = plantilla.Requisitos.Count;
         if (anio == DateTime.Today.Year)
         {
