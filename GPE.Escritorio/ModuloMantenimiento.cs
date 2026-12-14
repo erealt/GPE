@@ -17,7 +17,6 @@ public class ModuloMantenimiento : UserControl
     private const int AnchoMes = 56;
     private const string ClaveIncidencia = "INCIDENCIA";
 
-    private const int AnchoGrupo = 190;
     private const int ZonaRoturas = -1;   // la pestaña "Registro de roturas" de frágiles, que no es una zona
 
     private readonly ControlMensual control;
@@ -41,6 +40,7 @@ public class ModuloMantenimiento : UserControl
     private readonly ToolTip ayuda = new();
 
     private static readonly Color FondoMesActual = Color.FromArgb(250, 248, 255);
+    private static readonly Color LineaSuave = Color.FromArgb(218, 222, 216);   // todas las líneas de la tabla
 
     public ModuloMantenimiento(ControlMensual control)
     {
@@ -324,8 +324,7 @@ public class ModuloMantenimiento : UserControl
     {
         Componentes.EstiloTabla(grid, altoFila: 34);
         grid.Dock = DockStyle.Fill;
-        grid.CellBorderStyle = DataGridViewCellBorderStyle.Single;
-        grid.GridColor = Tema.LineaTabla;
+        grid.CellBorderStyle = DataGridViewCellBorderStyle.None;   // las líneas las pinta PintarCasilla, todas iguales
         grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
         grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
         grid.AllowUserToResizeColumns = false;
@@ -342,6 +341,7 @@ public class ModuloMantenimiento : UserControl
         // Sin esto, al desplazar quedan restos de letras entre las filas
         typeof(DataGridView).GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(grid, true);
         grid.CellPainting += PintarCasilla;
+        grid.RowPostPaint += PintarTituloElemento;
         grid.KeyDown += TeclaPulsada;
         grid.CellMouseClick += (s, e) =>
         {
@@ -361,38 +361,16 @@ public class ModuloMantenimiento : UserControl
         grid.Rows.Clear();
         grid.Columns.Clear();
 
-        // Frágiles: la columna ELEMENTO, escrita solo en la primera fila de cada uno, como las celdas combinadas de la hoja
-        if (control.ColumnaGrupo != null)
-        {
-            var grupo = new DataGridViewTextBoxColumn
-            {
-                HeaderText = control.ColumnaGrupo,
-                Width = AnchoGrupo,
-                AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
-                SortMode = DataGridViewColumnSortMode.NotSortable
-            };
-            grupo.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-            grupo.DefaultCellStyle.Font = Tema.FuentePequenaNegrita;
-            grupo.DefaultCellStyle.BackColor = Tema.CabeceraTabla;
-            grupo.DefaultCellStyle.SelectionBackColor = Tema.CabeceraTabla;
-            grupo.DefaultCellStyle.Padding = new Padding(10, 6, 8, 6);
-            grupo.HeaderCell.Style.Padding = new Padding(10, 0, 4, 0);
-            grid.Columns.Add(grupo);
-        }
-
         var requisito = new DataGridViewTextBoxColumn
         {
             HeaderText = control.ColumnaFilas,
             AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
             MinimumWidth = AnchoRequisitoMinimo,
-            Frozen = false,
             SortMode = DataGridViewColumnSortMode.NotSortable
         };
         requisito.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
         requisito.DefaultCellStyle.Font = control.ColumnaGrupo != null ? Tema.FuentePequena : Tema.FuentePequenaNegrita;
-        requisito.DefaultCellStyle.BackColor = Tema.CabeceraTabla;
-        requisito.DefaultCellStyle.SelectionBackColor = Tema.CabeceraTabla;
-        requisito.DefaultCellStyle.Padding = new Padding(10, 6, 8, 6);
+        requisito.DefaultCellStyle.Padding = new Padding(control.ColumnaGrupo != null ? 22 : 10, 7, 8, 7);
         requisito.HeaderCell.Style.Padding = new Padding(10, 0, 4, 0);
         grid.Columns.Add(requisito);
 
@@ -415,16 +393,19 @@ public class ModuloMantenimiento : UserControl
         string? grupoAnterior = null;
         foreach (var r in plantilla.Requisitos.Where(r => r.ZonaId == zonaId && (elemento == null || r.Grupo == elemento)))
         {
-            var fila = new DataGridViewRow { Tag = r };
-            fila.CreateCells(grid);
-            if (control.ColumnaGrupo != null)
+            // Frágiles: cada ELEMENTO, un título a todo lo ancho encima de sus filas
+            if (r.Grupo != null && r.Grupo != grupoAnterior)
             {
-                // Los saltos de línea de las celdas del Excel; la tabla de Windows necesita "\r\n"
-                fila.Cells[0].Value = r.Grupo != grupoAnterior ? r.Grupo?.ReplaceLineEndings("\r\n") : "";
-                fila.Cells[1].Value = r.Nombre.ReplaceLineEndings("\r\n");
+                var titulo = new DataGridViewRow { Tag = r.Grupo };
+                titulo.CreateCells(grid);
+                titulo.DefaultCellStyle.Padding = new Padding(0, 9, 0, 9);
+                grid.Rows.Add(titulo);
                 grupoAnterior = r.Grupo;
             }
-            else fila.Cells[0].Value = r.Nombre;
+            var fila = new DataGridViewRow { Tag = r };
+            fila.CreateCells(grid);
+            // Los saltos de línea de las celdas del Excel; la tabla de Windows necesita "\r\n"
+            fila.Cells[0].Value = r.Nombre.ReplaceLineEndings("\r\n");
             grid.Rows.Add(fila);
         }
 
@@ -470,12 +451,30 @@ public class ModuloMantenimiento : UserControl
     private void PintarCasilla(object? sender, DataGridViewCellPaintingEventArgs e)
     {
         if (e.Graphics == null) return;
-        if (e.RowIndex == -1 && e.ColumnIndex >= 0 && grid.Columns[e.ColumnIndex].Tag is DateTime mesCabecera)
+        if (e.ColumnIndex < 0) return;
+        if (e.RowIndex == -1 && grid.Columns[e.ColumnIndex].Tag is DateTime mesCabecera)
         {
             PintarCabeceraMes(e, mesCabecera);
             return;
         }
-        if (Casilla(e.RowIndex, e.ColumnIndex) is not var (requisito, mes)) return;
+        if (e.RowIndex >= 0 && grid.Rows[e.RowIndex].Tag is string)
+        {
+            // Título de elemento: solo el fondo; el texto, a todo lo ancho, en PintarTituloElemento
+            using (var fondoTitulo = new SolidBrush(Tema.CabeceraTabla))
+                e.Graphics.FillRectangle(fondoTitulo, e.CellBounds);
+            PintarLineas(e.Graphics, e.CellBounds, derecha: false);
+            e.Handled = true;
+            return;
+        }
+        if (Casilla(e.RowIndex, e.ColumnIndex) is not var (requisito, mes))
+        {
+            // La descripción y su cabecera: como siempre, con las mismas líneas que las casillas
+            e.Paint(e.CellBounds, DataGridViewPaintParts.Background | DataGridViewPaintParts.SelectionBackground
+                | DataGridViewPaintParts.ContentForeground);
+            PintarLineas(e.Graphics, e.CellBounds);
+            e.Handled = true;
+            return;
+        }
 
         var g = e.Graphics;
         var r = e.CellBounds;
@@ -495,11 +494,7 @@ public class ModuloMantenimiento : UserControl
 
         using (var relleno = new SolidBrush(fondo))
             g.FillRectangle(relleno, r);
-        using (var borde = new Pen(Tema.LineaTabla))
-        {
-            g.DrawLine(borde, r.Right - 1, r.Top, r.Right - 1, r.Bottom - 1);
-            g.DrawLine(borde, r.Left, r.Bottom - 1, r.Right - 1, r.Bottom - 1);
-        }
+        PintarLineas(g, r);
         TextRenderer.DrawText(g, texto, Tema.FuenteDestacada, r, colorTexto,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
@@ -524,6 +519,22 @@ public class ModuloMantenimiento : UserControl
         e.Handled = true;
     }
 
+    // Línea de abajo y, salvo en los títulos, la de la derecha
+    private static void PintarLineas(Graphics g, Rectangle r, bool derecha = true)
+    {
+        using var linea = new SolidBrush(LineaSuave);
+        g.FillRectangle(linea, r.Left, r.Bottom - 1, r.Width, 1);
+        if (derecha) g.FillRectangle(linea, r.Right - 1, r.Top, 1, r.Height);
+    }
+
+    private void PintarTituloElemento(object? sender, DataGridViewRowPostPaintEventArgs e)
+    {
+        if (grid.Rows[e.RowIndex].Tag is not string titulo) return;
+        var r = new Rectangle(e.RowBounds.X + 10, e.RowBounds.Y, e.RowBounds.Width - 20, e.RowBounds.Height - 1);
+        TextRenderer.DrawText(e.Graphics, titulo.ReplaceLineEndings(" "), Tema.FuentePequenaNegrita, r, Tema.Acento,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+    }
+
     // Nombre del mes y, debajo, la fecha de la inspección (la fila "Fecha:" de la hoja)
     private void PintarCabeceraMes(DataGridViewCellPaintingEventArgs e, DateTime mes)
     {
@@ -532,11 +543,7 @@ public class ModuloMantenimiento : UserControl
         bool actual = mes == MantenimientoServicio.PrimerDia(DateTime.Today);
         using (var fondo = new SolidBrush(actual ? Tema.AcentoSuave : Tema.CabeceraTabla))
             g.FillRectangle(fondo, r);
-        using (var borde = new Pen(Tema.LineaTabla))
-        {
-            g.DrawLine(borde, r.Right - 1, r.Top, r.Right - 1, r.Bottom - 1);
-            g.DrawLine(borde, r.Left, r.Bottom - 1, r.Right - 1, r.Bottom - 1);
-        }
+        PintarLineas(g, r);
         var color = actual ? Tema.Acento : Tema.Texto;
         var arriba = new Rectangle(r.X, r.Y + 4, r.Width, r.Height / 2 - 2);
         var abajo = new Rectangle(r.X, r.Y + r.Height / 2, r.Width, r.Height / 2 - 4);
