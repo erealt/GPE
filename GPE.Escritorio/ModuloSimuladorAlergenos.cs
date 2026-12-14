@@ -149,6 +149,10 @@ public class ModuloSimuladorAlergenos : UserControl
         gridMaterias.Dock = DockStyle.Fill;
         gridMaterias.ReadOnly = true;
         gridMaterias.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        // El texto largo baja de línea y la fila crece, en vez de cortarse con puntos
+        gridMaterias.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+        gridMaterias.RowTemplate.MinimumHeight = LogicalToDeviceUnits(32);
+        gridMaterias.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
         foreach (var (nombre, ancho) in new[] { ("CÓDIGO", 110), ("MATERIA PRIMA", 280), ("CONTIENE (SEGÚN SU FICHA)", 250), ("PUEDE CONTENER", 250) })
             gridMaterias.Columns[gridMaterias.Columns.Add(nombre, nombre)].FillWeight = ancho;
 
