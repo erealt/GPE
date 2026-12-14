@@ -10,7 +10,7 @@ public record Notificacion(string Clave, string Titulo, string Detalle, Action A
 public record SeccionNotificaciones(string Nombre, string Icono, List<Notificacion> Items,
     Action? MarcarTodas = null, bool EnEsquina = true);
 
-// Notificaciones que cada usuario ha dado por leídas desde "Marcar como leídas" (las acciones hechas desde la web
+// Notificaciones que cada usuario ha dado por leídas desde "Todo leído" (las acciones hechas desde la web
 // llevan su propio "visto" en la base de datos). Se guardan en este ordenador, en %APPDATA%\GPE; una notificación
 // con otra clave (un certificado con otra fecha, otro producto) vuelve a salir. Se olvidan a los 90 días.
 public static class NotificacionesVistas
@@ -123,6 +123,7 @@ public class FormNotificaciones : Form
 {
     private const int Ancho = 440;
     private static DateTime cerradaEn = DateTime.MinValue;
+    private readonly FlowLayoutPanel contenido;
 
     // Si se acaba de cerrar (al pulsar la campana con la lista abierta), no hay que volver a abrirla
     public static bool AcabaDeCerrarse => (DateTime.Now - cerradaEn).TotalMilliseconds < 300;
@@ -138,7 +139,7 @@ public class FormNotificaciones : Form
         Font = Tema.Fuente;
         Width = Ancho;
 
-        var contenido = new FlowLayoutPanel
+        contenido = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.TopDown,
@@ -159,33 +160,51 @@ public class FormNotificaciones : Form
         };
 
         var conItems = secciones.Where(s => s.Items.Count > 0).ToList();
-        if (conItems.Count == 0)
-        {
-            contenido.Controls.Add(new Label
-            {
-                Text = "No tienes notificaciones pendientes.",
-                Width = Ancho - 4,
-                Height = 80,
-                ForeColor = Tema.Suave,
-                TextAlign = ContentAlignment.MiddleCenter
-            });
-        }
+        if (conItems.Count == 0) PonerSinPendientes();
         foreach (var seccion in conItems)
         {
-            contenido.Controls.Add(CrearTitulo(seccion));
-            foreach (var n in seccion.Items)
-                contenido.Controls.Add(CrearFila(n));
+            var bloque = new List<Control>();
+            bloque.Add(CrearTitulo(seccion, bloque));
+            bloque.AddRange(seccion.Items.Select(CrearFila));
+            contenido.Controls.AddRange(bloque.ToArray());
         }
 
         Controls.Add(contenido);
         Controls.Add(cabecera);
 
-        // Alto según lo que haya, con tope
-        int alto = 44 + contenido.Controls.Cast<Control>().Sum(c => c.Height + c.Margin.Vertical) + 4;
-        Height = Math.Min(alto, 560);
+        AjustarAlto();
 
         Deactivate += (s, e) => Close();
         FormClosed += (s, e) => cerradaEn = DateTime.Now;
+    }
+
+    private void PonerSinPendientes() => contenido.Controls.Add(new Label
+    {
+        Text = "No tienes notificaciones pendientes.",
+        Width = Ancho - 4,
+        Height = 80,
+        ForeColor = Tema.Suave,
+        TextAlign = ContentAlignment.MiddleCenter
+    });
+
+    // Alto según lo que haya, con tope
+    private void AjustarAlto()
+    {
+        int alto = 44 + contenido.Controls.Cast<Control>().Sum(c => c.Height + c.Margin.Vertical) + 4;
+        Height = Math.Min(alto, 560);
+        Invalidate();
+    }
+
+    // Quita de la lista, sin cerrarla, un apartado que se acaba de dar por leído
+    private void Quitar(List<Control> bloque)
+    {
+        foreach (var c in bloque)
+        {
+            contenido.Controls.Remove(c);
+            c.Dispose();
+        }
+        if (contenido.Controls.Count == 0) PonerSinPendientes();
+        AjustarAlto();
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -195,7 +214,7 @@ public class FormNotificaciones : Form
         e.Graphics.DrawRectangle(borde, 0, 0, Width - 1, Height - 1);
     }
 
-    private Control CrearTitulo(SeccionNotificaciones seccion)
+    private Control CrearTitulo(SeccionNotificaciones seccion, List<Control> bloque)
     {
         var panel = new Panel
         {
@@ -219,7 +238,7 @@ public class FormNotificaciones : Form
         {
             var enlace = new LinkLabel
             {
-                Text = "Marcar como leídas",
+                Text = "Todo leído",
                 Dock = DockStyle.Right,
                 Width = 140,
                 TextAlign = ContentAlignment.MiddleRight,
@@ -228,8 +247,11 @@ public class FormNotificaciones : Form
             };
             enlace.LinkClicked += (s, e) =>
             {
-                Close();
                 seccion.MarcarTodas();
+                // Para que tampoco salgan si se vuelve a abrir antes de que termine de leerse de nuevo
+                seccion.Items.Clear();
+                // Después del clic: no se puede destruir el enlace mientras lo está atendiendo
+                BeginInvoke(() => Quitar(bloque));
             };
             panel.Controls.Add(enlace);
         }

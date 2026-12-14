@@ -153,7 +153,7 @@ public class FormPrincipal : Form
     }
 
     // Los apartados sin "visto" propio: se quitan las que el usuario ya dio por vistas y se les pone el enlace
-    // "Marcar como leídas", que las apunta
+    // "Todo leído", que las apunta
     private List<SeccionNotificaciones> SinLasVistas(List<SeccionNotificaciones> secciones)
     {
         if (Sesion.UsuarioActual is not { } usuario) return secciones;
