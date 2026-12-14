@@ -278,7 +278,7 @@ public class FormNuevaDevolucion : Form
     private Control CrearEncabezadoProductos()
     {
         var encabezado = PlantillaFilaProducto();
-        encabezado.BackColor = Tema.CabeceraTabla;
+        encabezado.BackColor = Tema.Lila;
 
         string[] titulos = { "PRODUCTO", "REFERENCIA", "CANTIDAD ESPERADA", "LOTE", "" };
         for (int i = 0; i < titulos.Length; i++)
@@ -289,7 +289,7 @@ public class FormNuevaDevolucion : Form
                 Dock = DockStyle.Fill,
                 Height = 40,
                 TextAlign = ContentAlignment.MiddleLeft,
-                ForeColor = Tema.Suave,
+                ForeColor = Color.White,
                 Font = Tema.FuenteEtiqueta
             }, i, 0);
         }

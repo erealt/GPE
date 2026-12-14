@@ -4,7 +4,7 @@ namespace GPE.Escritorio;
 // si gusta, se puede pasar a Componentes para el resto de pantallas.
 public static class EstiloProveedores
 {
-    public static readonly Color CabeceraTabla = Tema.Acento;
+    public static readonly Color CabeceraTabla = Tema.Lila;
     public static readonly Color FilaAlterna = Color.FromArgb(246, 247, 245);
     public static readonly Color FilaRaton = Color.FromArgb(240, 236, 255);
     public static readonly Color FilaElegida = Color.FromArgb(226, 216, 255);

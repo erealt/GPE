@@ -582,7 +582,7 @@ public class GraficaBarras : Control
                 TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
             int largo = Math.Clamp((int)(anchoBarras * (barra.Valor / (double)maximo)), 3, anchoBarras);
-            Color color = barra.Apagada ? Tema.Borde : Tema.Acento;
+            Color color = barra.Apagada ? Tema.Borde : Tema.LilaOscuro;
             if (apagada) color = Color.FromArgb(70, color);
             using (var relleno = new SolidBrush(color))
                 g.FillRectangle(relleno, inicioBarra, y + 7, largo, AltoBarra - 14);

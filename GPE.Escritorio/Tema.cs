@@ -13,6 +13,8 @@ public static class Tema
     public static readonly Color Fondo = Color.FromArgb(245, 246, 244);
     public static readonly Color Acento = Color.FromArgb(89, 0, 246);
     public static readonly Color AcentoSuave = Color.FromArgb(240, 236, 255);
+    public static readonly Color Lila = Color.FromArgb(169, 123, 255);   // fondo de botones, pestañas elegidas y cabeceras
+    public static readonly Color LilaOscuro = Color.FromArgb(140, 85, 200);    // barras y líneas de los gráficos
     public static readonly Color Texto = Color.FromArgb(20, 35, 30);
     public static readonly Color Suave = Color.FromArgb(110, 120, 115);
     public static readonly Color Borde = Color.FromArgb(200, 205, 200);
@@ -133,22 +135,24 @@ public static class Tema
         _ => (Color.FromArgb(236, 238, 236), Color.FromArgb(90, 100, 95))
     };
 
-    public static Button BotonPrincipal(string texto, int ancho)
+    // fondo: solo si la pantalla no lleva el lila
+    public static Button BotonPrincipal(string texto, int ancho, Color? fondo = null)
     {
+        var color = fondo ?? Lila;
         var boton = new Button
         {
             Text = texto,
             Size = new Size(ancho, 40),
             FlatStyle = FlatStyle.Flat,
             FlatAppearance = { BorderSize = 0 },
-            BackColor = Acento,
+            BackColor = color,
             ForeColor = Color.White,
             Font = FuenteNegrita,
             Cursor = Cursors.Hand
         };
     
         boton.EnabledChanged += (s, e) =>
-            boton.BackColor = boton.Enabled ? Acento : Color.FromArgb(205, 190, 250);
+            boton.BackColor = boton.Enabled ? color : Color.FromArgb(205, 190, 250);
         return boton;
     }
 

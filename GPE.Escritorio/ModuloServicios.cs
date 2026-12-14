@@ -139,7 +139,7 @@ public class ModuloServicios : UserControl
         for (int i = 0; i < botonesPestana.Count; i++)
         {
             bool esta = i == numero;
-            botonesPestana[i].BackColor = esta ? Tema.Acento : Color.White;
+            botonesPestana[i].BackColor = esta ? Tema.Lila : Color.White;
             botonesPestana[i].ForeColor = esta ? Color.White : Tema.Texto;
         }
         btnNuevo.Text = pestana.Nuevo;

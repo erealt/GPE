@@ -32,7 +32,7 @@ public class ModuloRutinaCalidad : UserControl
     private readonly Label lblRonda = new();
     private readonly Label lblProgreso = new();
     private readonly DataGridView grid = new();
-    private readonly Button btnGuardar = Tema.BotonPrincipal("Guardar ronda", 170);
+    private readonly Button btnGuardar = Tema.BotonPrincipal("Guardar ronda", 170, Tema.Acento);
     private readonly FlowLayoutPanel pestanasRevision = new();
     private readonly Button btnNuevaRevision = Tema.BotonSecundario("+ Nueva revisión", 160);
     private readonly ToolTip ayuda = new();
@@ -98,7 +98,7 @@ public class ModuloRutinaCalidad : UserControl
     private TableLayoutPanel layout = null!;
     private bool pantallaCompleta;
     private readonly Button btnPantallaCompleta = Tema.BotonSecundario("⛶  Pantalla completa", 190);
-    private readonly Button btnGuardarCompacto = Tema.BotonPrincipal("Guardar", 120);
+    private readonly Button btnGuardarCompacto = Tema.BotonPrincipal("Guardar", 120, Tema.Acento);
     private readonly Label lblRondaCompacta = new();
     private const int AltoFilaNormal = 32, AltoFilaMinimo = 14, AltoFilaComoda = 20, AltoFilaMaximo = 48;
     private float escalaAlto = 1f;
@@ -552,6 +552,7 @@ public class ModuloRutinaCalidad : UserControl
     private Control ConfigurarGridObservaciones()
     {
         Componentes.EstiloTabla(gridObservaciones, altoFila: 48);
+        Componentes.CabeceraGris(gridObservaciones);
         gridObservaciones.Dock = DockStyle.Top;
         gridObservaciones.ScrollBars = ScrollBars.None;   // crece con las filas; desplaza la página
         gridObservaciones.AllowUserToDeleteRows = true;
@@ -781,6 +782,7 @@ public class ModuloRutinaCalidad : UserControl
     private Control ConfigurarGrid()
     {
         Componentes.EstiloTabla(grid, altoFila: 32);
+        Componentes.CabeceraGris(grid);
         grid.Dock = DockStyle.Fill;
         grid.CellBorderStyle = DataGridViewCellBorderStyle.Single;
         grid.GridColor = Tema.LineaTabla;

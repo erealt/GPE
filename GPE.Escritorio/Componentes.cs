@@ -209,7 +209,7 @@ public static class Componentes
         return rejilla;
     }
 
-    // Aspecto común de las tablas: sin bordes, cabecera gris y una línea entre filas.
+    // Aspecto común de las tablas: sin bordes, cabecera lila y una línea entre filas.
     public static void EstiloTabla(DataGridView grid, int altoFila = 40)
     {
         grid.BackgroundColor = Color.White;
@@ -229,16 +229,24 @@ public static class Componentes
         grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
         grid.ColumnHeadersHeight = 40;
         var cabecera = grid.ColumnHeadersDefaultCellStyle;
-        cabecera.BackColor = Tema.CabeceraTabla;
-        cabecera.SelectionBackColor = Tema.CabeceraTabla;
-        cabecera.ForeColor = Tema.Suave;
-        cabecera.SelectionForeColor = Tema.Suave;
+        cabecera.BackColor = Tema.Lila;
+        cabecera.SelectionBackColor = Tema.Lila;
+        cabecera.ForeColor = Color.White;
+        cabecera.SelectionForeColor = Color.White;
         cabecera.Font = Tema.FuenteEtiqueta;
 
         grid.DefaultCellStyle.ForeColor = Tema.Texto;
         grid.DefaultCellStyle.SelectionBackColor = Color.White;
         grid.DefaultCellStyle.SelectionForeColor = Tema.Texto;
         grid.DefaultCellStyle.Padding = new Padding(6, 0, 6, 0);
+    }
+
+    // Cabecera gris, para las tablas de la rutina de calidad
+    public static void CabeceraGris(DataGridView grid)
+    {
+        var cabecera = grid.ColumnHeadersDefaultCellStyle;
+        cabecera.BackColor = cabecera.SelectionBackColor = Tema.CabeceraTabla;
+        cabecera.ForeColor = cabecera.SelectionForeColor = Tema.Suave;
     }
 
     // Tabla sin scroll propio dentro de una página que ya lo tiene: mide lo que sus filas

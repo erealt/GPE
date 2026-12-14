@@ -348,7 +348,7 @@ public class FormDeca : Form
     private static Control EncabezadoPalets()
     {
         var encabezado = PlantillaFilaPalet();
-        encabezado.BackColor = Tema.CabeceraTabla;
+        encabezado.BackColor = Tema.Lila;
 
         string[] titulos = { "PALET", "PESO (KG)", "Nº DE CAJAS", "", "" };
         for (int i = 0; i < titulos.Length; i++)
@@ -360,7 +360,7 @@ public class FormDeca : Form
                 Height = 36,
                 Padding = new Padding(i == 0 ? 10 : 0, 0, 0, 0),
                 TextAlign = ContentAlignment.MiddleLeft,
-                ForeColor = Tema.Suave,
+                ForeColor = Color.White,
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold)
             }, i, 0);
         }

@@ -190,7 +190,7 @@ public class FormAguaGrafica : Form
             .OrderBy(g => orden.IndexOf(g.Key) is int i && i >= 0 ? i : int.MaxValue)
             .Select((g, i) => new GraficaCloro.Serie(
                 g.First().Toma.Nombre,
-                punto == null ? GraficaCloro.ColorSerie(i) : Tema.Acento,
+                punto == null ? GraficaCloro.ColorSerie(i) : Tema.LilaOscuro,
                 g.Select(c => new GraficaCloro.Medida(c.Control.Fecha, c.Control.Cloro!.Value,
                     AguaServicio.FueraDeRango(c.Control.Cloro, c.Toma), c.Control.Hora)).ToList()))
             .ToList();
@@ -236,8 +236,8 @@ public class GraficaCloro : Control
     // Colores de las líneas; ninguno es rojo, que es el de "fuera del límite"
     private static readonly Color[] Colores =
     {
-        Color.FromArgb(89, 0, 246), Color.FromArgb(0, 130, 160), Color.FromArgb(220, 130, 0), Color.FromArgb(40, 150, 70),
-        Color.FromArgb(150, 60, 170), Color.FromArgb(90, 110, 130), Color.FromArgb(0, 90, 200), Color.FromArgb(160, 120, 40),
+        Tema.LilaOscuro, Color.FromArgb(0, 130, 160), Color.FromArgb(220, 130, 0), Color.FromArgb(40, 150, 70),
+        Color.FromArgb(200, 40, 140), Color.FromArgb(90, 110, 130), Color.FromArgb(0, 90, 200), Color.FromArgb(160, 120, 40),
         Color.FromArgb(0, 160, 130), Color.FromArgb(200, 80, 150), Color.FromArgb(60, 60, 60)
     };
     public static Color ColorSerie(int i) => Colores[i % Colores.Length];

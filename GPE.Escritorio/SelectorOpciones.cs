@@ -94,7 +94,7 @@ public class SelectorOpciones : FlowLayoutPanel
         boton.Tag = opcion;
         boton.FlatStyle = FlatStyle.Flat;
         boton.FlatAppearance.BorderColor = Tema.Borde;
-        boton.FlatAppearance.CheckedBackColor = Tema.Acento;
+        boton.FlatAppearance.CheckedBackColor = Tema.Lila;
         boton.TextAlign = ContentAlignment.MiddleCenter;
         // Ancho medido a mano con la letra en negrita (la de marcado, la más ancha): con AutoSize
         // no cuenta bien el relleno y la última palabra pasa a una línea que no se ve
@@ -110,10 +110,10 @@ public class SelectorOpciones : FlowLayoutPanel
 
     private static void Pintar(ButtonBase boton, bool marcado)
     {
-        boton.BackColor = marcado ? Tema.Acento : Color.White;
+        boton.BackColor = marcado ? Tema.Lila : Color.White;
         boton.ForeColor = marcado ? Color.White : Tema.Texto;
         boton.Font = Tema.FuenteDeOpcion(marcado);
-        boton.FlatAppearance.BorderColor = marcado ? Tema.Acento : Tema.Borde;
-        boton.FlatAppearance.MouseOverBackColor = marcado ? Tema.Acento : Tema.AcentoSuave;
+        boton.FlatAppearance.BorderColor = marcado ? Tema.Lila : Tema.Borde;
+        boton.FlatAppearance.MouseOverBackColor = marcado ? Tema.Lila : Tema.AcentoSuave;
     }
 }

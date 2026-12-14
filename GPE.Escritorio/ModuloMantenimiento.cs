@@ -450,20 +450,19 @@ public class ModuloMantenimiento : UserControl
         var g = e.Graphics!;
         var r = e.CellBounds;
         bool actual = mes == MantenimientoServicio.PrimerDia(DateTime.Today);
-        using (var fondo = new SolidBrush(actual ? Tema.AcentoSuave : Tema.CabeceraTabla))
+        using (var fondo = new SolidBrush(actual ? Tema.Acento : Tema.Lila))
             g.FillRectangle(fondo, r);
         using (var borde = new Pen(Tema.LineaTabla))
         {
             g.DrawLine(borde, r.Right - 1, r.Top, r.Right - 1, r.Bottom - 1);
             g.DrawLine(borde, r.Left, r.Bottom - 1, r.Right - 1, r.Bottom - 1);
         }
-        var color = actual ? Tema.Acento : Tema.Texto;
         var arriba = new Rectangle(r.X, r.Y + 4, r.Width, r.Height / 2 - 2);
         var abajo = new Rectangle(r.X, r.Y + r.Height / 2, r.Width, r.Height / 2 - 4);
-        TextRenderer.DrawText(g, NombreMes(mes), Tema.FuenteEtiqueta, arriba, color,
+        TextRenderer.DrawText(g, NombreMes(mes), Tema.FuenteEtiqueta, arriba, Color.White,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.Bottom);
         string fecha = inspecciones.TryGetValue(mes, out var inspeccion) ? inspeccion.Fecha.ToString("dd/MM") : "";
-        TextRenderer.DrawText(g, fecha, Tema.FuenteNota, abajo, Tema.Suave,
+        TextRenderer.DrawText(g, fecha, Tema.FuenteNota, abajo, Color.White,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.Top);
         e.Handled = true;
     }

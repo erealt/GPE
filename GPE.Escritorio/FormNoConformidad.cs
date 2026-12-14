@@ -353,7 +353,7 @@ public class FormNoConformidad : Form
                 Text = TipoRegistro.Nombre(tipo),
                 Appearance = Appearance.Button,
                 FlatStyle = FlatStyle.Flat,
-                FlatAppearance = { BorderColor = Tema.Borde, CheckedBackColor = Tema.Acento },
+                FlatAppearance = { BorderColor = Tema.Borde, CheckedBackColor = Tema.Lila },
                 TextAlign = ContentAlignment.MiddleCenter,
                 Size = new Size(165, 34),
                 Margin = new Padding(0, 0, 6, 0),
@@ -373,11 +373,11 @@ public class FormNoConformidad : Form
 
     private static void PintarBotonTipo(RadioButton boton)
     {
-        boton.BackColor = boton.Checked ? Tema.Acento : Color.White;
+        boton.BackColor = boton.Checked ? Tema.Lila : Color.White;
         boton.ForeColor = boton.Checked ? Color.White : Tema.Texto;
         boton.Font = Tema.FuenteDeOpcion(boton.Checked);
-        boton.FlatAppearance.BorderColor = boton.Checked ? Tema.Acento : Tema.Borde;
-        boton.FlatAppearance.MouseOverBackColor = boton.Checked ? Tema.Acento : Tema.AcentoSuave;
+        boton.FlatAppearance.BorderColor = boton.Checked ? Tema.Lila : Tema.Borde;
+        boton.FlatAppearance.MouseOverBackColor = boton.Checked ? Tema.Lila : Tema.AcentoSuave;
     }
 
     private static void Multilinea(TextBox texto, int alto, string ayuda)

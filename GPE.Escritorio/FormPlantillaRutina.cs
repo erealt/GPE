@@ -78,7 +78,7 @@ public class FormPlantillaRutina : Form
         layout.Controls.Add(CrearPestanasPlanta(), 0, 2);
         layout.Controls.Add(ConfigurarGrid(), 0, 3);
 
-        var btnGuardar = Tema.BotonPrincipal("Guardar plantilla", 180);
+        var btnGuardar = Tema.BotonPrincipal("Guardar plantilla", 180, Tema.Acento);
         btnGuardar.Click += (s, e) => Guardar();
         var btnCancelar = Tema.BotonSecundario("Cancelar", 130);
         btnCancelar.DialogResult = DialogResult.Cancel;
@@ -100,6 +100,7 @@ public class FormPlantillaRutina : Form
     private Control ConfigurarGrid()
     {
         Componentes.EstiloTabla(grid, altoFila: 30);
+        Componentes.CabeceraGris(grid);
         grid.Dock = DockStyle.Fill;
         grid.ReadOnly = true;
         grid.CellBorderStyle = DataGridViewCellBorderStyle.Single;
