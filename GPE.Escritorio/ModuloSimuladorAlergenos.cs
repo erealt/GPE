@@ -22,11 +22,9 @@ public class ModuloSimuladorAlergenos : UserControl
     private readonly Label lblProducto = new();
     private readonly Label lblContiene = new();
     private readonly Label lblPuede = new();
-    private readonly FlowLayoutPanel pnlContiene = new();
-    private readonly FlowLayoutPanel pnlPuede = new();
-    private readonly FranjaAviso franjaAviso = new();
+    private readonly Label lblAviso = new();
+    private readonly DataGridView gridAlergenos = new();
     private readonly DataGridView gridMaterias = new();
-    private readonly ToolTip ayuda = new() { AutoPopDelay = 30000, InitialDelay = 200 };
     public ModuloSimuladorAlergenos()
     {
         Dock = DockStyle.Fill;
@@ -45,7 +43,7 @@ public class ModuloSimuladorAlergenos : UserControl
         contenido.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var cabecera = Componentes.Cabecera("CALIDAD", "Simulador de alérgenos",
-            "Elige un producto y la línea donde se fabrica. Deja el ratón sobre un alérgeno para ver por qué sale. Es una orientación: la etiqueta la valida calidad.");
+            "Elige un producto y la línea donde se fabrica. Es una orientación: la etiqueta la valida calidad.");
         contenido.Controls.Add(cabecera, 0, 0);
         contenido.SetColumnSpan(cabecera, 2);
         contenido.Controls.Add(CrearProductos(), 0, 1);
@@ -66,49 +64,25 @@ public class ModuloSimuladorAlergenos : UserControl
 
         lstProductos.Dock = DockStyle.Fill;
         lstProductos.IntegralHeight = false;
+        lstProductos.HorizontalScrollbar = true;
         lstProductos.BorderStyle = BorderStyle.None;
-        lstProductos.DrawMode = DrawMode.OwnerDrawFixed;
-        lstProductos.ItemHeight = LogicalToDeviceUnits(48);
-        lstProductos.DrawItem += PintarProducto;
         lstProductos.SelectedIndexChanged += (s, e) => ElegirProducto();
         panel.Controls.Add(txtBuscar, 0, 0);
         panel.Controls.Add(lstProductos, 0, 1);
         return panel;
     }
 
-    // Cada producto en dos líneas: el nombre y debajo el código
-    private void PintarProducto(object? sender, DrawItemEventArgs e)
-    {
-        if (e.Index < 0 || lstProductos.Items[e.Index] is not RecetaTenDB producto) return;
-        bool elegido = (e.State & DrawItemState.Selected) != 0;
-
-        using (var fondo = new SolidBrush(elegido ? Tema.AcentoSuave : Color.White))
-            e.Graphics.FillRectangle(fondo, e.Bounds);
-        if (elegido)
-            using (var raya = new SolidBrush(Tema.Acento))
-                e.Graphics.FillRectangle(raya, e.Bounds.X, e.Bounds.Y, LogicalToDeviceUnits(4), e.Bounds.Height);
-
-        var texto = new Rectangle(e.Bounds.X + LogicalToDeviceUnits(12), e.Bounds.Y + LogicalToDeviceUnits(5),
-            e.Bounds.Width - LogicalToDeviceUnits(16), LogicalToDeviceUnits(20));
-        const TextFormatFlags opciones = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-        TextRenderer.DrawText(e.Graphics, producto.Descripcion, elegido ? Tema.FuenteNegrita : Tema.Fuente, texto,
-            elegido ? Tema.Acento : Tema.Texto, opciones);
-        texto.Y += texto.Height;
-        TextRenderer.DrawText(e.Graphics, producto.Codigo, Tema.FuenteNota, texto, Tema.Suave, opciones);
-
-        using var linea = new Pen(Tema.Linea);
-        e.Graphics.DrawLine(linea, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
-    }
-
     private Control CrearResultado()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(25, 18, 25, 15), Margin = new Padding(0), RowCount = 8 };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(20, 15, 20, 15), Margin = new Padding(0), RowCount = 7 };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (int i = 0; i < 7; i++)
+        for (int i = 0; i < 4; i++)
             panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
+        panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
 
-        var barra = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = new Padding(0, 0, 0, 6) };
+        var barra = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = new Padding(0) };
         cmbLinea.DropDownStyle = ComboBoxStyle.DropDownList;
         cmbLinea.Width = 230;
         cmbLinea.SelectedIndexChanged += (s, e) => Simular();
@@ -118,55 +92,51 @@ public class ModuloSimuladorAlergenos : UserControl
         barra.Controls.Add(Componentes.CampoFiltro("Fabricado en", cmbLinea));
         barra.Controls.Add(btnLineas);
 
-        lblProducto.Font = Tema.FuenteTituloVentana;
-        lblProducto.ForeColor = Tema.Texto;
-        lblContiene.Text = "CONTIENE";
-        lblContiene.ForeColor = Tema.Error;
-        lblPuede.Text = "PUEDE CONTENER";
-        lblPuede.ForeColor = Tema.Aviso;
-        foreach (var etiqueta in new[] { lblProducto, lblContiene, lblPuede })
+        foreach (var (etiqueta, fuente) in new[] { (lblProducto, Tema.FuenteApartado), (lblContiene, Tema.FuenteAviso), (lblPuede, Tema.FuenteAviso), (lblAviso, Tema.Fuente) })
         {
             etiqueta.AutoSize = true;
-            etiqueta.Margin = new Padding(0, 6, 0, 8);
+            etiqueta.Font = fuente;
+            etiqueta.Margin = new Padding(0, 0, 0, 8);
         }
-        lblContiene.Font = lblPuede.Font = Tema.FuenteAviso;
+        lblContiene.ForeColor = Tema.Error;
+        lblPuede.ForeColor = Tema.Aviso;
+        lblAviso.ForeColor = Tema.Aviso;
+        lblAviso.BackColor = Tema.AvisoFondo;
+        lblAviso.Padding = new Padding(8);
+        lblAviso.Visible = false;
 
-        foreach (var zona in new[] { pnlContiene, pnlPuede })
-        {
-            zona.AutoSize = true;
-            zona.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            zona.Margin = new Padding(0);
-        }
-        franjaAviso.Margin = new Padding(0, 4, 0, 12);
-
-        Componentes.EstiloTabla(gridMaterias, altoFila: 32);
-        gridMaterias.Dock = DockStyle.Fill;
-        gridMaterias.ReadOnly = true;
-        gridMaterias.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        foreach (var (nombre, ancho) in new[] { ("CÓDIGO", 110), ("MATERIA PRIMA", 280), ("CONTIENE (SEGÚN SU FICHA)", 250), ("PUEDE CONTENER", 250) })
-            gridMaterias.Columns[gridMaterias.Columns.Add(nombre, nombre)].FillWeight = ancho;
+        Tabla(gridAlergenos, ("ALÉRGENO", 220), ("", 150), ("POR QUÉ", 500));
+        Tabla(gridMaterias, ("CÓDIGO", 110), ("MATERIA PRIMA", 280), ("CONTIENE (SEGÚN SU FICHA)", 250), ("PUEDE CONTENER", 250));
 
         panel.Controls.Add(barra, 0, 0);
         panel.Controls.Add(lblProducto, 0, 1);
         panel.Controls.Add(lblContiene, 0, 2);
-        panel.Controls.Add(pnlContiene, 0, 3);
-        panel.Controls.Add(lblPuede, 0, 4);
-        panel.Controls.Add(pnlPuede, 0, 5);
-        panel.Controls.Add(franjaAviso, 0, 6);
-        panel.Controls.Add(gridMaterias, 0, 7);
+        panel.Controls.Add(lblPuede, 0, 3);
+        panel.Controls.Add(gridAlergenos, 0, 4);
+        panel.Controls.Add(lblAviso, 0, 5);
+        panel.Controls.Add(gridMaterias, 0, 6);
 
-        // Con muchas tarjetas en una pantalla pequeña, se baja con la rueda en vez de aplastar la tabla
-        panel.AutoScroll = true;
-        gridMaterias.MinimumSize = new Size(0, LogicalToDeviceUnits(180));
-
-        // Textos y tarjetas bajan de línea en vez de salirse por la derecha
+        // Los textos largos bajan de línea en vez de salirse por la derecha
         panel.SizeChanged += (s, e) =>
         {
-            int ancho = panel.ClientSize.Width - panel.Padding.Horizontal;
-            foreach (Control c in new Control[] { lblProducto, pnlContiene, pnlPuede, franjaAviso })
-                c.MaximumSize = new Size(ancho, 0);
+            foreach (var etiqueta in new[] { lblProducto, lblContiene, lblPuede, lblAviso })
+                etiqueta.MaximumSize = new Size(panel.ClientSize.Width - panel.Padding.Horizontal, 0);
         };
         return panel;
+    }
+
+    private static void Tabla(DataGridView grid, params (string Nombre, int Ancho)[] columnas)
+    {
+        Componentes.EstiloTabla(grid, altoFila: 32);
+        grid.Dock = DockStyle.Fill;
+        grid.ReadOnly = true;
+        grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        grid.ShowCellToolTips = true;
+        foreach (var (nombre, ancho) in columnas)
+        {
+            int i = grid.Columns.Add(nombre, nombre);
+            grid.Columns[i].FillWeight = ancho;
+        }
     }
     private void CargarDatos()
     {
@@ -239,38 +209,47 @@ public class ModuloSimuladorAlergenos : UserControl
     {
         if (cargando || simulador == null) return;
 
-        Vaciar(pnlContiene);
-        Vaciar(pnlPuede);
-        ayuda.RemoveAll();
+        gridAlergenos.Rows.Clear();
         gridMaterias.Rows.Clear();
-
-        var producto = lstProductos.SelectedItem as RecetaTenDB;
-        foreach (Control c in new Control[] { lblContiene, lblPuede, pnlContiene, pnlPuede, gridMaterias })
-            c.Visible = producto != null;
-        if (producto == null)
+        lblAviso.Visible = false;
+        if (lstProductos.SelectedItem is not RecetaTenDB producto)
         {
-            lblProducto.Text = "🔍  Elige un producto de la lista";
-            franjaAviso.Poner("", Color.White, Tema.Texto);
+            lblProducto.Text = "Elige un producto de la lista.";
+            lblContiene.Text = lblPuede.Text = "";
             return;
         }
 
         var linea = cmbLinea.SelectedItem is LineaTenDB l && l != SinLinea ? l : null;
         var resultado = simulador.Simular(producto, linea, linea == null ? Array.Empty<string>() : deLineas[linea.Numero]);
+
         lblProducto.Text = producto.Descripcion;
+        string Nombres(bool contiene)
+        {
+            var nombres = resultado.Alergenos.Where(a => a.Contiene == contiene).Select(a => a.Nombre).ToList();
+            return nombres.Count == 0 ? "—" : string.Join(", ", nombres);
+        }
+        lblContiene.Text = "CONTIENE:  " + Nombres(true);
+        lblPuede.Text = "PUEDE CONTENER:  " + Nombres(false);
 
         // Lo que falta se avisa: sin esto un producto a medias parecería que no lleva alérgenos
         var avisos = new List<string>();
         int sinDatos = resultado.Materias.Count(m => m.SinDatos);
         if (sinDatos > 0)
-            avisos.Add($"⚠  Resultado incompleto: solo hay datos de {resultado.Materias.Count - sinDatos} de {resultado.Materias.Count} materias primas.");
+            avisos.Add($"⚠ Resultado incompleto: {sinDatos} de {resultado.Materias.Count} materias primas no tienen los alérgenos rellenos en la ficha del proveedor.");
         if (linea == null)
-            avisos.Add("⚠  Sin línea elegida: no se cuentan los alérgenos de ninguna línea.");
+            avisos.Add("⚠ Sin línea elegida: no se cuentan los alérgenos de ninguna línea.");
         else if (!deLineas[linea.Numero].Any())
-            avisos.Add($"⚠  {linea.Nombre} no tiene alérgenos marcados todavía.");
-        franjaAviso.Poner(string.Join(Environment.NewLine, avisos), Tema.AvisoFondo, Tema.Aviso);
+            avisos.Add($"⚠ {linea.Nombre} no tiene alérgenos marcados todavía.");
+        lblAviso.Text = string.Join(Environment.NewLine, avisos);
+        lblAviso.Visible = avisos.Count > 0;
 
-        Llenar(pnlContiene, resultado.Alergenos.Where(a => a.Contiene), sinDatos > 0);
-        Llenar(pnlPuede, resultado.Alergenos.Where(a => !a.Contiene), sinDatos > 0);
+        foreach (var a in resultado.Alergenos)
+        {
+            string motivos = string.Join(";  ", a.Motivos);
+            int i = gridAlergenos.Rows.Add(a.Nombre, a.Contiene ? "Contiene" : "Puede contener", motivos);
+            gridAlergenos.Rows[i].Cells[1].Style.ForeColor = a.Contiene ? Tema.Error : Tema.Aviso;
+            gridAlergenos.Rows[i].Cells[2].ToolTipText = string.Join(Environment.NewLine, a.Motivos);
+        }
 
         foreach (var m in resultado.Materias)
         {
@@ -279,32 +258,9 @@ public class ModuloSimuladorAlergenos : UserControl
             if (m.SinDatos)
                 gridMaterias.Rows[i].DefaultCellStyle.BackColor = Tema.AvisoFondo;
         }
+
+        gridAlergenos.ClearSelection();
         gridMaterias.ClearSelection();
-    }
-
-    private static void Vaciar(Control zona)
-    {
-        foreach (var control in zona.Controls.Cast<Control>().ToArray())
-            control.Dispose();
-    }
-
-    // Una tarjeta por alérgeno; si no hay ninguno se dice, sin darlo por seguro cuando faltan datos
-    private void Llenar(FlowLayoutPanel zona, IEnumerable<AlergenoSimulado> alergenos, bool incompleto)
-    {
-        foreach (var a in alergenos)
-        {
-            var tarjeta = new TarjetaAlergeno(a.Nombre, a.Contiene);
-            ayuda.SetToolTip(tarjeta, a.Nombre + " por:" + Environment.NewLine + "• " + string.Join(Environment.NewLine + "• ", a.Motivos));
-            zona.Controls.Add(tarjeta);
-        }
-        if (zona.Controls.Count == 0)
-            zona.Controls.Add(new Label
-            {
-                Text = incompleto ? "Ninguno entre los datos que hay" : "Ninguno",
-                AutoSize = true,
-                ForeColor = Tema.Suave,
-                Margin = new Padding(0, 0, 0, 12)
-            });
     }
     private void EditarLineas()
     {
