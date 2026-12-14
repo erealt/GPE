@@ -28,8 +28,8 @@ public class BotonZona : Control
         Cursor = Cursors.Hand;
         var fuente = subrayado ? Tema.FuenteDestacada : Tema.FuenteOpcionElegida;
         int ancho = TextRenderer.MeasureText(texto, fuente).Width;
-        Size = subrayado ? new Size(ancho + 16, 40) : new Size(ancho + 28, 34);
-        Margin = subrayado ? new Padding(0, 0, 24, 0) : new Padding(0, 0, 8, 8);
+        Size = subrayado ? new Size(ancho + 16, 40) : new Size(ancho + 24, 30);
+        Margin = subrayado ? new Padding(0, 0, 24, 0) : new Padding(0, 0, 6, 6);
     }
 
     protected override void OnMouseEnter(EventArgs e) { encima = true; Invalidate(); base.OnMouseEnter(e); }
