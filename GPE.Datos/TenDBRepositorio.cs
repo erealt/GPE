@@ -14,8 +14,9 @@ public record ProductoTenDB(string Codigo, string Descripcion)
 // Producto pedido por primera vez a un proveedor (Nº = Código del proveedor en TenDB)
 public record ProductoNuevoTenDB(int NumeroProveedor, string NombreProveedor, string Codigo, string Descripcion);
 
-// Receta de un producto. Linea es la sección de TenDB donde se fabrica (0: sin poner)
-public record RecetaTenDB(int Id, int Producto, string Codigo, string Descripcion, int Linea, bool PorDefecto, bool Activa)
+// Receta de un producto. Linea es la sección de TenDB donde se fabrica (0: sin poner) y Almacen es el almacén
+// donde entra lo fabricado, que dice en qué fábrica se hace (1: Central; 2: Aparadoras)
+public record RecetaTenDB(int Id, int Producto, string Codigo, string Descripcion, int Linea, bool PorDefecto, bool Activa, int Almacen)
 {
     public override string ToString() => $"{Codigo}  ·  {Descripcion}";
 }
@@ -125,7 +126,7 @@ public class TenDBRepositorio
         const string sql = @"
             SELECT f.IdNumero, f.Producto, LTRIM(RTRIM(ISNULL(p.Codigo, ''))), LTRIM(RTRIM(ISNULL(p.Descripcion, ''))),
                    ISNULL(f.Seccion, 0), CAST(CASE WHEN f.PlantillaDefecto <> 0 THEN 1 ELSE 0 END AS BIT),
-                   CAST(CASE WHEN f.tenBloqueado = 0 AND p.tenBloqueado = 0 THEN 1 ELSE 0 END AS BIT)
+                   CAST(CASE WHEN f.tenBloqueado = 0 AND p.tenBloqueado = 0 THEN 1 ELSE 0 END AS BIT), ISNULL(f.AlmacenEntrada, 0)
             FROM dbo.tblProductosPlantillasFabricacion f
             JOIN dbo.tblProductos p ON p.IdEmpresa = f.IdEmpresa AND p.IdNumero = f.Producto
             WHERE f.IdEmpresa = @empresa;
@@ -150,7 +151,7 @@ public class TenDBRepositorio
         var recetas = new List<RecetaTenDB>();
         while (lector.Read())
             recetas.Add(new RecetaTenDB(Convert.ToInt32(lector[0]), Convert.ToInt32(lector[1]), lector.GetString(2),
-                lector.GetString(3), Convert.ToInt32(lector[4]), lector.GetBoolean(5), lector.GetBoolean(6)));
+                lector.GetString(3), Convert.ToInt32(lector[4]), lector.GetBoolean(5), lector.GetBoolean(6), Convert.ToInt32(lector[7])));
 
         lector.NextResult();
         var ingredientes = new List<(int Receta, IngredienteTenDB Ingrediente)>();

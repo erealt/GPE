@@ -16,6 +16,11 @@ public record ResultadoAlergenos(List<AlergenoSimulado> Alergenos, List<MateriaS
 
 // Simulador de alérgenos: los de las materias primas de la receta más los de la línea donde se fabrica.
 // Es una orientación: no sustituye a la etiqueta que valida calidad.
+public record Fabrica(int Almacen, string Nombre)
+{
+    public override string ToString() => Nombre;
+}
+
 public class SimuladorAlergenos
 {
     private const string FrutosSinConcretar = "Frutos de cáscara (sin concretar)";
@@ -77,12 +82,16 @@ public class SimuladorAlergenos
 
     public static IEnumerable<string> Lista => Conocidos.Select(a => a.Nombre);
 
+    // Las dos fábricas, por el almacén de entrada de la receta; la primera es la que sale al abrir
+    public static readonly IReadOnlyList<Fabrica> Fabricas = new[] { new Fabrica(1, "Central"), new Fabrica(2, "Aparadoras") };
+
     private readonly RecetasTenDB datos;
     private readonly Dictionary<int, RecetaTenDB> porId;
     private readonly Dictionary<int, RecetaTenDB> porProducto;
     private readonly ILookup<string, AlergenosMateria> fichas;
 
-    // Productos que se pueden simular: cada uno con su receta (la marcada por defecto o, si no, la última)
+    // Productos que se pueden simular en cada fábrica: cada uno con su receta (la marcada por defecto o, si no,
+    // la última). Las sub-recetas se desglosan aunque sean de la otra fábrica.
     public List<RecetaTenDB> Productos { get; }
     public List<LineaTenDB> Lineas { get; }
 
@@ -94,14 +103,18 @@ public class SimuladorAlergenos
         porId = datos.Recetas.ToDictionary(r => r.Id);
         porProducto = datos.Recetas.Where(r => r.Activa)
             .GroupBy(r => r.Producto)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.PorDefecto).ThenByDescending(r => r.Id).First());
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.Almacen == Fabricas[0].Almacen)
+                .ThenByDescending(r => r.PorDefecto).ThenByDescending(r => r.Id).First());
         fichas = materias.ToLookup(m => m.Codigo, StringComparer.OrdinalIgnoreCase);
 
-        Productos = porProducto.Values.Where(r => datos.Ingredientes[r.Id].Any())
+        Productos = datos.Recetas.Where(r => r.Activa)
+            .GroupBy(r => (r.Producto, r.Almacen))
+            .Select(g => g.OrderByDescending(r => r.PorDefecto).ThenByDescending(r => r.Id).First())
+            .Where(r => datos.Ingredientes[r.Id].Any())
             .OrderBy(r => r.Descripcion, StringComparer.CurrentCultureIgnoreCase).ToList();
 
         // Solo las líneas que aparecen en alguna receta; primero las que se llaman "LINEA..."
-        var usadas = porProducto.Values.Select(r => r.Linea).ToHashSet();
+        var usadas = Productos.Select(r => r.Linea).ToHashSet();
         Lineas = datos.Lineas.Where(l => usadas.Contains(l.Numero))
             .OrderBy(l => l.Nombre.StartsWith("LINEA", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
             .ThenBy(l => l.Nombre, StringComparer.CurrentCultureIgnoreCase)
