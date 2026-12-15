@@ -1023,14 +1023,17 @@ CREATE TABLE ANALISIS (
     parametro_detalle NVARCHAR(100) NULL,
     fecha_analisis DATE NULL,
     resultado NVARCHAR(500) NULL,
+    proveedor_producto_id INT NULL,              -- materia prima: el producto del proveedor al que se le hizo
     creado_por INT NOT NULL,
     creado_en DATETIME2 NOT NULL CONSTRAINT DF_analisis_creado DEFAULT SYSDATETIME(),
     -- Igual que en AGUA_CONTROL: al guardar se comprueba que nadie lo haya cambiado desde que se abrió
     version ROWVERSION NOT NULL,
     CONSTRAINT CK_analisis_tipo CHECK (tipo IN (N'PRODUCTO', N'MMPP', N'ENVUELTA')),
-    CONSTRAINT FK_analisis_usuario FOREIGN KEY (creado_por) REFERENCES USUARIO(id)
+    CONSTRAINT FK_analisis_usuario FOREIGN KEY (creado_por) REFERENCES USUARIO(id),
+    CONSTRAINT FK_analisis_proveedor_producto FOREIGN KEY (proveedor_producto_id) REFERENCES PROVEEDOR_PRODUCTO(id)
 );
 CREATE INDEX IX_analisis_fecha ON ANALISIS (fecha_analisis);
+CREATE INDEX IX_analisis_proveedor_producto ON ANALISIS (proveedor_producto_id);
 GO
 
 -- Historial: igual que TR_AGUA_CONTROL_HISTORIAL

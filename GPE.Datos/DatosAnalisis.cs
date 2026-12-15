@@ -13,4 +13,19 @@ public record Analisis(
     DateTime? FechaAnalisis,
     string? Resultado,
     string? CreadoPor = null,
-    byte[]? Version = null);
+    byte[]? Version = null,
+    int? ProveedorProductoId = null);   // de qué producto y proveedor es (si es de un proveedor)
+
+// Un producto de proveedor que se puede elegir al apuntar un análisis
+public record ProductoAnalizable(int Id, string? Codigo, string Descripcion, string Proveedor, bool Baja, string? TipoProducto)
+{
+    // El tipo de análisis que le toca (columna TIPO del Excel); null si no se sabe: M.PRIMA/MMPP, materiales de
+    // contacto (envases) y producto final. Los textos son los de la ficha y los del Excel antiguo.
+    public string? TipoAnalisis => TipoProducto?.Trim().ToUpperInvariant() switch
+    {
+        "MMPP" or "M.PRIMA" => "MMPP",
+        "M. C. DIRECTO" or "M. C. INDIRECTO" or "M.CONT.D" or "M.CONT.IN" => "ENVUELTA",
+        "PRODUCTO FINAL" => "PRODUCTO",
+        _ => null
+    };
+}
