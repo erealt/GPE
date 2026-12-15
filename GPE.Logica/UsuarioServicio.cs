@@ -23,8 +23,9 @@ public class UsuarioServicio
     // Qué puede hacer cada rol, para explicarlo al dar los permisos
     public static string? DescripcionRol(string rol) => rol switch
     {
-        Rol.Administracion => "devoluciones (nueva, abono y cierre) y todas las páginas de la web",
-        Rol.Transporte => "recogida de las devoluciones y DeCA",
+        Rol.Administracion => "todas las páginas de la web; las devoluciones solo en consulta",
+        Rol.Devoluciones => "devoluciones: nueva, recogida, abono y cierre",
+        Rol.Transporte => "DeCA",
         Rol.Almacen => "llegada y revisión de la mercancía, en el programa y en la web",
         Rol.Calidad => "no conformidades, rutina, agua, análisis, proveedores...",
         Rol.Trabajador => "sus acciones, solo en la web o el móvil",

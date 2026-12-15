@@ -118,9 +118,8 @@ public static class Sesion
     public static bool TieneRol(string rol) => Roles.Contains(rol);
 
     // Módulos del menú. Quien no tiene ningún rol puede consultar las devoluciones.
-    // Transporte solo ve el DeCA: con ese rol únicamente, no ve las devoluciones.
-    public static bool VeDevoluciones => Roles.Count == 0 || Roles.Overlaps(Rol.Devoluciones) && !SoloTransporte;
-    private static bool SoloTransporte => Roles.Count == 1 && TieneRol(Rol.Transporte);
+    // Transporte solo ve el DeCA (15/12/2026: la recogida pasó al rol Devoluciones).
+    public static bool VeDevoluciones => Roles.Count == 0 || Roles.Overlaps(Rol.ConDevoluciones);
     public static bool VeCalidad => TieneRol(Rol.Calidad);
     public static bool VeDeca => TieneRol(Rol.Transporte);
     // No va por rol: Administración la tienen más personas
@@ -138,13 +137,14 @@ public static class Sesion
 // Nombres de la tabla ROL. Cada rol hace sus pasos; el resto solo consulta.
 public static class Rol
 {
-    public const string Administracion = "Administración";   // nueva devolución, abono y cierre
-    public const string Transporte = "Transporte";           // recogida
+    public const string Administracion = "Administración";   // todas las páginas de la web; las devoluciones solo en consulta
+    public const string Devoluciones = "Devoluciones";       // nueva devolución, recogida, abono y cierre
+    public const string Transporte = "Transporte";           // solo el DeCA
     public const string Almacen = "Almacén";                 // llegada y revisión de la mercancía
     public const string Calidad = "Calidad";                 // no conformidades y rutina del supervisor
     public const string Trabajador = "Trabajador";           // solo la web: sus acciones de NC (/acciones)
 
-    public static readonly string[] Devoluciones = { Administracion, Transporte, Almacen };
+    public static readonly string[] ConDevoluciones = { Administracion, Devoluciones, Almacen };
 }
 
 public record Transportista(int Id, string Nombre, string? Telefono)

@@ -84,6 +84,48 @@ public class DevolucionRepositorio
         return clientes;
     }
 
+    // Copia a CLIENTE los clientes de TenDB que falten (o con otro nombre) y devuelve los de la lista con su id.
+    // Las devoluciones apuntan a CLIENTE, así que los que dejen de salir en la lista siguen ahí.
+    public List<Cliente> SincronizarClientes(IReadOnlyCollection<ClienteTenDB> clientesTenDb)
+    {
+        using var conexion = Conexion.Abrir();
+        using var transaccion = conexion.BeginTransaction();
+
+        var existentes = new Dictionary<string, (int Id, string Nombre)>(StringComparer.OrdinalIgnoreCase);
+        using (var consulta = new SqlCommand("SELECT id, codigo, nombre FROM CLIENTE;", conexion, transaccion))
+        using (var lector = consulta.ExecuteReader())
+            while (lector.Read())
+                existentes[lector.GetString(1)] = (lector.GetInt32(0), lector.GetString(2));
+
+        var resultado = new List<Cliente>();
+        foreach (var c in clientesTenDb)
+        {
+            string nombre = c.Nombre.Length > 100 ? c.Nombre[..100] : c.Nombre;   // CLIENTE.nombre es NVARCHAR(100)
+            if (existentes.TryGetValue(c.Codigo, out var actual))
+            {
+                if (actual.Nombre != nombre)
+                {
+                    using var cambiar = new SqlCommand("UPDATE CLIENTE SET nombre = @nombre WHERE id = @id;", conexion, transaccion);
+                    cambiar.Parameters.AddWithValue("@nombre", nombre);
+                    cambiar.Parameters.AddWithValue("@id", actual.Id);
+                    cambiar.ExecuteNonQuery();
+                }
+                resultado.Add(new Cliente(actual.Id, c.Codigo, nombre));
+            }
+            else
+            {
+                using var nuevo = new SqlCommand(
+                    "INSERT INTO CLIENTE (codigo, nombre) OUTPUT INSERTED.id VALUES (@codigo, @nombre);", conexion, transaccion);
+                nuevo.Parameters.AddWithValue("@codigo", c.Codigo);
+                nuevo.Parameters.AddWithValue("@nombre", nombre);
+                resultado.Add(new Cliente((int)nuevo.ExecuteScalar()!, c.Codigo, nombre));
+            }
+        }
+
+        transaccion.Commit();
+        return resultado;
+    }
+
     public List<Producto> ObtenerProductos()
     {
         const string sql = "SELECT id, codigo, nombre, formato FROM PRODUCTO ORDER BY nombre;";

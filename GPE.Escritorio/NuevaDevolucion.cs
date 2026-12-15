@@ -59,7 +59,10 @@ public class FormNuevaDevolucion : Form
 
         try
         {
-            var clientes = servicio.ObtenerClientes();
+            var clientes = servicio.ObtenerClientes(out string? avisoTenDB);
+            if (avisoTenDB != null)
+                Mensajes.Aviso(this, "Clientes",
+                    "No se han podido leer los clientes de TenDB, así que solo salen los que ya estaban en GPE.\n\n" + avisoTenDB);
             productos = servicio.ObtenerProductos();
 
             cmbCliente.Items.AddRange(clientes.Cast<object>().ToArray());

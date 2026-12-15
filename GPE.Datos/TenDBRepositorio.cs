@@ -5,6 +5,9 @@ namespace GPE.Datos;
 // Proveedor de TenDB: el Código es nuestro Nº
 public record ProveedorTenDB(int Codigo, string Nombre, DateTime? FechaAlta);
 
+// Cliente de TenDB: el Código es el de CLIENTE.codigo
+public record ClienteTenDB(string Codigo, string Nombre);
+
 // Producto de TenDB: el Código es el código de PROVEEDOR_PRODUCTO
 public record ProductoTenDB(string Codigo, string Descripcion)
 {
@@ -99,6 +102,38 @@ public class TenDBRepositorio
         while (lector.Read())
             productos.Add(new ProductoNuevoTenDB(lector.GetInt32(0), lector.GetString(1), lector.GetString(2), lector.GetString(3)));
         return productos;
+    }
+
+    // Clientes de dbo.tblClientes de Eurochoc con alguna factura en los últimos 3 años. TenDB no marca las bajas
+    // (tenBloqueado y demás están a 0 en todos), así que "activo" es "ha comprado hace poco" (15/12/2026).
+    // tblFacturasClientes.Cliente es el IdNumero del cliente, no su Codigo.
+    public List<ClienteTenDB> Clientes()
+    {
+        const string sql = @"
+            SELECT LTRIM(RTRIM(c.Codigo)), LTRIM(RTRIM(c.Nombre))
+            FROM dbo.tblClientes c
+            WHERE c.IdEmpresa = @empresa
+              AND c.Codigo IS NOT NULL AND LTRIM(RTRIM(c.Codigo)) <> ''
+              AND c.Nombre IS NOT NULL AND LTRIM(RTRIM(c.Nombre)) <> ''
+              AND EXISTS (
+                SELECT 1 FROM dbo.tblFacturasClientes f
+                WHERE f.IdEmpresa = c.IdEmpresa AND f.Cliente = c.IdNumero
+                  AND f.Fecha >= DATEADD(YEAR, -3, CAST(GETDATE() AS DATE)))
+            ORDER BY 2;";
+
+        using var conexion = Abrir();
+        using var comando = new SqlCommand(sql, conexion);
+        comando.Parameters.AddWithValue("@empresa", EmpresaEurochoc);
+        using var lector = comando.ExecuteReader();
+
+        var clientes = new List<ClienteTenDB>();
+        while (lector.Read())
+        {
+            string codigo = lector.GetString(0);
+            if (codigo.Length > 20) continue;   // CLIENTE.codigo es NVARCHAR(20)
+            clientes.Add(new ClienteTenDB(codigo, lector.GetString(1)));
+        }
+        return clientes;
     }
 
     // Proveedores de dbo.tblProveedores de Eurochoc, por orden alfabético. soloActivos: sin los bloqueados

@@ -110,7 +110,7 @@ public class ModuloDevoluciones : UserControl
         titulos.Controls.Add(lblTitulo);
 
         btnNueva.Height = 46;
-        btnNueva.Visible = Sesion.TieneRol(Rol.Administracion);   // dar de alta es cosa de administración
+        btnNueva.Visible = Sesion.TieneRol(Rol.Devoluciones);   // dar de alta es cosa del rol Devoluciones
         btnNueva.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         btnNueva.Margin = new Padding(0, 10, 0, 0);
         btnNueva.Click += (s, e) =>
@@ -568,7 +568,7 @@ public class ModuloDevoluciones : UserControl
             ? "La fecha \"desde\" es posterior a la fecha \"hasta\"."
             : !grid.Rows.Cast<DataGridViewRow>().Any(f => f.Tag is DevolucionFila { Fase: < Fase.Cierre })
               && cmbEstado.SelectedIndex <= 0 && txtBuscar.Text.Trim() == ""
-                ? (Sesion.TieneRol(Rol.Administracion)
+                ? (Sesion.TieneRol(Rol.Devoluciones)
                     ? "No hay devoluciones pendientes. Crea una nueva con \"+ Nueva devolución\"."
                     : "No hay devoluciones pendientes para tu rol.")
                 : "No hay devoluciones que coincidan con los filtros.";

@@ -70,7 +70,7 @@ public static class AvisoServicio
         }
     }
 
-    // A transporte, las de la fase 1 sin recogida; al almacén, las de la 3 sin revisar; a administración,
+    // Al rol Devoluciones, las de la fase 1 sin recogida; al almacén, las de la 3 sin revisar; otra vez a Devoluciones,
     // las de la 4 sin abono. Los viernes, además, al almacén las de la 2 que aún no han llegado, para
     // poder reclamarlas (cada día no: no se sabe cuánto tardarán).
     // Uno por persona y tipo, sin repetir en el día. Devuelve cuántos ha enviado.
@@ -252,7 +252,7 @@ public static class AvisoServicio
                 n == 1 ? "1 devolución aún no ha llegado" : $"{n} devoluciones aún no han llegado",
                 n == 1 ? "Esta devolución tiene la recogida gestionada y todavía no consta como recibida:"
                        : "Estas devoluciones tienen la recogida gestionada y todavía no constan como recibidas:",
-                "Si ya ha llegado, márcala como recibida en GPE. Si tarda demasiado, avisa a Transporte para reclamarla. " +
+                "Si ya ha llegado, márcala como recibida en GPE. Si tarda demasiado, avisa a Devoluciones para reclamarla. " +
                 "Recibirás este resumen cada viernes mientras quede alguna sin llegar."),
             _ => throw new InvalidOperationException($"Tipo de resumen desconocido: {tipo}")
         };

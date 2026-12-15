@@ -13,7 +13,7 @@ public class Recogida : PantallaFase
 
     public const int PasoRecogida = Fase.RecogidaSolicitada;
 
-    private bool SinPermiso => !Sesion.TieneRol(Rol.Transporte);
+    private bool SinPermiso => !Sesion.TieneRol(Rol.Devoluciones);
     private bool SoloLectura => devolucion.Fase >= Fase.MercanciaRecibida || SinPermiso;
 
     private readonly ComboBox cmbTransportista = new();
@@ -141,7 +141,7 @@ public class Recogida : PantallaFase
     private Control CrearTarjetaRecogida()
     {
         var tarjeta = Componentes.Tarjeta("Datos de la recogida", SinPermiso
-            ? SoloConsulta(Rol.Transporte)
+            ? SoloConsulta(Rol.Devoluciones)
             : SoloLectura
             ? "La mercancía ya ha llegado: la recogida solo se puede consultar."
             : existente == null

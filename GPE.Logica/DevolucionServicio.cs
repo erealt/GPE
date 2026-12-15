@@ -8,32 +8,33 @@ public class DevolucionServicio
 
     // Consultas
 
+    private static readonly int[] TodasLasFases =
+    {
+        Fase.SolicitudRecibida, Fase.RecogidaSolicitada, Fase.MercanciaRecibida,
+        Fase.RevisadaAlmacen, Fase.AbonoRealizado
+    };
+
     // Cada rol ve en la lista las devoluciones que esperan algo de él
     private static readonly Dictionary<string, int[]> FasesPorRol = new()
     {
-        // Todas, para poder seguirlas (las de otros roles se abren en solo consulta)
-        [Rol.Administracion] = new[]
-        {
-            Fase.SolicitudRecibida, Fase.RecogidaSolicitada, Fase.MercanciaRecibida,
-            Fase.RevisadaAlmacen, Fase.AbonoRealizado
-        },
-        // Las nuevas, para programar la recogida
-        [Rol.Transporte] = new[] { Fase.SolicitudRecibida },
+        // Todas, para poder seguirlas (las del almacén se abren en solo consulta)
+        [Rol.Devoluciones] = TodasLasFases,
+        // Administración solo las consulta
+        [Rol.Administracion] = TodasLasFases,
         // Las que tienen la recogida programada y las que ya han llegado sin revisar
         [Rol.Almacen] = new[] { Fase.RecogidaSolicitada, Fase.MercanciaRecibida },
     };
 
     // Lo que le toca hacer a cada rol, para el aviso al abrir GPE. La fase 2 no está: el almacén no
     // puede hacer nada hasta que llegue la mercancía (lo que no llega sale en el resumen de los viernes).
-    private static readonly Dictionary<string, int> FasePendientePorRol = new()
+    private static readonly Dictionary<string, int[]> FasesPendientesPorRol = new()
     {
-        [Rol.Transporte] = Fase.SolicitudRecibida,
-        [Rol.Almacen] = Fase.MercanciaRecibida,
-        [Rol.Administracion] = Fase.RevisadaAlmacen,
+        [Rol.Devoluciones] = new[] { Fase.SolicitudRecibida, Fase.RevisadaAlmacen },
+        [Rol.Almacen] = new[] { Fase.MercanciaRecibida },
     };
 
     public static bool EsPendienteDelUsuario(DevolucionFila devolucion) =>
-        FasePendientePorRol.Any(p => p.Value == devolucion.Fase && Sesion.TieneRol(p.Key));
+        FasesPendientesPorRol.Any(p => p.Value.Contains(devolucion.Fase) && Sesion.TieneRol(p.Key));
 
     public static string TextoPendiente(int fase) => fase switch
     {
@@ -81,7 +82,21 @@ public class DevolucionServicio
         return repositorio.ObtenerEstados().Where((estado, i) => fases.Contains(i + 1)).ToList();
     }
 
-    public List<Cliente> ObtenerClientes() => repositorio.ObtenerClientes();
+    // Los clientes de TenDB con factura en los últimos 3 años (se copian a CLIENTE al abrir "Nueva devolución").
+    // Si TenDB no responde, salen los que ya hay en GPE y aviso lleva el motivo.
+    public List<Cliente> ObtenerClientes(out string? aviso)
+    {
+        aviso = null;
+        try
+        {
+            return repositorio.SincronizarClientes(new TenDBRepositorio().Clientes());
+        }
+        catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException)
+        {
+            aviso = ex.Message;
+            return repositorio.ObtenerClientes();
+        }
+    }
 
     public List<Producto> ObtenerProductos() => repositorio.ObtenerProductos();
 
@@ -102,7 +117,7 @@ public class DevolucionServicio
 
     // Recibo y fotos son del almacén; el documento del abono, de administración
     private static void ExigirRolAdjunto(string tipo) =>
-        ExigirRol(tipo == TipoAdjunto.Abono ? Rol.Administracion : Rol.Almacen, "cambiar estos archivos");
+        ExigirRol(tipo == TipoAdjunto.Abono ? Rol.Devoluciones : Rol.Almacen, "cambiar estos archivos");
 
     public List<EntradaHistorial> ObtenerHistorial(int devolucionId)
     {
@@ -114,7 +129,7 @@ public class DevolucionServicio
 
     public int CrearDevolucion(DatosNuevaDevolucion datos)
     {
-        ExigirRol(Rol.Administracion, "dar de alta devoluciones");
+        ExigirRol(Rol.Devoluciones, "dar de alta devoluciones");
         Validar(datos);
         int id = repositorio.InsertarDevolucion(datos);
         AvisoServicio.EnviarPendientesEnSegundoPlano();
@@ -141,7 +156,7 @@ public class DevolucionServicio
         if (faseActual is not (Fase.MercanciaRecibida or Fase.RevisadaAlmacen or Fase.Cierre))
             throw new ReglaNegocioException("Este paso ya no se puede reabrir.");
         if (faseActual == Fase.Cierre)
-            ExigirRol(Rol.Administracion, "reabrir el abono");
+            ExigirRol(Rol.Devoluciones, "reabrir el abono");
         else
             ExigirRol(Rol.Almacen, "reabrir este paso del almacén");
 
@@ -221,7 +236,7 @@ public class DevolucionServicio
 
     public void RegistrarAbono(DatosAbono datos, DateTime? fechaLlegada)
     {
-        ExigirRol(Rol.Administracion, "registrar el abono");
+        ExigirRol(Rol.Devoluciones, "registrar el abono");
         ValidarAbono(datos, fechaLlegada);
 
         if (datos.Resultado != ResultadoAbono.Ninguno
@@ -343,7 +358,7 @@ public class DevolucionServicio
 
     public void GuardarRecogida(DatosRecogida datos, DateTime fechaSolicitud)
     {
-        ExigirRol(Rol.Transporte, "programar la recogida");
+        ExigirRol(Rol.Devoluciones, "programar la recogida");
         ValidarRecogida(datos, fechaSolicitud);
         if (!repositorio.GuardarRecogida(datos))
             throw new ReglaNegocioException("La mercancía ya ha llegado: la recogida ya no se puede modificar.");

@@ -15,16 +15,16 @@ GO
 INSERT INTO FABRICA (nombre) VALUES (N'Fábrica Principal');
 
 -- Calidad no interviene en las devoluciones, solo en no conformidades y rutina. Trabajador: solo la web (/acciones).
-INSERT INTO ROL (nombre) VALUES (N'Administración'), (N'Transporte'), (N'Almacén'), (N'Calidad'), (N'Trabajador');
+INSERT INTO ROL (nombre) VALUES (N'Administración'), (N'Transporte'), (N'Almacén'), (N'Calidad'), (N'Trabajador'), (N'Devoluciones');
 
 -- rol_responsable_id: quién hace el paso que lleva a esa fase (recibe los avisos por correo)
 INSERT INTO ESTADO_DEVOLUCION (nombre, fase, rol_responsable_id) VALUES
-    (N'Solicitud recibida',  1, (SELECT id FROM ROL WHERE nombre = N'Administración')),
-    (N'Recogida solicitada', 2, (SELECT id FROM ROL WHERE nombre = N'Transporte')),
+    (N'Solicitud recibida',  1, (SELECT id FROM ROL WHERE nombre = N'Devoluciones')),
+    (N'Recogida solicitada', 2, (SELECT id FROM ROL WHERE nombre = N'Devoluciones')),
     (N'Mercancía recibida',  3, (SELECT id FROM ROL WHERE nombre = N'Almacén')),
     (N'Revisada almacén',    4, (SELECT id FROM ROL WHERE nombre = N'Almacén')),
-    (N'Abono realizado',     5, (SELECT id FROM ROL WHERE nombre = N'Administración')),
-    (N'Cierre',              6, (SELECT id FROM ROL WHERE nombre = N'Administración'));
+    (N'Abono realizado',     5, (SELECT id FROM ROL WHERE nombre = N'Devoluciones')),
+    (N'Cierre',              6, (SELECT id FROM ROL WHERE nombre = N'Devoluciones'));
 GO
 
 -- Productos de las devoluciones: los artículos de la aplicación de producción (tabla Articulos de su base)

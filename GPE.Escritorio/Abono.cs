@@ -28,7 +28,7 @@ public class FormAbono : PantallaFase
 
     private bool hayCambios;   // para avisar al cerrar sin registrar
 
-    private bool Editable => devolucion.Fase == Fase.RevisadaAlmacen && Sesion.TieneRol(Rol.Administracion);
+    private bool Editable => devolucion.Fase == Fase.RevisadaAlmacen && Sesion.TieneRol(Rol.Devoluciones);
 
     public FormAbono(DevolucionFila devolucion, int paso)
     {
@@ -220,7 +220,7 @@ public class FormAbono : PantallaFase
     {
         var tarjeta = Componentes.Tarjeta("Abono", Editable
             ? "Al registrar el abono la devolución queda cerrada. El documento se guarda al momento."
-            : !Sesion.TieneRol(Rol.Administracion) ? SoloConsulta(Rol.Administracion)
+            : !Sesion.TieneRol(Rol.Devoluciones) ? SoloConsulta(Rol.Devoluciones)
             : "Abono registrado: solo consulta.");
 
         panelResultado = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
@@ -388,11 +388,11 @@ public class FormAbono : PantallaFase
             "Lo que hayas rellenado aquí sin registrar se perderá; el documento del abono se conserva."));
     }
 
-    // Sin poder registrar: el abono ya está registrado o el usuario no es de administración
+    // Sin poder registrar: el abono ya está registrado o el usuario no tiene el rol Devoluciones
     private Control CrearAccionesConsulta()
     {
         var botones = new List<Button> { BotonCerrar() };
-        if (devolucion.Fase == Fase.Cierre && Sesion.TieneRol(Rol.Administracion))
+        if (devolucion.Fase == Fase.Cierre && Sesion.TieneRol(Rol.Devoluciones))
             botones.Insert(0, BotonReabrir("Reabrir abono", 170, () =>
                 Reabrir("Reabrir abono",
                     "La devolución dejará de estar cerrada y volverá a \"Revisada almacén\" para poder corregir el abono. " +

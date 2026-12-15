@@ -91,10 +91,10 @@ flowchart LR
 
 | Paso | Pantalla | Archivo | Rol |
 |---|---|---|---|
-| 1 | Solicitud (consulta) | `Solicitud.cs` | Administración |
-| 2 | Recogida | `Recogida.cs` | Transporte |
+| 1 | Solicitud (consulta) | `Solicitud.cs` | Devoluciones |
+| 2 | Recogida | `Recogida.cs` | Devoluciones |
 | 3 y 4 | Almacén: llegada y revisión | `Almacen.cs` | Almacén |
-| 5 y 6 | Abono y cierre | `Abono.cs` | Administración |
+| 5 y 6 | Abono y cierre | `Abono.cs` | Devoluciones |
 
 ---
 
@@ -114,7 +114,7 @@ flowchart LR
 
 ### Permisos por rol
 
-El menú enseña los módulos de los roles del usuario (`Sesion.VeDevoluciones` y `Sesion.VeCalidad`): las devoluciones, a Administración, Transporte y Almacén (y en consulta a quien no tiene ningún rol); las no conformidades, la rutina y el control de agua, al rol Calidad. Quien tenga varios roles ve los módulos de todos.
+El menú enseña los módulos de los roles del usuario (`Sesion.VeDevoluciones` y `Sesion.VeCalidad`): las devoluciones, a Devoluciones y Almacén (y en consulta a Administración y a quien no tiene ningún rol); Transporte solo ve el DeCA; las no conformidades, la rutina y el control de agua, al rol Calidad. Quien tenga varios roles ve los módulos de todos.
 
 Cada paso lo hace un rol (tabla del apartado 3); quien no lo tiene lo ve en solo consulta. La lista de devoluciones solo enseña las que esperan algo de los roles del usuario (`DevolucionServicio.FasesPorRol`); las cerradas las puede consultar cualquiera filtrando o buscando.
 
@@ -265,9 +265,9 @@ Lo mismo que el módulo del escritorio, pero en el navegador, para usarlo en la 
 
 Cuando una devolución avanza se avisa a quien le toca el siguiente paso (el rol de `ESTADO_DEVOLUCION.rol_responsable_id` en la fábrica de la devolución). El aviso se apunta en `AVISO_CORREO` en la misma transacción que el cambio, y [`AvisoServicio`](GPE.Logica/AvisoServicio.cs) lo envía en segundo plano; si el correo falla, la devolución se guarda igual y se reintenta.
 
-Además, [`GPE.Avisos`](GPE.Avisos/Program.cs) envía cada mañana un resumen por persona con lo que tiene pendiente (recogidas por solicitar a Transporte, revisiones al Almacén, abonos a Administración) y los avisos que quedaron sin enviar. Los viernes envía también al Almacén las devoluciones con la recogida gestionada que aún no han llegado, para poder reclamarlas; cada día no, porque no se sabe cuánto tardarán. Lo ejecuta una tarea programada de Windows y deja un registro en `%LOCALAPPDATA%\GPE\avisos.log`. La misma tarea borra los PDF del DeCA de más de un año (apartado 7); si una de las dos cosas falla, la otra se hace igual. Con `GPE.Avisos --solo-deca` solo hace el borrado.
+Además, [`GPE.Avisos`](GPE.Avisos/Program.cs) envía cada mañana un resumen por persona con lo que tiene pendiente (recogidas por solicitar y abonos al rol Devoluciones, revisiones al Almacén) y los avisos que quedaron sin enviar. Los viernes envía también al Almacén las devoluciones con la recogida gestionada que aún no han llegado, para poder reclamarlas; cada día no, porque no se sabe cuánto tardarán. Lo ejecuta una tarea programada de Windows y deja un registro en `%LOCALAPPDATA%\GPE\avisos.log`. La misma tarea borra los PDF del DeCA de más de un año (apartado 7); si una de las dos cosas falla, la otra se hace igual. Con `GPE.Avisos --solo-deca` solo hace el borrado.
 
-**Al abrir GPE.** A cada persona le sale una ventana con lo que espera algo de sus roles ([`AvisoPendientes.cs`](GPE.Escritorio/AvisoPendientes.cs)): Transporte, solicitar la recogida; Almacén, revisar la mercancía; Administración, registrar el abono. Sale una vez, al abrir, y la franja de la lista de devoluciones sigue recordándolo. Las de la fase 2 no salen, porque hasta que llegue la mercancía el almacén no puede hacer nada.
+**Al abrir GPE.** A cada persona le sale una ventana con lo que espera algo de sus roles ([`AvisoPendientes.cs`](GPE.Escritorio/AvisoPendientes.cs)): Devoluciones, solicitar la recogida y registrar el abono; Almacén, revisar la mercancía. Sale una vez, al abrir, y la franja de la lista de devoluciones sigue recordándolo. Las de la fase 2 no salen, porque hasta que llegue la mercancía el almacén no puede hacer nada.
 
 **Cuenta de envío.** Se configura en cada ordenador con variables de entorno (`setx NOMBRE "valor"` y volver a abrir la aplicación). Sin ellas, los avisos se quedan pendientes.
 
