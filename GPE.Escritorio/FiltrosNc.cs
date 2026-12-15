@@ -44,7 +44,9 @@ public class FiltrosNc
     // Puede haber varios capítulos en un registro (09/12): cuenta en cada uno
     private static List<string> DeCapitulo(NoConformidad nc) => VariasOpciones.Separar(nc.CapituloNorma);
 
-    private static List<string> DeOperario(NoConformidad nc) => NoConformidadServicio.Operarios(nc.Operario);
+    // Con el nombre que ve quien mira (Antonio Raúl, completo); el filtro compara con ese mismo texto
+    private static List<string> DeOperario(NoConformidad nc) =>
+        NoConformidadServicio.Operarios(nc.Operario).Select(NombresOperario.De).ToList();
 
     private static List<string> DeCausa(NoConformidad nc) => VariasOpciones.Separar(nc.CausaRaiz);
 

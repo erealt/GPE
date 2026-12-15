@@ -827,7 +827,7 @@ public class FormNoConformidad : Form
         // Los que ya no están en la lista se quedan, para no perderlos (como en los desplegables)
         nombres.InsertRange(0, actuales.Where(a => !nombres.Contains(a, StringComparer.OrdinalIgnoreCase)));
 
-        var panel = new ElegirVarios("Operarios causantes", nombres, actuales);
+        var panel = new ElegirVarios("Operarios causantes", nombres, actuales, NombresOperario.Etiqueta);
         panel.Abrir(this, btnOperarios.PointToScreen(new Point(0, btnOperarios.Height)), () =>
         {
             if (panel.Elegidas == null) return;
@@ -841,7 +841,7 @@ public class FormNoConformidad : Form
 
     private void MostrarOperarios()
     {
-        btnOperarios.Text = operarios ?? "Elige uno o varios…";
+        btnOperarios.Text = NombresOperario.Varios(operarios) ?? "Elige uno o varios…";
         btnOperarios.ForeColor = operarios == null ? Tema.Suave : Tema.Texto;
     }
 

@@ -697,7 +697,8 @@ public class ModuloRutinaCalidad : UserControl
         foreach (string antiguo in actuales.Where(a => !nombres.Contains(a, StringComparer.OrdinalIgnoreCase)))
             nombres.Insert(0, antiguo);
 
-        var panel = new ElegirVarios("¿A quién se le ha revisado la taquilla?", nombres, actuales);
+        var panel = new ElegirVarios("¿A quién se le ha revisado la taquilla?", nombres, actuales,
+            NombresOperario.Etiqueta);
         panel.Abrir(this, btnTaquillas.PointToScreen(new Point(0, btnTaquillas.Height)), () =>
         {
             if (panel.Elegidas == null) return;
@@ -713,9 +714,10 @@ public class ModuloRutinaCalidad : UserControl
     private void MostrarTaquillas()
     {
         string? elegidos = TaquillasRevisadas();
-        btnTaquillas.Text = elegidos ?? "Elige uno o varios operarios…";
+        string? enseñados = NombresOperario.Varios(elegidos);
+        btnTaquillas.Text = enseñados ?? "Elige uno o varios operarios…";
         btnTaquillas.ForeColor = elegidos == null ? Tema.Suave : Tema.Texto;
-        ayuda.SetToolTip(btnTaquillas, elegidos ?? "");
+        ayuda.SetToolTip(btnTaquillas, enseñados ?? "");
         barraTaquillas.Visible = plantaElegida == Planta.Taquillas;
     }
 
@@ -724,7 +726,7 @@ public class ModuloRutinaCalidad : UserControl
         var nombres = operarios.ToList();
         if (cajaOperario != null && !nombres.Contains(cajaOperario)) nombres.Insert(0, cajaOperario);
         var panel = new ElegirOpcion("¿Quién tiene la caja de herramientas?",
-            nombres.Select(n => (n, n, true)).ToList(), cajaOperario, textoQuitar: "Quitar el operario");
+            nombres.Select(n => (n, NombresOperario.De(n), true)).ToList(), cajaOperario, textoQuitar: "Quitar el operario");
         panel.Abrir(this, btnCajaOperario.PointToScreen(new Point(0, btnCajaOperario.Height)), () =>
         {
             string? elegido = panel.Quitar ? null : panel.Elegida ?? cajaOperario;
@@ -737,7 +739,7 @@ public class ModuloRutinaCalidad : UserControl
 
     private void MostrarOperario()
     {
-        btnCajaOperario.Text = cajaOperario ?? "Elige quién la tiene…";
+        btnCajaOperario.Text = cajaOperario == null ? "Elige quién la tiene…" : NombresOperario.De(cajaOperario);
         btnCajaOperario.ForeColor = cajaOperario == null ? Tema.Suave : Tema.Texto;
     }
 

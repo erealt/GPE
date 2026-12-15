@@ -1,10 +1,7 @@
 USE GPE;
 GO
 
--- Lista de operarios nueva (01/12/2026): la de la caja de herramientas de la rutina y la de
--- "Operarios causantes" de incidencias y NC. Los nombres que no están aquí se borran de la lista;
--- lo ya guardado con ellos (rondas, incidencias, NC) sigue saliendo igual, porque se guarda el texto.
--- Se puede ejecutar más de una vez.
+-- Lista de operarios 
 
 MERGE CALIDAD_LISTA AS destino
 USING (VALUES

@@ -98,7 +98,7 @@ public static class NoConformidadPdf
             ("CAPÍTULO DE LA NORMA", nc.CapituloNorma),
             ("MC / PCC / BPM", nc.McPccBpm),
             ("PARÁMETRO", nc.Parametro),
-            ("OPERARIO CAUSANTE", nc.Operario)
+            ("OPERARIO CAUSANTE", NombresOperario.Varios(nc.Operario))
         });
         if (porQues.Count == 0 && nc.CausaRaiz == null
             && nc.DescripcionCausa == null && nc.AnalisisCausaRaiz == null && nc.CapituloNorma == null

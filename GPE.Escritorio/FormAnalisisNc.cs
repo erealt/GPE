@@ -367,7 +367,8 @@ public class FormAnalisisNc : Form
     {
         var opcion = (OpcionAgrupar)cmbAgrupar.SelectedItem!;
         // Con varios operarios, varios MC (30/11) o varias causas raíz (02/12), el registro cuenta en cada uno
-        var varios = opcion.Nombre == AgruparOperario ? NoConformidadServicio.Operarios(opcion.Valor(nc))
+        var varios = opcion.Nombre == AgruparOperario
+                ? NoConformidadServicio.Operarios(opcion.Valor(nc)).Select(NombresOperario.De).ToList()
             : opcion.Nombre == AgruparMc ? VariasOpciones.Separar(opcion.Valor(nc)).Select(ParametrosIncidencia.Opcion).Distinct().ToList()
             : opcion.Nombre == AgruparCausa ? VariasOpciones.Separar(opcion.Valor(nc))
             : null;

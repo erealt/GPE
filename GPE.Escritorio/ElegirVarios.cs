@@ -11,7 +11,9 @@ public class ElegirVarios : PanelEmergente
     // En el orden de las opciones; null si se cerró con Esc
     public List<string>? Elegidas => Cancelado ? null : marcadas;
 
-    public ElegirVarios(string titulo, IReadOnlyList<string> opciones, IEnumerable<string> actuales)
+    // etiqueta: lo que se lee en cada botón, si no es el propio valor (lo elegido sigue siendo el valor)
+    public ElegirVarios(string titulo, IReadOnlyList<string> opciones, IEnumerable<string> actuales,
+        Func<string, string>? etiqueta = null)
     {
         marcadas = opciones.Where(o => actuales.Contains(o, StringComparer.OrdinalIgnoreCase)).ToList();
         int columnas = opciones.Count > 12 ? 4 : 2;
@@ -32,7 +34,7 @@ public class ElegirVarios : PanelEmergente
         var lista = new FlowLayoutPanel { Width = anchoLista, Margin = new Padding(0), Padding = new Padding(0) };
         foreach (var opcion in opciones)
         {
-            var boton = BotonGrande(opcion, Tema.CabeceraTabla, Tema.Texto);
+            var boton = BotonGrande(etiqueta?.Invoke(opcion) ?? opcion, Tema.CabeceraTabla, Tema.Texto);
             boton.Height = AltoOpcion;
             boton.Font = Tema.FuentePequenaNegrita;   // hay nombres largos: caben en dos líneas
             Pintar(boton, marcadas.Contains(opcion));
