@@ -126,6 +126,11 @@ public static class Sesion
     // No va por rol: Administración la tienen más personas
     public static bool VeUsuarios => UsuarioActual?.EsAdmin == true;
 
+    // Antonio Raúl (15/12/2026): ve los operarios con nombre y apellidos y, en vez de la rutina de calidad,
+    // la lista de lo que calidad ha puesto en NO. El resto de Calidad lo ve como siempre.
+    public static bool EsAntonioRaul =>
+        UsuarioActual?.Nombre.Trim().Equals("Antonio Raúl", StringComparison.OrdinalIgnoreCase) == true;
+
     // Los que solo tienen el rol Trabajador no entran en el escritorio: lo suyo está en la web
     public static bool SoloWeb => Roles.Count > 0 && Roles.All(r => r == Rol.Trabajador);
 }

@@ -9,13 +9,9 @@ namespace GPE.Logica;
 // (BaseDatos/operarios_nombre_completo.sql); el que no lo tiene se enseña como está.
 public static class NombresOperario
 {
-    private static readonly string[] UsuariosConNombreCompleto = ["Antonio Raúl"];
-
     private static Dictionary<string, string>? completos;
 
-    public static bool Activo =>
-        Sesion.UsuarioActual?.Nombre is { } nombre
-        && UsuariosConNombreCompleto.Contains(nombre.Trim(), StringComparer.OrdinalIgnoreCase);
+    public static bool Activo => Sesion.EsAntonioRaul;
 
     public static string De(string operario)
     {

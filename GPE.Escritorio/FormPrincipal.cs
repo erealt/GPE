@@ -415,10 +415,17 @@ public class FormPrincipal : Form
                 ModuloInicio.ResumenAccionesPendientes,
                 () => new ModuloAccionesPendientes()));
 
-            lista.Add(new Modulo("Rutina de calidad",
-                "Chequeos diarios y PCC del supervisor de calidad al recorrer la fábrica.",
-                ModuloInicio.ResumenRutina,
-                () => new ModuloRutinaCalidad()));
+            // Antonio Raúl no usa la rutina: ve la lista de lo que calidad ha puesto en NO, por días
+            if (Sesion.EsAntonioRaul)
+                lista.Add(new Modulo("Incidencias de la rutina",
+                    "Lo que calidad ha puesto en NO en la rutina, por días, con su incidencia, máquina y operario.",
+                    () => null,
+                    () => new ModuloIncidenciasRutina()));
+            else
+                lista.Add(new Modulo("Rutina de calidad",
+                    "Chequeos diarios y PCC del supervisor de calidad al recorrer la fábrica.",
+                    ModuloInicio.ResumenRutina,
+                    () => new ModuloRutinaCalidad()));
 
             foreach (var control in ControlMensual.Todos)
                 lista.Add(new Modulo(control.NombreModulo,
@@ -586,6 +593,7 @@ public class FormPrincipal : Form
         ["No conformidades"] = "Calidad",
         ["Acciones pendientes"] = "Calidad",
         ["Rutina de calidad"] = "Calidad",
+        ["Incidencias de la rutina"] = "Calidad",
         ["Análisis"] = "Calidad",
         ["Mantenimiento"] = "Controles",
         ["Frágiles"] = "Controles",
