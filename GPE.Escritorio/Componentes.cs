@@ -26,6 +26,16 @@ public static class Componentes
         };
     }
 
+    // Dibuja fuera de pantalla y pinta de una vez: sin esto, las tablas y las páginas con scroll van a trompicones
+    // al mover la rueda. La propiedad DoubleBuffered es protegida, de ahí la reflexión.
+    public static void DobleBuffer(Control control)
+    {
+        if (SystemInformation.TerminalServerSession) return;
+        typeof(Control).GetProperty("DoubleBuffered",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            ?.SetValue(control, true);
+    }
+
     // Panel con scroll y una columna donde se van apilando las secciones
     public static (Panel Scroll, TableLayoutPanel Pila) Pagina()
     {
@@ -35,6 +45,8 @@ public static class Componentes
             AutoScroll = true,
             Padding = new Padding(40, 25, 40, 25)
         };
+        DobleBuffer(scroll);
+        RuedaDePagina.Activar(scroll);
 
         var pila = new TableLayoutPanel
         {
@@ -212,6 +224,7 @@ public static class Componentes
     // Aspecto común de las tablas: sin bordes, cabecera lila y una línea entre filas.
     public static void EstiloTabla(DataGridView grid, int altoFila = 40)
     {
+        DobleBuffer(grid);
         grid.BackgroundColor = Color.White;
         grid.BorderStyle = BorderStyle.None;
         grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
