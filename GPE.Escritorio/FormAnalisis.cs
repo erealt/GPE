@@ -14,6 +14,13 @@ public class FormAnalisis : Form
     private readonly CamposFormulario campos = new();
 
     private readonly ComboBox cmbTipo = new();
+    // El producto (por código o nombre) y de qué proveedor
+    private readonly ComboBox cmbProducto = new();
+    private readonly ComboBox cmbProveedor = new();
+    private readonly Control filaProducto;
+    private readonly Dictionary<string, List<ProductoAnalizable>> productos = new(StringComparer.CurrentCultureIgnoreCase);
+    // Lo que se puede escribir en Producto ("código · nombre" o "nombre · código") -> su texto en la lista
+    private readonly Dictionary<string, string> formas = new(StringComparer.CurrentCultureIgnoreCase);
     private readonly TextBox txtDescripcion = new();
     private readonly TextBox txtLote = new();
     private readonly DateTimePicker dtpCaducidad = new();
@@ -56,6 +63,9 @@ public class FormAnalisis : Form
         dtpFecha.Value = this.analisis.FechaAnalisis is DateTime f && f <= DateTime.Today ? f : DateTime.Today;
         dtpFecha.Checked = this.analisis.FechaAnalisis != null;
         layout.Controls.Add(Fila(campos.Campo("Tipo", cmbTipo), campos.Campo("Fecha análisis", dtpFecha)));
+
+        filaProducto = CrearProducto();
+        layout.Controls.Add(filaProducto);
 
         txtDescripcion.Width = Ancho;
         txtDescripcion.MaxLength = AnalisisServicio.LargoDescripcion;
@@ -124,7 +134,96 @@ public class FormAnalisis : Form
         layout.Controls.Add(Componentes.Acciones(botones.ToArray()));
 
         Controls.Add(layout);
+        
+        
         Shown += (s, e) => (cmbTipo.SelectedItem == null ? cmbTipo : (Control)txtResultado).Focus();
+    }
+
+    private FlowLayoutPanel CrearProducto()
+    {
+        cmbProducto.Width = 330;
+        cmbProducto.DropDownWidth = 430;
+        cmbProducto.MaxDropDownItems = 20;
+        cmbProducto.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+        cmbProducto.AutoCompleteSource = AutoCompleteSource.CustomSource;
+        cmbProveedor.DropDownStyle = ComboBoxStyle.DropDownList;
+        cmbProveedor.Width = 160;
+        cmbProveedor.DropDownWidth = 380;
+
+        var fila = Fila(campos.Campo("Producto (código o nombre)", cmbProducto), campos.Campo("Proveedor", cmbProveedor));
+
+        List<ProductoAnalizable> todos;
+        try
+        {
+            todos = servicio.ObtenerProductosAnalizables();
+        }
+        catch (DbException ex)
+        {
+            // Sin la lista no se toca el enlace que tuviera: se guarda como estaba
+            cmbProducto.Enabled = cmbProveedor.Enabled = false;
+            campos.MarcarError(cmbProducto, "No se pudieron leer los productos: " + ex.Message);
+            return fila;
+        }
+
+        // Una línea por código, aunque lo sirvan varios proveedores. Los de baja solo si es el que ya tiene puesto.
+        foreach (var grupo in todos.Where(x => !x.Baja || x.Id == analisis.ProveedorProductoId)
+                     .GroupBy(x => string.IsNullOrWhiteSpace(x.Codigo) ? x.Descripcion : x.Codigo, StringComparer.CurrentCultureIgnoreCase))
+        {
+            var primero = grupo.First();
+            string texto = string.IsNullOrWhiteSpace(primero.Codigo) ? primero.Descripcion : $"{primero.Codigo}  ·  {primero.Descripcion}";
+            if (!productos.TryAdd(texto, grupo.ToList())) continue;
+            cmbProducto.Items.Add(texto);
+            formas[texto] = texto;
+            if (!string.IsNullOrWhiteSpace(primero.Codigo))
+            {
+                formas[primero.Codigo] = texto;
+                formas.TryAdd($"{primero.Descripcion}  ·  {primero.Codigo}", texto);
+            }
+        }
+        cmbProducto.AutoCompleteCustomSource.AddRange(formas.Keys.ToArray());
+
+        var actual = productos.FirstOrDefault(p => p.Value.Any(x => x.Id == analisis.ProveedorProductoId));
+        if (actual.Key != null)
+        {
+            cmbProducto.Text = actual.Key;
+            PonerProveedores(actual.Value);
+        }
+        cmbProducto.TextChanged += (s, e) => CambiarProducto();
+        return fila;
+    }
+
+    private List<ProductoAnalizable>? ProductoElegido() =>
+        formas.TryGetValue(cmbProducto.Text.Trim(), out var texto) ? productos[texto] : null;
+
+    // Al elegir producto se rellenan la descripción y el tipo y, si solo lo sirve uno, el proveedor
+    private void CambiarProducto()
+    {
+        var filas = ProductoElegido();
+        PonerProveedores(filas);
+        if (filas == null) return;
+        txtDescripcion.Text = filas[0].Descripcion;
+        if (filas[0].TipoAnalisis is string tipo) cmbTipo.SelectedItem = tipo;
+    }
+
+    private void PonerProveedores(List<ProductoAnalizable>? filas)
+    {
+        cmbProveedor.Items.Clear();
+        if (filas == null) return;
+
+        foreach (var x in filas)
+        {
+            // El mismo proveedor puede tener el código en dos líneas: se distinguen por la descripción
+            bool repetido = filas.Count(o => o.Proveedor == x.Proveedor) > 1;
+            cmbProveedor.Items.Add(new OpcionProveedor(x.Id, repetido ? $"{x.Proveedor} ({x.Descripcion})" : x.Proveedor));
+        }
+        cmbProveedor.SelectedItem = filas.Count == 1
+            ? cmbProveedor.Items[0]
+            : cmbProveedor.Items.Cast<OpcionProveedor>().FirstOrDefault(o => o.Id == analisis.ProveedorProductoId);
+    }
+
+    private sealed record OpcionProveedor(int Id, string Nombre)
+    {
+        public override string ToString() => Nombre;
     }
 
     private static FlowLayoutPanel Fila(params Control[] controles)
@@ -143,6 +242,19 @@ public class FormAnalisis : Form
             campos.MarcarError(cmbTipo, "Elige el tipo.");
             cmbTipo.Focus();
             return;
+        }
+        // El producto es opcional, pero si se escribe tiene que ser uno de la lista y con su proveedor
+        int? productoId = analisis.ProveedorProductoId;
+        if (cmbProducto.Enabled)
+        {
+            productoId = (cmbProveedor.SelectedItem as OpcionProveedor)?.Id;
+            if (cmbProducto.Text.Trim() != "" && productoId == null)
+            {
+                Control mal = ProductoElegido() == null ? cmbProducto : cmbProveedor;
+                campos.MarcarError(mal, mal == cmbProducto ? "Elígelo de la lista o déjalo en blanco." : "Elige el proveedor.");
+                mal.Focus();
+                return;
+            }
         }
         if (txtDescripcion.Text.Trim() == "")
         {
@@ -163,7 +275,8 @@ public class FormAnalisis : Form
                 Parametro = cmbParametro.SelectedItem as string,
                 ParametroDetalle = cmbDetalle.Text,
                 FechaAnalisis = dtpFecha.Checked ? dtpFecha.Value : null,
-                Resultado = txtResultado.Text
+                Resultado = txtResultado.Text,
+                ProveedorProductoId = productoId
             });
         }
         catch (ReglaNegocioException ex)

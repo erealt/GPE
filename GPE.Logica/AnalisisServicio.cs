@@ -9,6 +9,10 @@ public class AnalisisServicio
 
     public List<Analisis> ObtenerTodos() => repositorio.ObtenerTodos();
 
+    public List<Analisis> ObtenerDeProducto(int proveedorProductoId) => repositorio.ObtenerDeProducto(proveedorProductoId);
+
+    public List<ProductoAnalizable> ObtenerProductosAnalizables() => repositorio.ObtenerProductosAnalizables();
+
     // "12 análisis", para la tarjeta del inicio
     public string Resumen()
     {
@@ -35,7 +39,9 @@ public class AnalisisServicio
         Parametro = Limpio(a.Parametro),
         ParametroDetalle = Limpio(a.ParametroDetalle),
         FechaAnalisis = a.FechaAnalisis?.Date,
-        Resultado = Limpio(a.Resultado)
+        Resultado = Limpio(a.Resultado),
+        
+        ProveedorProductoId = a.ProveedorProductoId
     };
 
     private const string MensajeModificado =

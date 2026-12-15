@@ -32,3 +32,7 @@ public record MantInspeccion(DateTime Mes, DateTime Fecha, string CreadoPor);
 
 // Lo de un año: las casillas y la fecha de inspección de cada mes
 public record MantenimientoAnio(List<MantResultado> Resultados, List<MantInspeccion> Inspecciones);
+
+// Fila del "Registro de roturas" de frágiles (tabla FRAG_ROTURA): lo que se rompió un día. Las cantidades en
+// blanco quedan a null; Tipo es el molde (HUEVOS, ESFERAS...).
+public record RoturaFragil(int Id, DateTime Fecha, int? PlacasB, int? PlacasA, int? Moldes, string? Tipo);

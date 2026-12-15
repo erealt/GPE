@@ -1023,14 +1023,17 @@ CREATE TABLE ANALISIS (
     parametro_detalle NVARCHAR(100) NULL,
     fecha_analisis DATE NULL,
     resultado NVARCHAR(500) NULL,
+    proveedor_producto_id INT NULL,              -- materia prima: el producto del proveedor al que se le hizo
     creado_por INT NOT NULL,
     creado_en DATETIME2 NOT NULL CONSTRAINT DF_analisis_creado DEFAULT SYSDATETIME(),
     -- Igual que en AGUA_CONTROL: al guardar se comprueba que nadie lo haya cambiado desde que se abrió
     version ROWVERSION NOT NULL,
     CONSTRAINT CK_analisis_tipo CHECK (tipo IN (N'PRODUCTO', N'MMPP', N'ENVUELTA')),
-    CONSTRAINT FK_analisis_usuario FOREIGN KEY (creado_por) REFERENCES USUARIO(id)
+    CONSTRAINT FK_analisis_usuario FOREIGN KEY (creado_por) REFERENCES USUARIO(id),
+    CONSTRAINT FK_analisis_proveedor_producto FOREIGN KEY (proveedor_producto_id) REFERENCES PROVEEDOR_PRODUCTO(id)
 );
 CREATE INDEX IX_analisis_fecha ON ANALISIS (fecha_analisis);
+CREATE INDEX IX_analisis_proveedor_producto ON ANALISIS (proveedor_producto_id);
 GO
 
 -- Historial: igual que TR_AGUA_CONTROL_HISTORIAL
@@ -1516,6 +1519,51 @@ BEGIN
     ) c
     WHERE c.accion <> 'UPDATE' OR c.anteriores <> c.nuevos;
 END;
+GO
+
+-- Registro de roturas de frágiles
+IF OBJECT_ID('FRAG_ROTURA') IS NULL
+CREATE TABLE FRAG_ROTURA (
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    fecha DATE NOT NULL,
+    placas_b INT NULL,
+    placas_a INT NULL,
+    moldes INT NULL,
+    tipo NVARCHAR(100) NULL,
+    creado_por INT NOT NULL,
+    creado_en DATETIME2 NOT NULL CONSTRAINT DF_frag_rotura_creado DEFAULT SYSDATETIME(),
+    CONSTRAINT CK_frag_rotura_algo CHECK (placas_b IS NOT NULL OR placas_a IS NOT NULL OR moldes IS NOT NULL),
+    CONSTRAINT FK_frag_rotura_usuario FOREIGN KEY (creado_por) REFERENCES USUARIO(id)
+);
+GO
+
+-- Historial: igual que los de la rutina
+CREATE OR ALTER TRIGGER TR_FRAG_ROTURA_HISTORIAL ON FRAG_ROTURA
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+
+    DECLARE @usuario INT = CAST(SESSION_CONTEXT(N'usuario_id') AS INT);
+    IF @usuario IS NULL
+        THROW 50001, 'No se ha indicado el usuario que realiza el cambio (sp_set_session_context).', 1;
+
+    INSERT INTO HISTORIAL_CAMBIOS
+        (devolucion_id, usuario_id, tabla_afectada, registro_id, accion, valores_anteriores, valores_nuevos, transaccion_id)
+    SELECT NULL, @usuario, 'FRAG_ROTURA', c.registro_id, c.accion, c.anteriores, c.nuevos, CURRENT_TRANSACTION_ID()
+    FROM inserted i
+    FULL OUTER JOIN deleted d ON d.id = i.id
+    CROSS APPLY (SELECT
+        COALESCE(i.id, d.id) AS registro_id,
+        CASE WHEN i.id IS NULL THEN 'DELETE' WHEN d.id IS NULL THEN 'INSERT' ELSE 'UPDATE' END AS accion,
+        CASE WHEN d.id IS NULL THEN NULL
+             ELSE (SELECT d.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES) END AS anteriores,
+        CASE WHEN i.id IS NULL THEN NULL
+             ELSE (SELECT i.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES) END AS nuevos
+    ) c
+    WHERE c.accion <> 'UPDATE' OR c.anteriores <> c.nuevos;
+END
 GO
 
 -- Servicios, limpieza, transportes y revisiones de proveedores (CP-RG05). Los datos: servicios.sql y revisiones_proveedores.sql

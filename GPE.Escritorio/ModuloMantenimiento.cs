@@ -1,6 +1,7 @@
 ﻿using GPE.Datos;
 using GPE.Logica;
 using System.Data.Common;
+using System.Reflection;
 
 namespace GPE.Escritorio;
 
@@ -10,14 +11,13 @@ namespace GPE.Escritorio;
 // en la rutina de calidad. Se guarda al marcar.
 public class ModuloMantenimiento : UserControl
 {
-    private const int AnchoRequisitoMinimo = 360;
+    private const int AnchoRequisitoMinimo = 300;
 
-    // Todas las columnas igual de anchas, las que necesite el mes más largo (SEPTIEMBRE)
-    private static readonly int AnchoMes = Enumerable.Range(1, 12)
-        .Max(m => TextRenderer.MeasureText(NombreMes(new DateTime(2000, m, 1)), Tema.FuenteEtiqueta).Width) + 14;
+    // Columnas estrechas (ENE, FEB... y el símbolo en la casilla), para que quepan los doce meses sin desplazar
+    private const int AnchoMes = 56;
     private const string ClaveIncidencia = "INCIDENCIA";
 
-    private const int AnchoGrupo = 230;
+    private const int ZonaRoturas = -1;   // la pestaña "Registro de roturas" de frágiles, que no es una zona
 
     private readonly ControlMensual control;
     private readonly MantenimientoServicio servicio;
@@ -30,10 +30,17 @@ public class ModuloMantenimiento : UserControl
     private readonly Label lblAnio = new();
     private readonly Label lblResumen = new();
     private readonly FlowLayoutPanel pestanas = new();
+    private readonly Dictionary<int, BotonZona> botonesZona = new();
+    private readonly List<Control> filasZonas = new();   // etiquetas y botones de zonas, que se ocultan en roturas
+    private BotonZona? btnRevision, btnRoturas;
+    private int ultimaZona;
     private readonly DataGridView grid = new();
+    private PanelRoturas? roturas;        // solo en frágiles
+    private Control? leyenda, filtroElemento;
     private readonly ToolTip ayuda = new();
 
     private static readonly Color FondoMesActual = Color.FromArgb(250, 248, 255);
+    private static readonly Color LineaSuave = Color.FromArgb(218, 222, 216);   // todas las líneas de la tabla
 
     public ModuloMantenimiento(ControlMensual control)
     {
@@ -46,32 +53,37 @@ public class ModuloMantenimiento : UserControl
 
     private Control CrearContenido()
     {
+        // Lo de arriba, lo más bajo posible: el sitio es para la tabla
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 5,
-            Padding = new Padding(40, 30, 40, 20)
+            RowCount = 4,
+            Padding = new Padding(24, 14, 24, 12)
         };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 95));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 80));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));   // pestañas: si no caben, en varias filas
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));   // filtro por elemento (solo frágiles)
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 74));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));   // zonas: si no caben, en varias filas
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowCount = 6;
 
         pestanas.Dock = DockStyle.Fill;
         pestanas.AutoSize = true;
         pestanas.WrapContents = true;
-        pestanas.Padding = new Padding(0, 6, 0, 6);
+        pestanas.Padding = new Padding(0, 8, 0, 0);
+
+        var tabla = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0) };
+        tabla.Controls.Add(ConfigurarGrid());
+        if (control == ControlMensual.Fragiles)
+        {
+            roturas = new PanelRoturas { Dock = DockStyle.Fill, Visible = false };
+            roturas.Cambiado += (s, e) => ActualizarResumen();
+            tabla.Controls.Add(roturas);
+        }
 
         layout.Controls.Add(CrearCabecera(), 0, 0);
         layout.Controls.Add(CrearBarra(), 0, 1);
-        layout.Controls.Add(CrearLeyenda(), 0, 2);
-        layout.Controls.Add(pestanas, 0, 3);
-        if (control.ColumnaGrupo != null) layout.Controls.Add(CrearFiltroElemento(), 0, 4);
-        layout.Controls.Add(ConfigurarGrid(), 0, 5);
+        layout.Controls.Add(pestanas, 0, 2);
+        layout.Controls.Add(tabla, 0, 3);
         return layout;
     }
 
@@ -84,9 +96,11 @@ public class ModuloMantenimiento : UserControl
 
     private Control CrearFiltroElemento()
     {
-        cmbElemento.Width = 420;
+        cmbElemento.Width = 260;
+        cmbElemento.DropDownWidth = 420;
         cmbElemento.DropDownStyle = ComboBoxStyle.DropDownList;
         cmbElemento.MaxDropDownItems = 25;
+        cmbElemento.Margin = new Padding(0, 6, 0, 0);
         cmbElemento.SelectedIndexChanged += (s, e) =>
         {
             if (llenandoElementos) return;
@@ -94,12 +108,17 @@ public class ModuloMantenimiento : UserControl
             grid.ClearSelection();
             Construir();
         };
-        var panel = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8) };
-        panel.Controls.Add(Componentes.CampoFiltro(
-            char.ToUpper(control.ColumnaGrupo![0]) + control.ColumnaGrupo[1..].ToLower(), cmbElemento));
+        var panel = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 16, 0) };
+        panel.Controls.Add(new Label
+        {
+            Text = char.ToUpper(control.ColumnaGrupo![0]) + control.ColumnaGrupo[1..].ToLower(),
+            AutoSize = true,
+            ForeColor = Tema.Suave,
+            Margin = new Padding(0, 10, 6, 0)
+        });
+        panel.Controls.Add(cmbElemento);
         return panel;
     }
-
     // Al cambiar de zona, sus elementos; el elegido se mantiene si sigue en la lista
     private void LlenarElementos()
     {
@@ -117,88 +136,112 @@ public class ModuloMantenimiento : UserControl
         llenandoElementos = false;
     }
 
+    // Título y descripción; en frágiles, a la derecha, el cambio entre la revisión mensual y las roturas
     private Control CrearCabecera()
     {
-        var titulos = new Panel { Dock = DockStyle.Fill };
+        var titulos = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0) };
         titulos.Controls.Add(new Label
         {
             Text = control.Descripcion,
             Dock = DockStyle.Top,
-            Height = 28,
+            Height = 24,
             ForeColor = Tema.Suave
         });
         titulos.Controls.Add(new Label
         {
             Text = control.Titulo,
             Dock = DockStyle.Top,
-            Height = 50,
+            Height = 46,
             Font = Tema.FuenteTitulo,
             ForeColor = Tema.Texto
         });
-        return titulos;
-    }
+        if (roturas == null) return titulos;
 
+        btnRevision = new BotonZona("Revisión mensual", subrayado: true);
+        btnRevision.Click += (s, e) => ElegirZona(ultimaZona);
+        btnRoturas = new BotonZona("Registro de roturas", subrayado: true);
+        btnRoturas.Click += (s, e) => ElegirZona(ZonaRoturas);
+        btnRoturas.Margin = new Padding(0);
+        var vistas = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Anchor = AnchorStyles.Bottom, Margin = new Padding(0, 0, 0, 10) };
+        vistas.Controls.Add(btnRevision);
+        vistas.Controls.Add(btnRoturas);
+
+        var cabecera = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = new Padding(0) };
+        cabecera.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        cabecera.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        cabecera.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        cabecera.Controls.Add(titulos, 0, 0);
+        cabecera.Controls.Add(vistas, 1, 0);
+        return cabecera;
+    }
     // El año con flechas y el resumen; a la derecha, recargar
     private Control CrearBarra()
     {
         var barra = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 2,
+            ColumnCount = 3,
             BackColor = Color.White,
-            Padding = new Padding(15, 8, 15, 0)
+            Padding = new Padding(12, 7, 12, 0),
+            Margin = new Padding(0)
         };
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         lblAnio.AutoSize = false;
-        lblAnio.Size = new Size(90, 40);
+        lblAnio.Size = new Size(64, 38);
         lblAnio.TextAlign = ContentAlignment.MiddleCenter;
         lblAnio.Font = Tema.FuenteNegrita;
-        lblAnio.Margin = new Padding(0, 10, 6, 0);
+        lblAnio.Margin = new Padding(0, 0, 6, 0);
 
         Button Flecha(string texto, int anios)
         {
-            var boton = Tema.BotonSecundario(texto, 48);
-            boton.Height = 40;
-            boton.Margin = new Padding(0, 10, 6, 0);
+            var boton = Tema.BotonSecundario(texto, 40);
+            boton.Height = 38;
+            boton.Margin = new Padding(0, 0, 6, 0);
             boton.Click += (s, e) => CambiarAnio(anio + anios);
             return boton;
         }
-        var btnEsteAnio = Tema.BotonSecundario("Este año", 100);
-        btnEsteAnio.Height = 40;
-        btnEsteAnio.Margin = new Padding(0, 10, 20, 0);
+        var btnEsteAnio = Tema.BotonSecundario("Este año", 90);
+        btnEsteAnio.Height = 38;
+        btnEsteAnio.Margin = new Padding(0, 0, 18, 0);
         btnEsteAnio.Click += (s, e) => CambiarAnio(DateTime.Today.Year);
 
         lblResumen.AutoSize = true;
         lblResumen.ForeColor = Tema.Suave;
-        lblResumen.Margin = new Padding(10, 21, 0, 0);
+        lblResumen.Margin = new Padding(0, 10, 0, 0);
 
         var filtros = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
         filtros.Controls.Add(Flecha("◀", -1));
         filtros.Controls.Add(lblAnio);
         filtros.Controls.Add(Flecha("▶", 1));
         filtros.Controls.Add(btnEsteAnio);
+        if (control.ColumnaGrupo != null) filtros.Controls.Add(filtroElemento = CrearFiltroElemento());
         filtros.Controls.Add(lblResumen);
 
         var btnRecargar = Tema.BotonSecundario("Recargar", 110);
-        btnRecargar.Height = 40;
-        btnRecargar.Margin = new Padding(0, 10, 0, 0);
+        btnRecargar.Height = 38;
+        btnRecargar.Margin = new Padding(0);
         btnRecargar.Click += (s, e) => Cargar(recargarPlantilla: true);
         ayuda.SetToolTip(btnRecargar, "Ver lo que hayan marcado otras personas");
 
         barra.Controls.Add(filtros, 0, 0);
-        barra.Controls.Add(btnRecargar, 1, 0);
+        barra.Controls.Add(leyenda = CrearLeyenda(), 1, 0);
+        barra.Controls.Add(btnRecargar, 2, 0);
         return barra;
     }
 
+    // Qué significa cada símbolo; cómo se marca, al dejar el ratón encima
     private Control CrearLeyenda()
     {
-        var leyenda = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 10, 0, 0) };
+        var leyenda = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 7, 12, 0) };
+        string como = "Pulsa una casilla y elige; se guarda en el momento."
+            + (control.ConObservaciones ? " Esquina morada: tiene observaciones." : "");
         foreach (string estado in MantenimientoServicio.Estados)
         {
             var (fondo, texto) = Tema.ColorEstadoCasilla(estado);
-            leyenda.Controls.Add(new Label
+            var etiqueta = new Label
             {
                 Text = $"{Simbolo(estado)}  {MantenimientoServicio.NombreEstado(estado)} ({Tecla(estado)})",
                 AutoSize = true,
@@ -207,54 +250,72 @@ public class ModuloMantenimiento : UserControl
                 Font = Tema.FuenteEtiqueta,
                 Padding = new Padding(6, 3, 6, 3),
                 Margin = new Padding(0, 0, 8, 0)
-            });
+            };
+            ayuda.SetToolTip(etiqueta, como);
+            leyenda.Controls.Add(etiqueta);
         }
-        leyenda.Controls.Add(new Label
-        {
-            Text = control.ConObservaciones
-                ? "Pulsa una casilla y elige; se guarda en el momento. Esquina morada: tiene observaciones."
-                : "Pulsa una casilla y elige; se guarda en el momento.",
-            AutoSize = true,
-            ForeColor = Tema.Suave,
-            Font = Tema.FuentePequena,
-            Margin = new Padding(4, 3, 0, 0)
-        });
         return leyenda;
     }
-
-    // Una pestaña por zona, con el aspecto de las de planta de la rutina
+    // Las zonas como píldoras, una fila por planta. En frágiles, encima, el cambio entre la revisión
+    // mensual y el registro de roturas.
     private void CrearPestanas()
     {
         pestanas.SuspendLayout();
-        foreach (Control control in pestanas.Controls.Cast<Control>().ToList()) control.Dispose();
+        foreach (Control anterior in pestanas.Controls.Cast<Control>().ToList()) anterior.Dispose();
         pestanas.Controls.Clear();
+        botonesZona.Clear();
+        filasZonas.Clear();
 
-        if (!plantilla.Zonas.Any(z => z.Id == zonaId)) zonaId = plantilla.Zonas.FirstOrDefault()?.Id ?? 0;
-        foreach (var zona in plantilla.Zonas)
+        if (!(zonaId == ZonaRoturas && roturas != null) && !plantilla.Zonas.Any(z => z.Id == zonaId))
+            zonaId = plantilla.Zonas.FirstOrDefault()?.Id ?? 0;
+
+        foreach (var (titulo, zonas) in ZonasPorPlanta.Agrupar(plantilla.Zonas))
         {
-            int id = zona.Id;
-            var boton = new RadioButton
+            if (titulo != null)
             {
-                Text = zona.Nombre,
-                Appearance = Appearance.Button,
-                FlatStyle = FlatStyle.Flat,
-                TextAlign = ContentAlignment.MiddleCenter,
-                Size = new Size(TextRenderer.MeasureText(zona.Nombre, Tema.FuenteOpcionElegida).Width + 40, 44),
-                Margin = new Padding(0, 0, 6, 6),
-                Cursor = Cursors.Hand,
-                Checked = id == zonaId
-            };
-            boton.CheckedChanged += (s, e) =>
+                var etiqueta = new Label
+                {
+                    Text = titulo.ToUpper(),
+                    Size = new Size(144, 30),
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    Font = Tema.FuenteEtiqueta,
+                    ForeColor = Tema.Suave,
+                    Margin = new Padding(0, 0, 6, 6)
+                };
+                pestanas.Controls.Add(etiqueta);
+                filasZonas.Add(etiqueta);
+            }
+            foreach (var (zona, nombre) in zonas)
             {
-                ModuloRutinaCalidad.PintarPestana(boton);
-                if (!boton.Checked) return;
-                zonaId = id;
-                Construir();
-            };
-            ModuloRutinaCalidad.PintarPestana(boton);
-            pestanas.Controls.Add(boton);
+                int id = zona.Id;
+                var boton = new BotonZona(nombre);
+                boton.Click += (s, e) => ElegirZona(id);
+                botonesZona[id] = boton;
+                pestanas.Controls.Add(boton);
+                filasZonas.Add(boton);
+            }
+            pestanas.SetFlowBreak(filasZonas[^1], true);
         }
         pestanas.ResumeLayout();
+        MarcarZona();
+    }
+
+    private void ElegirZona(int id)
+    {
+        if (id == zonaId) return;
+        zonaId = id;
+        MarcarZona();
+        Construir();
+    }
+
+    private void MarcarZona()
+    {
+        bool enRoturas = zonaId == ZonaRoturas;
+        if (!enRoturas) ultimaZona = zonaId;
+        if (btnRevision != null) btnRevision.Elegido = !enRoturas;
+        if (btnRoturas != null) btnRoturas.Elegido = enRoturas;
+        foreach (var fila in filasZonas) fila.Visible = !enRoturas;
+        foreach (var (id, boton) in botonesZona) boton.Elegido = id == zonaId;
     }
 
     // Tabla
@@ -263,8 +324,7 @@ public class ModuloMantenimiento : UserControl
     {
         Componentes.EstiloTabla(grid, altoFila: 34);
         grid.Dock = DockStyle.Fill;
-        grid.CellBorderStyle = DataGridViewCellBorderStyle.Single;
-        grid.GridColor = Tema.LineaTabla;
+        grid.CellBorderStyle = DataGridViewCellBorderStyle.None;   // las líneas las pinta PintarCasilla, todas iguales
         grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
         grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
         grid.AllowUserToResizeColumns = false;
@@ -278,7 +338,10 @@ public class ModuloMantenimiento : UserControl
         grid.DefaultCellStyle.SelectionBackColor = Tema.AcentoSuave;
         grid.DefaultCellStyle.SelectionForeColor = Tema.Texto;
 
+        // Sin esto, al desplazar quedan restos de letras entre las filas
+        typeof(DataGridView).GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(grid, true);
         grid.CellPainting += PintarCasilla;
+        grid.RowPostPaint += PintarTituloElemento;
         grid.KeyDown += TeclaPulsada;
         grid.CellMouseClick += (s, e) =>
         {
@@ -293,42 +356,21 @@ public class ModuloMantenimiento : UserControl
     // Rehace la tabla con los requisitos de la zona elegida y los meses del año
     private void Construir()
     {
+        if (MostrarRoturas()) return;
         grid.SuspendLayout();
         grid.Rows.Clear();
         grid.Columns.Clear();
-
-        // Frágiles: la columna ELEMENTO, escrita solo en la primera fila de cada uno, como las celdas combinadas de la hoja
-        if (control.ColumnaGrupo != null)
-        {
-            var grupo = new DataGridViewTextBoxColumn
-            {
-                HeaderText = control.ColumnaGrupo,
-                Width = AnchoGrupo,
-                AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
-                SortMode = DataGridViewColumnSortMode.NotSortable
-            };
-            grupo.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-            grupo.DefaultCellStyle.Font = Tema.FuentePequenaNegrita;
-            grupo.DefaultCellStyle.BackColor = Tema.CabeceraTabla;
-            grupo.DefaultCellStyle.SelectionBackColor = Tema.CabeceraTabla;
-            grupo.DefaultCellStyle.Padding = new Padding(10, 6, 8, 6);
-            grupo.HeaderCell.Style.Padding = new Padding(10, 0, 4, 0);
-            grid.Columns.Add(grupo);
-        }
 
         var requisito = new DataGridViewTextBoxColumn
         {
             HeaderText = control.ColumnaFilas,
             AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
             MinimumWidth = AnchoRequisitoMinimo,
-            Frozen = false,
             SortMode = DataGridViewColumnSortMode.NotSortable
         };
         requisito.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
         requisito.DefaultCellStyle.Font = control.ColumnaGrupo != null ? Tema.FuentePequena : Tema.FuentePequenaNegrita;
-        requisito.DefaultCellStyle.BackColor = Tema.CabeceraTabla;
-        requisito.DefaultCellStyle.SelectionBackColor = Tema.CabeceraTabla;
-        requisito.DefaultCellStyle.Padding = new Padding(10, 6, 8, 6);
+        requisito.DefaultCellStyle.Padding = new Padding(control.ColumnaGrupo != null ? 22 : 10, 7, 8, 7);
         requisito.HeaderCell.Style.Padding = new Padding(10, 0, 4, 0);
         grid.Columns.Add(requisito);
 
@@ -351,22 +393,41 @@ public class ModuloMantenimiento : UserControl
         string? grupoAnterior = null;
         foreach (var r in plantilla.Requisitos.Where(r => r.ZonaId == zonaId && (elemento == null || r.Grupo == elemento)))
         {
-            var fila = new DataGridViewRow { Tag = r };
-            fila.CreateCells(grid);
-            if (control.ColumnaGrupo != null)
+            // Frágiles: cada ELEMENTO, un título a todo lo ancho encima de sus filas
+            if (r.Grupo != null && r.Grupo != grupoAnterior)
             {
-                // Los saltos de línea de las celdas del Excel; la tabla de Windows necesita "\r\n"
-                fila.Cells[0].Value = r.Grupo != grupoAnterior ? r.Grupo?.ReplaceLineEndings("\r\n") : "";
-                fila.Cells[1].Value = r.Nombre.ReplaceLineEndings("\r\n");
+                var titulo = new DataGridViewRow { Tag = r.Grupo };
+                titulo.CreateCells(grid);
+                titulo.DefaultCellStyle.Padding = new Padding(0, 9, 0, 9);
+                grid.Rows.Add(titulo);
                 grupoAnterior = r.Grupo;
             }
-            else fila.Cells[0].Value = r.Nombre;
+            var fila = new DataGridViewRow { Tag = r };
+            fila.CreateCells(grid);
+            // Los saltos de línea de las celdas del Excel; la tabla de Windows necesita "\r\n"
+            fila.Cells[0].Value = r.Nombre.ReplaceLineEndings("\r\n");
             grid.Rows.Add(fila);
         }
 
         grid.ResumeLayout();
         grid.ClearSelection();
         ActualizarResumen();
+    }
+
+    // En la pestaña de roturas, su panel en el sitio de la tabla, sin leyenda ni filtro. true si es esa.
+    private bool MostrarRoturas()
+    {
+        if (roturas == null) return false;
+        bool enRoturas = zonaId == ZonaRoturas;
+        roturas.Visible = enRoturas;
+        grid.Visible = !enRoturas;
+        leyenda!.Visible = !enRoturas;
+        if (filtroElemento != null) filtroElemento.Visible = !enRoturas;
+        if (!enRoturas) return false;
+
+        grid.ClearSelection();
+        roturas.Cargar(anio);   // avisa con Cambiado, que rehace el resumen
+        return true;
     }
 
     private static string NombreMes(DateTime mes) => mes.ToString("MMMM", Componentes.Es).ToUpper();
@@ -390,12 +451,30 @@ public class ModuloMantenimiento : UserControl
     private void PintarCasilla(object? sender, DataGridViewCellPaintingEventArgs e)
     {
         if (e.Graphics == null) return;
-        if (e.RowIndex == -1 && e.ColumnIndex >= 0 && grid.Columns[e.ColumnIndex].Tag is DateTime mesCabecera)
+        if (e.ColumnIndex < 0) return;
+        if (e.RowIndex == -1 && grid.Columns[e.ColumnIndex].Tag is DateTime mesCabecera)
         {
             PintarCabeceraMes(e, mesCabecera);
             return;
         }
-        if (Casilla(e.RowIndex, e.ColumnIndex) is not var (requisito, mes)) return;
+        if (e.RowIndex >= 0 && grid.Rows[e.RowIndex].Tag is string)
+        {
+            // Título de elemento: solo el fondo; el texto, a todo lo ancho, en PintarTituloElemento
+            using (var fondoTitulo = new SolidBrush(Tema.CabeceraTabla))
+                e.Graphics.FillRectangle(fondoTitulo, e.CellBounds);
+            PintarLineas(e.Graphics, e.CellBounds, derecha: false);
+            e.Handled = true;
+            return;
+        }
+        if (Casilla(e.RowIndex, e.ColumnIndex) is not var (requisito, mes))
+        {
+            // La descripción y su cabecera: como siempre, con las mismas líneas que las casillas
+            e.Paint(e.CellBounds, DataGridViewPaintParts.Background | DataGridViewPaintParts.SelectionBackground
+                | DataGridViewPaintParts.ContentForeground);
+            PintarLineas(e.Graphics, e.CellBounds);
+            e.Handled = true;
+            return;
+        }
 
         var g = e.Graphics;
         var r = e.CellBounds;
@@ -409,18 +488,14 @@ public class ModuloMantenimiento : UserControl
         if (resultado != null)
         {
             (fondo, colorTexto) = Tema.ColorEstadoCasilla(resultado.Estado);
-            texto = $"{Simbolo(resultado.Estado)} {MantenimientoServicio.NombreEstado(resultado.Estado)}";
+            texto = Simbolo(resultado.Estado);
         }
         else if (seleccionada) fondo = Tema.AcentoSuave;
 
         using (var relleno = new SolidBrush(fondo))
             g.FillRectangle(relleno, r);
-        using (var borde = new Pen(Tema.LineaTabla))
-        {
-            g.DrawLine(borde, r.Right - 1, r.Top, r.Right - 1, r.Bottom - 1);
-            g.DrawLine(borde, r.Left, r.Bottom - 1, r.Right - 1, r.Bottom - 1);
-        }
-        TextRenderer.DrawText(g, texto, Tema.FuenteEtiqueta, r, colorTexto,
+        PintarLineas(g, r);
+        TextRenderer.DrawText(g, texto, Tema.FuenteDestacada, r, colorTexto,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
@@ -444,25 +519,38 @@ public class ModuloMantenimiento : UserControl
         e.Handled = true;
     }
 
+    // Línea de abajo y, salvo en los títulos, la de la derecha
+    private static void PintarLineas(Graphics g, Rectangle r, bool derecha = true)
+    {
+        using var linea = new SolidBrush(LineaSuave);
+        g.FillRectangle(linea, r.Left, r.Bottom - 1, r.Width, 1);
+        if (derecha) g.FillRectangle(linea, r.Right - 1, r.Top, 1, r.Height);
+    }
+
+    private void PintarTituloElemento(object? sender, DataGridViewRowPostPaintEventArgs e)
+    {
+        if (grid.Rows[e.RowIndex].Tag is not string titulo) return;
+        var r = new Rectangle(e.RowBounds.X + 10, e.RowBounds.Y, e.RowBounds.Width - 20, e.RowBounds.Height - 1);
+        TextRenderer.DrawText(e.Graphics, titulo.ReplaceLineEndings(" "), Tema.FuentePequenaNegrita, r, Tema.Acento,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+    }
+
     // Nombre del mes y, debajo, la fecha de la inspección (la fila "Fecha:" de la hoja)
     private void PintarCabeceraMes(DataGridViewCellPaintingEventArgs e, DateTime mes)
     {
         var g = e.Graphics!;
         var r = e.CellBounds;
         bool actual = mes == MantenimientoServicio.PrimerDia(DateTime.Today);
-        using (var fondo = new SolidBrush(actual ? Tema.Acento : Tema.Lila))
+        using (var fondo = new SolidBrush(actual ? Tema.AcentoSuave : Tema.CabeceraTabla))
             g.FillRectangle(fondo, r);
-        using (var borde = new Pen(Tema.LineaTabla))
-        {
-            g.DrawLine(borde, r.Right - 1, r.Top, r.Right - 1, r.Bottom - 1);
-            g.DrawLine(borde, r.Left, r.Bottom - 1, r.Right - 1, r.Bottom - 1);
-        }
+        PintarLineas(g, r);
+        var color = actual ? Tema.Acento : Tema.Texto;
         var arriba = new Rectangle(r.X, r.Y + 4, r.Width, r.Height / 2 - 2);
         var abajo = new Rectangle(r.X, r.Y + r.Height / 2, r.Width, r.Height / 2 - 4);
-        TextRenderer.DrawText(g, NombreMes(mes), Tema.FuenteEtiqueta, arriba, Color.White,
+        TextRenderer.DrawText(g, NombreMes(mes)[..3], Tema.FuenteEtiqueta, arriba, color,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.Bottom);
         string fecha = inspecciones.TryGetValue(mes, out var inspeccion) ? inspeccion.Fecha.ToString("dd/MM") : "";
-        TextRenderer.DrawText(g, fecha, Tema.FuenteNota, abajo, Color.White,
+        TextRenderer.DrawText(g, fecha, Tema.FuenteNota, abajo, Tema.Suave,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.Top);
         e.Handled = true;
     }
@@ -728,6 +816,11 @@ public class ModuloMantenimiento : UserControl
     // Este año: "Diciembre: 12 de 80 revisados · 1 incorrecto"; otros años, lo del año
     private void ActualizarResumen()
     {
+        if (zonaId == ZonaRoturas && roturas != null)
+        {
+            lblResumen.Text = roturas.Resumen;
+            return;
+        }
         int total = plantilla.Requisitos.Count;
         if (anio == DateTime.Today.Year)
         {

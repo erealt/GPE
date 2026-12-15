@@ -9,6 +9,8 @@ namespace GPE.Escritorio;
 public class FormProductoProveedor : Form
 {
     private readonly ProveedorServicio servicio = new();
+    // Los apuntados en Análisis para este producto: si hay, "Análisis de Eurochoc" sale de ellos
+    private List<Analisis> analisis = new();
     private readonly CamposFormulario campos = new();
     private readonly Proveedor proveedor;
     private readonly ProductoProveedor original;
@@ -206,15 +208,56 @@ public class FormProductoProveedor : Form
         };
     }
 
-    // ANALISIS DE EUROCHOC (columnas AA-AC)
+    // ANALISIS DE EUROCHOC (columnas AA-AC). Con análisis apuntados en Análisis se enseñan esos; si no hay
+    // ninguno, los tres campos que se escriben a mano (lo que venía del Excel).
     private Control TarjetaEurochoc()
     {
-        var tarjeta = Componentes.Tarjeta("Análisis de Eurochoc");
+        string? error = null;
+        if (original.Id != 0)
+        {
+            try
+            {
+                analisis = new AnalisisServicio().ObtenerDeProducto(original.Id);
+            }
+            catch (DbException ex)
+            {
+                error = "No se pudieron leer sus análisis: " + ex.Message;
+            }
+        }
+        if (analisis.Count > 0) return TarjetaAnalisis();
+
+        var tarjeta = Componentes.Tarjeta("Análisis de Eurochoc", error);
         var rejilla = Componentes.Rejilla(4);
         rejilla.Controls.Add(campos.Campo("Fecha", dtpEurochoc));
         CamposProveedor.Ancho(rejilla, campos.Campo("Alcance", txtEurochocAlcance), 3);
         CamposProveedor.Ancho(rejilla, campos.Campo("Resultado", txtEurochocResultado), 4);
         tarjeta.Controls.Add(rejilla);
+        return tarjeta;
+    }
+
+    private Control TarjetaAnalisis()
+    {
+        DateTime? ultimo = analisis.Max(a => a.FechaAnalisis);
+        var tarjeta = Componentes.Tarjeta("Análisis de Eurochoc",
+            (ultimo == null ? "Sin fecha" : "Último: " + Componentes.Fecha(ultimo)) + ". Se apuntan y se corrigen en Análisis.");
+
+        var tabla = new DataGridView();
+        Componentes.EstiloTabla(tabla, altoFila: 36);
+        tabla.ReadOnly = true;
+        tabla.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        tabla.DefaultCellStyle.SelectionBackColor = Tema.AcentoSuave;
+        tabla.DefaultCellStyle.SelectionForeColor = Tema.Texto;
+        foreach (var (nombre, peso) in new[] { ("FECHA", 60), ("LOTE", 80), ("PARÁMETRO", 90), ("DETALLE", 110), ("RESULTADO", 180) })
+            tabla.Columns[tabla.Columns.Add(nombre, nombre)].FillWeight = peso;
+        foreach (var a in analisis)
+            tabla.Rows.Add(a.FechaAnalisis == null ? "Sin fecha" : Componentes.Fecha(a.FechaAnalisis),
+                a.Lote ?? "", a.Parametro ?? "", a.ParametroDetalle ?? "", a.Resultado ?? "");
+
+        // Hasta 8 filas a la vista; con más, barra para bajar
+        tabla.Dock = DockStyle.Top;
+        tabla.Height = tabla.ColumnHeadersHeight + Math.Min(analisis.Count, 8) * tabla.RowTemplate.Height + 2;
+        tabla.HandleCreated += (s, e) => tabla.BeginInvoke(tabla.ClearSelection);
+        tarjeta.Controls.Add(tabla);
         return tarjeta;
     }
 
@@ -334,9 +377,10 @@ public class FormProductoProveedor : Form
         AnalisisQuimicos = txtQuimicos.Text,
         AnalisisMicro = txtMicro.Text,
         AnalisisAlergenos = txtAnalisisAlergenos.Text,
-        EurochocFecha = CamposProveedor.LeerFecha(dtpEurochoc),
-        EurochocAlcance = txtEurochocAlcance.Text,
-        EurochocResultado = txtEurochocResultado.Text,
+        // Con análisis enlazados los tres campos no se ven: lo escrito antes se conserva tal cual
+        EurochocFecha = analisis.Count > 0 ? original.EurochocFecha : CamposProveedor.LeerFecha(dtpEurochoc),
+        EurochocAlcance = analisis.Count > 0 ? original.EurochocAlcance : txtEurochocAlcance.Text,
+        EurochocResultado = analisis.Count > 0 ? original.EurochocResultado : txtEurochocResultado.Text,
         Impacto = CamposProveedor.LeerNota(cmbImpacto),
         ControlRecepcion = CamposProveedor.LeerNota(cmbControl),
         Reclamaciones = CamposProveedor.LeerNota(cmbReclamaciones),

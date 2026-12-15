@@ -37,7 +37,10 @@ else
             <h1>@control.Titulo</h1>
             <p class="suave">@control.Descripcion</p>
         </div>
-        <p class="suave progreso">@Progreso()</p>
+        @if (!EnRoturas)
+        {
+            <p class="suave progreso">@Progreso()</p>
+        }
     </div>
 
     <div class="tarjeta filtros mant-filtros">
@@ -47,23 +50,48 @@ else
             <button class="secundario" disabled="@(guardando || mes >= EsteMes)" @onclick="() => CambiarMes(1)">▶</button>
             <button class="secundario" disabled="@(guardando || mes == EsteMes)" @onclick="() => { mes = EsteMes; Cargar(); }">Este mes</button>
         </div>
-        <label>
-            Fecha de la inspección
-            <input type="date" value="@(inspeccion?.Fecha.ToString("yyyy-MM-dd"))"
-                   min="@mes.ToString("yyyy-MM-dd")" max="@MaximoFecha.ToString("yyyy-MM-dd")"
-                   disabled="@guardando" @onchange="CambiarFecha" />
-        </label>
-    </div>
-
-    <div class="pestanas-planta mant-zonas">
-        @foreach (var z in plantilla.Zonas)
+        @if (!EnRoturas)
         {
-            var (hechos, total) = Cuenta(z);
-            <button class="revision @(z.Id == zonaId ? "elegida" : "")" @onclick="() => { zonaId = z.Id; elemento = null; }">
-                @z.Nombre <span class="mant-cuenta">@hechos/@total</span>
-            </button>
+            <label>
+                Fecha de la inspección
+                <input type="date" value="@(inspeccion?.Fecha.ToString("yyyy-MM-dd"))"
+                       min="@mes.ToString("yyyy-MM-dd")" max="@MaximoFecha.ToString("yyyy-MM-dd")"
+                       disabled="@guardando" @onchange="CambiarFecha" />
+            </label>
         }
     </div>
+
+    @if (control == ControlMensual.Fragiles)
+    {
+        <div class="vistas">
+            <button class="@(EnRoturas ? "" : "elegida")" @onclick="() => zonaId = ultimaZona">Revisión mensual</button>
+            <button class="@(EnRoturas ? "elegida" : "")" @onclick="() => ElegirZona(ZonaRoturas)">Registro de roturas</button>
+        </div>
+    }
+
+    @if (!EnRoturas)
+    {
+        @foreach (var (titulo, zonas) in ZonasPorPlanta.Agrupar(plantilla.Zonas))
+        {
+            <div class="zonas-grupo">
+                @if (titulo != null)
+                {
+                    <span class="zonas-planta">@titulo</span>
+                }
+                @foreach (var (z, nombre) in zonas)
+                {
+                    var (hechos, total) = Cuenta(z);
+                    <button class="zona @(z.Id == zonaId ? "elegida" : "")" @onclick="() => ElegirZona(z.Id)">
+                        @nombre <span class="mant-cuenta">@hechos/@total</span>
+                    </button>
+                }
+            </div>
+        }
+    }
+    @if (EnRoturas)
+    {
+        <RoturasFragiles Usuario="usuario!" Mes="mes" />
+    }
 
     @* Frágiles: filtrar la zona por elemento (LINEA 1, AWEMA MINI 2...) *@
     var grupos = plantilla.Requisitos.Where(r => r.ZonaId == zonaId && r.Grupo != null).Select(r => r.Grupo!).Distinct().ToList();
@@ -156,6 +184,16 @@ else
     private PlantillaMantenimiento? plantilla;
     private DateTime mes = EsteMes;
     private int zonaId;
+    private const int ZonaRoturas = -1;   // la pestaña "Registro de roturas" de frágiles, que no es una zona
+    private bool EnRoturas => zonaId == ZonaRoturas;
+    private int ultimaZona;   // la que se estaba revisando al pasar a roturas
+
+    private void ElegirZona(int id)
+    {
+        if (!EnRoturas) ultimaZona = zonaId;
+        zonaId = id;
+        elemento = null;
+    }
     private string? elemento;        // filtro de frágiles; null o "" = todos
     private Dictionary<int, MantResultado> resultados = new();   // del mes, por requisito
     private MantInspeccion? inspeccion;
