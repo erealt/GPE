@@ -16,9 +16,8 @@ public class Recogida : PantallaFase
     private bool SinPermiso => !Sesion.TieneRol(Rol.Devoluciones);
     private bool SoloLectura => devolucion.Fase >= Fase.MercanciaRecibida || SinPermiso;
 
-    private readonly ComboBox cmbTransportista = new();
-    private readonly Label lblTelefonoTransportista = new();
-    private readonly TextBox txtFechaRegistro = new();   // solo lectura: cuándo se registró el transportista
+    private readonly TextBox txtTransportista = new();
+    private readonly DateTimePicker dtpRegistro = new();   // cuándo se registró el transportista
     private readonly DateTimePicker dtpRecogida = new();
     private readonly TextBox txtDireccion = new();
     private readonly TextBox txtTelefono = new();
@@ -44,22 +43,12 @@ public class Recogida : PantallaFase
 
     private void PrepararControles()
     {
-        cmbTransportista.DropDownStyle = ComboBoxStyle.DropDownList;
-        cmbTransportista.SelectedIndexChanged += (s, e) =>
-        {
-            lblTelefonoTransportista.Text = cmbTransportista.SelectedItem is Transportista { Telefono: not null } t
-                ? $"Teléfono de {t.Nombre}: {t.Telefono}"
-                : "";
-        };
+        txtTransportista.MaxLength = 100;   // TRANSPORTISTA.nombre es NVARCHAR(100)
+        txtTransportista.PlaceholderText = "Nombre del transportista o agencia";
 
-        lblTelefonoTransportista.AutoSize = true;
-        lblTelefonoTransportista.ForeColor = Tema.Suave;
-        lblTelefonoTransportista.Font = Tema.FuentePequena;
-        lblTelefonoTransportista.Margin = new Padding(0, 4, 0, 0);
-
-        txtFechaRegistro.ReadOnly = true;
-        txtFechaRegistro.TabStop = false;
-        txtFechaRegistro.BackColor = Tema.FondoSoloLectura;
+        dtpRegistro.Format = DateTimePickerFormat.Short;
+        dtpRegistro.MinDate = devolucion.FechaSolicitud.Date;   // no puede ser antes de la solicitud
+        dtpRegistro.MaxDate = DateTime.Today;
 
         dtpRecogida.Format = DateTimePickerFormat.Short;
         dtpRecogida.MinDate = devolucion.FechaSolicitud.Date;   // no puede ser antes de la solicitud
@@ -77,7 +66,6 @@ public class Recogida : PantallaFase
 
         try
         {
-            cmbTransportista.Items.AddRange(servicio.ObtenerTransportistas().Cast<object>().ToArray());
             existente = servicio.ObtenerRecogida(devolucion.Id);
             cargaCorrecta = true;
         }
@@ -89,26 +77,29 @@ public class Recogida : PantallaFase
         if (existente is { } guardada)
         {
             // Ya había una recogida: se cargan sus datos para modificarlos
-            cmbTransportista.SelectedItem = cmbTransportista.Items.Cast<Transportista>()
-                .FirstOrDefault(t => t.Id == guardada.TransportistaId);
+            txtTransportista.Text = guardada.Transportista;
             dtpRecogida.Value = guardada.FechaRecogida < dtpRecogida.MinDate
                 ? dtpRecogida.MinDate : guardada.FechaRecogida;
             txtDireccion.Text = guardada.Direccion;
             txtTelefono.Text = guardada.TelefonoContacto ?? "";
             txtObservaciones.Text = guardada.Observaciones ?? "";
-            txtFechaRegistro.Text = guardada.CreadaEn.ToString("dd/MM/yyyy HH:mm", Componentes.Es);
+            var registro = guardada.CreadaEn.Date;
+            dtpRegistro.Value = registro < dtpRegistro.MinDate ? dtpRegistro.MinDate
+                : registro > dtpRegistro.MaxDate ? dtpRegistro.MaxDate : registro;
         }
         else
         {
-            txtFechaRegistro.PlaceholderText = "Se guardará al solicitar la recogida";
+            dtpRegistro.Value = DateTime.Today < dtpRegistro.MinDate ? dtpRegistro.MinDate : DateTime.Today;
             dtpRecogida.Value = DateTime.Today < dtpRecogida.MinDate ? dtpRecogida.MinDate : DateTime.Today;
         }
     }
 
     private void BloquearCampos()
     {
-        cmbTransportista.Enabled = false;
+        txtTransportista.ReadOnly = true;
+        txtTransportista.BackColor = Color.White;
         dtpRecogida.Enabled = false;
+        dtpRegistro.Enabled = false;
         foreach (var texto in new[] { txtDireccion, txtTelefono, txtObservaciones })
         {
             texto.ReadOnly = true;
@@ -150,8 +141,8 @@ public class Recogida : PantallaFase
 
         var rejilla = Componentes.Rejilla(2);
 
-        rejilla.Controls.Add(campos.Campo("Transportista", cmbTransportista, lblTelefonoTransportista));
-        rejilla.Controls.Add(campos.Campo("Fecha de registro del transportista", txtFechaRegistro));
+        rejilla.Controls.Add(campos.Campo("Transportista", txtTransportista));
+        rejilla.Controls.Add(campos.Campo("Fecha de registro del transportista", dtpRegistro));
 
         rejilla.Controls.Add(campos.Campo("Fecha de recogida prevista", dtpRecogida));
         rejilla.Controls.Add(campos.Campo("Teléfono de contacto", txtTelefono));
@@ -190,10 +181,10 @@ public class Recogida : PantallaFase
         campos.LimpiarErrores();
         Control? primerError = null;
 
-        if (cmbTransportista.SelectedItem is not Transportista)
+        if (string.IsNullOrWhiteSpace(txtTransportista.Text))
         {
-            campos.MarcarError(cmbTransportista, "Selecciona un transportista.");
-            primerError ??= cmbTransportista;
+            campos.MarcarError(txtTransportista, "Escribe el transportista.");
+            primerError ??= txtTransportista;
         }
 
         if (string.IsNullOrWhiteSpace(txtDireccion.Text))
@@ -217,7 +208,8 @@ public class Recogida : PantallaFase
 
         var datos = new DatosRecogida(
             devolucion.Id,
-            ((Transportista)cmbTransportista.SelectedItem!).Id,
+            txtTransportista.Text.Trim(),
+            dtpRegistro.Value.Date,
             dtpRecogida.Value,
             txtDireccion.Text.Trim(),
             telefono == "" ? null : telefono,

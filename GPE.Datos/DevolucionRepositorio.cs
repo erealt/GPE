@@ -215,36 +215,17 @@ public class DevolucionRepositorio
         return cambios;
     }
 
-    public List<Transportista> ObtenerTransportistas()
-    {
-        const string sql = "SELECT id, nombre, telefono FROM TRANSPORTISTA WHERE activo = 1 ORDER BY nombre;";
-
-        var transportistas = new List<Transportista>();
-
-        using var conexion = Conexion.Abrir();
-        using var comando = new SqlCommand(sql, conexion);
-
-        using var lector = comando.ExecuteReader();
-        while (lector.Read())
-        {
-            transportistas.Add(new Transportista(
-                lector.GetInt32(0),
-                lector.GetString(1),
-                lector.IsDBNull(2) ? null : lector.GetString(2)));
-        }
-
-        return transportistas;
-    }
 
     // Recogida de una devolución, o null si todavía no se ha programado
     public RecogidaGuardada? ObtenerRecogida(int devolucionId)
     {
         const string sql = @"
-            SELECT TOP 1 id, transportista_id, fecha_recogida, direccion,
-                   telefono_contacto, observaciones, creada_en
-            FROM RECOGIDA
-            WHERE devolucion_id = @devolucion
-            ORDER BY creada_en DESC;";
+            SELECT TOP 1 r.id, t.nombre, r.fecha_recogida, r.direccion,
+                   r.telefono_contacto, r.observaciones, r.creada_en
+            FROM RECOGIDA r
+            JOIN TRANSPORTISTA t ON t.id = r.transportista_id
+            WHERE r.devolucion_id = @devolucion
+            ORDER BY r.creada_en DESC;";
 
         using var conexion = Conexion.Abrir();
         using var comando = new SqlCommand(sql, conexion);
@@ -255,7 +236,7 @@ public class DevolucionRepositorio
 
         return new RecogidaGuardada(
             Id: lector.GetInt32(0),
-            TransportistaId: lector.GetInt32(1),
+            Transportista: lector.GetString(1),
             FechaRecogida: lector.GetDateTime(2),
             Direccion: lector.GetString(3),
             TelefonoContacto: lector.IsDBNull(4) ? null : lector.GetString(4),
@@ -739,6 +720,24 @@ public class DevolucionRepositorio
         comando.ExecuteNonQuery();
     }
 
+    // El transportista se escribe a mano: si ya estaba en TRANSPORTISTA (sin distinguir mayúsculas) se usa ese,
+    // y si no se da de alta. El historial y los avisos siguen leyendo su nombre de ahí.
+    private static int IdTransportista(SqlConnection conexion, SqlTransaction transaccion, string nombre)
+    {
+        using var comando = new SqlCommand(@"
+            DECLARE @id INT = (SELECT TOP 1 id FROM TRANSPORTISTA WHERE nombre = @nombre);
+            IF @id IS NULL
+            BEGIN
+                INSERT INTO TRANSPORTISTA (nombre) VALUES (@nombre);
+                SET @id = SCOPE_IDENTITY();
+            END
+            ELSE
+                UPDATE TRANSPORTISTA SET activo = 1 WHERE id = @id AND activo = 0;
+            SELECT @id;", conexion, transaccion);
+        comando.Parameters.AddWithValue("@nombre", nombre);
+        return Convert.ToInt32(comando.ExecuteScalar());
+    }
+
     // Crea o actualiza la recogida y pasa a "Recogida solicitada".
     // false si la mercancía ya ha llegado (la recogida ya no se puede cambiar).
     public bool GuardarRecogida(DatosRecogida datos)
@@ -746,14 +745,15 @@ public class DevolucionRepositorio
         const string sqlRecogida = @"
             UPDATE RECOGIDA
             SET transportista_id = @transportista, fecha_recogida = @fecha,
+                creada_en = CASE WHEN CAST(creada_en AS DATE) = @registro THEN creada_en ELSE @registro END,
                 direccion = @direccion, telefono_contacto = @telefono, observaciones = @observaciones
             WHERE devolucion_id = @devolucion;
 
             IF @@ROWCOUNT = 0
                 INSERT INTO RECOGIDA
-                    (devolucion_id, transportista_id, fecha_recogida, direccion, telefono_contacto, observaciones)
+                    (devolucion_id, transportista_id, fecha_recogida, direccion, telefono_contacto, observaciones, creada_en)
                 VALUES
-                    (@devolucion, @transportista, @fecha, @direccion, @telefono, @observaciones);";
+                    (@devolucion, @transportista, @fecha, @direccion, @telefono, @observaciones, @registro);";
 
         // Solo avanza el estado si sigue en "Solicitud recibida"; si ya está más adelante no se toca
         const string sqlDevolucion = @"
@@ -787,8 +787,9 @@ public class DevolucionRepositorio
         using (var recogida = new SqlCommand(sqlRecogida, conexion, transaccion))
         {
             recogida.Parameters.AddWithValue("@devolucion", datos.DevolucionId);
-            recogida.Parameters.AddWithValue("@transportista", datos.TransportistaId);
+            recogida.Parameters.AddWithValue("@transportista", IdTransportista(conexion, transaccion, datos.Transportista));
             recogida.Parameters.AddWithValue("@fecha", datos.FechaRecogida.Date);
+            recogida.Parameters.AddWithValue("@registro", datos.FechaRegistro.Date);
             recogida.Parameters.AddWithValue("@direccion", datos.Direccion);
             recogida.Parameters.AddWithValue("@telefono", (object?)datos.TelefonoContacto ?? DBNull.Value);
             recogida.Parameters.AddWithValue("@observaciones", (object?)datos.Observaciones ?? DBNull.Value);

@@ -102,8 +102,6 @@ public class DevolucionServicio
 
     public List<Usuario> ObtenerUsuarios() => repositorio.ObtenerUsuarios();
 
-    public List<Transportista> ObtenerTransportistas() => repositorio.ObtenerTransportistas();
-
     public RecogidaGuardada? ObtenerRecogida(int devolucionId) => repositorio.ObtenerRecogida(devolucionId);
 
     public List<string> ObtenerRoles(int usuarioId) => repositorio.ObtenerRoles(usuarioId);
@@ -367,11 +365,20 @@ public class DevolucionServicio
 
     private static void ValidarRecogida(DatosRecogida datos, DateTime fechaSolicitud)
     {
+        if (string.IsNullOrWhiteSpace(datos.Transportista))
+            throw new ReglaNegocioException("El transportista es obligatorio.");
+
+        if (datos.Transportista.Length > 100)
+            throw new ReglaNegocioException("El nombre del transportista no puede superar los 100 caracteres.");
+
         if (string.IsNullOrWhiteSpace(datos.Direccion))
             throw new ReglaNegocioException("La dirección de recogida es obligatoria.");
 
         if (datos.Direccion.Length > 200)
             throw new ReglaNegocioException("La dirección no puede superar los 200 caracteres.");
+
+        if (datos.FechaRegistro.Date < fechaSolicitud.Date || datos.FechaRegistro.Date > DateTime.Today)
+            throw new ReglaNegocioException("La fecha de registro del transportista no puede ser anterior a la solicitud ni posterior a hoy.");
 
         if (datos.FechaRecogida.Date < fechaSolicitud.Date)
             throw new ReglaNegocioException("La fecha de recogida prevista no puede ser anterior a la de solicitud.");

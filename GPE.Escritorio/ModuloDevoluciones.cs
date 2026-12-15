@@ -120,6 +120,10 @@ public class ModuloDevoluciones : UserControl
             {
                 CargarDatos();
                 SeleccionarDevolucion(formulario.IdCreado);
+
+                // Sigue con el paso siguiente, la recogida; si se cierra sin guardar, se queda pendiente en la lista
+                if (DevolucionSeleccionada() is DevolucionFila creada && creada.Id == formulario.IdCreado)
+                    AbrirDevolucion(grid.SelectedRows[0].Index);
             }
         };
 

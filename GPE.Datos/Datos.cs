@@ -147,14 +147,10 @@ public static class Rol
     public static readonly string[] ConDevoluciones = { Administracion, Devoluciones, Almacen };
 }
 
-public record Transportista(int Id, string Nombre, string? Telefono)
-{
-    public override string ToString() => Nombre;
-}
-
 public record DatosRecogida(
     int DevolucionId,
-    int TransportistaId,
+    string Transportista,   // se escribe; si no existe, se da de alta
+    DateTime FechaRegistro,   // cuándo se registró el transportista (RECOGIDA.creada_en)
     DateTime FechaRecogida,
     string Direccion,
     string? TelefonoContacto,
@@ -162,7 +158,7 @@ public record DatosRecogida(
 
 public record RecogidaGuardada(
     int Id,
-    int TransportistaId,
+    string Transportista,
     DateTime FechaRecogida,
     string Direccion,
     string? TelefonoContacto,
