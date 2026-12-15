@@ -3,7 +3,7 @@ using GPE.Datos;
 
 namespace GPE.Logica;
 
-// Nombre y apellidos de los operarios para quien los quiere ver así (15/12/2026: Antonio Raúl).
+// Nombre y apellidos de los operarios para quien los quiere ver así (15/12/2026: Antonio Raúl y el administrador).
 // Calidad sigue viendo y guardando la lista de siempre; lo que se guarda en las fichas no cambia, solo lo que se
 // enseña a ese usuario. El nombre completo está en CALIDAD_LISTA.descripcion de cada operario
 // (BaseDatos/operarios_nombre_completo.sql); el que no lo tiene se enseña como está.
@@ -11,7 +11,8 @@ public static class NombresOperario
 {
     private static Dictionary<string, string>? completos;
 
-    public static bool Activo => Sesion.EsAntonioRaul;
+    // Antonio Raúl y el administrador
+    public static bool Activo => Sesion.EsAntonioRaul || Sesion.UsuarioActual?.EsAdmin == true;
 
     public static string De(string operario)
     {

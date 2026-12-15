@@ -31,6 +31,20 @@ public class ElegirVarios : PanelEmergente
         pila.Controls.Add(lblTitulo);
         pila.Controls.Add(Nota("Pulsa cada uno para marcarlo o desmarcarlo."));
 
+        // Con muchas opciones (los operarios, unos 60), un cuadro para escribir y que solo queden las que coinciden
+        TextBox? txtBuscar = null;
+        if (opciones.Count > 8)
+        {
+            txtBuscar = new TextBox
+            {
+                Width = anchoLista - 8,
+                PlaceholderText = "Escribe para buscar...",
+                Margin = new Padding(0, 0, 0, 10)
+            };
+            pila.Controls.Add(txtBuscar);
+        }
+        var botones = new List<(Button Boton, string Texto)>();
+
         var lista = new FlowLayoutPanel { Width = anchoLista, Margin = new Padding(0), Padding = new Padding(0) };
         foreach (var opcion in opciones)
         {
@@ -50,6 +64,7 @@ public class ElegirVarios : PanelEmergente
                 Pintar(boton, marcar);
             };
             lista.Controls.Add(boton);
+            botones.Add((boton, opcion + " " + boton.Text));
         }
 
         // Como mucho el 60 % del alto de la pantalla; lo que no quepa, con scroll
@@ -57,9 +72,10 @@ public class ElegirVarios : PanelEmergente
         int alto = filas * (AltoOpcion + 8);
         int maximo = (int)(Screen.PrimaryScreen!.WorkingArea.Height * 0.6);
         lista.Height = alto;
+        Panel? desplazable = null;
         if (alto > maximo)
         {
-            var desplazable = new Panel
+            desplazable = new Panel
             {
                 Size = new Size(anchoLista + SystemInformation.VerticalScrollBarWidth, maximo),
                 AutoScroll = true,
@@ -70,6 +86,39 @@ public class ElegirVarios : PanelEmergente
         }
         else
             pila.Controls.Add(lista);
+
+        if (txtBuscar != null)
+        {
+            // Sin tildes ni mayúsculas: "ibanez" encuentra IBAÑEZ
+            bool Coincide(string texto, string buscado) =>
+                System.Globalization.CultureInfo.CurrentCulture.CompareInfo.IndexOf(texto, buscado,
+                    System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
+
+            txtBuscar.TextChanged += (s, e) =>
+            {
+                string buscado = txtBuscar.Text.Trim();
+                lista.SuspendLayout();
+                foreach (var (boton, texto) in botones)
+                    boton.Visible = buscado == "" || Coincide(texto, buscado);
+                lista.ResumeLayout();
+
+                int visibles = botones.Count(b => b.Boton.Visible);
+                lista.Height = Math.Max(1, (visibles + columnas - 1) / columnas) * (AltoOpcion + 8);
+                if (desplazable != null)
+                    desplazable.Height = Math.Min(maximo, lista.Height);
+            };
+            // Intro con una sola coincidencia: la marca y deja el cuadro limpio para buscar otra
+            txtBuscar.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode != Keys.Enter) return;
+                e.Handled = e.SuppressKeyPress = true;
+                var unica = botones.Where(b => b.Boton.Visible).Select(b => b.Boton).Take(2).ToList();
+                if (unica.Count != 1) return;
+                unica[0].PerformClick();
+                txtBuscar.Clear();
+            };
+            Shown += (s, e) => txtBuscar.Focus();
+        }
 
         var listo = Tema.BotonPrincipal("Listo", AnchoDoble);
         listo.Height = 44;
