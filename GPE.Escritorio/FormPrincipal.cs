@@ -553,25 +553,125 @@ public class FormPrincipal : Form
         menu.FlowDirection = FlowDirection.TopDown;
         menu.WrapContents = false;
         menu.Padding = new Padding(0, 15, 0, 0);
-        foreach (var modulo in modulos)
-            menu.Controls.Add(modulo.Boton = BotonMenu(modulo));
+
+        // Inicio primero; después, por orden alfabético, los módulos sueltos y los submenús (por el nombre del grupo)
+        var entradas = new List<(string Clave, Control Control)>();
+        foreach (var modulo in modulos.Skip(1).Where(m => !GrupoDe.ContainsKey(m.Nombre)))
+            entradas.Add((modulo.Nombre, modulo.Boton = BotonMenu(modulo)));
+
+        foreach (var porGrupo in modulos.Where(m => GrupoDe.ContainsKey(m.Nombre)).GroupBy(m => GrupoDe[m.Nombre]))
+        {
+            var hijos = porGrupo.ToList();
+            if (hijos.Count == 1)
+            {
+                entradas.Add((hijos[0].Nombre, hijos[0].Boton = BotonMenu(hijos[0])));
+                continue;
+            }
+            entradas.Add((porGrupo.Key, CrearSubmenu(porGrupo.Key, hijos)));
+        }
+
+        menu.Controls.Add(modulos[0].Boton = BotonMenu(modulos[0]));
+        var comparador = StringComparer.Create(System.Globalization.CultureInfo.CurrentCulture, true);
+        foreach (var (_, control) in entradas.OrderBy(e => e.Clave.Trim(), comparador))
+            menu.Controls.Add(control);
 
         lateral.Controls.Add(menu);
         lateral.Controls.Add(logo);
         return lateral;
     }
 
-    private Button BotonMenu(Modulo modulo)
+    // Submenús del menú lateral: nombre del módulo → grupo. Un módulo que no está aquí va suelto.
+    private static readonly Dictionary<string, string> GrupoDe = new()
     {
-        var boton = new Button
+        ["No conformidades"] = "Calidad",
+        ["Acciones pendientes"] = "Calidad",
+        ["Rutina de calidad"] = "Calidad",
+        ["Análisis"] = "Calidad",
+        ["Mantenimiento"] = "Controles",
+        ["Frágiles"] = "Controles",
+        ["Control de agua"] = "Controles",
+        ["Proveedores"] = "Proveedores",
+        ["Productos"] = "Proveedores",
+        ["Servicios"] = "Proveedores"
+    };
+
+    private class Submenu(List<Modulo> hijos, Button cabecera, Panel lista)
+    {
+        public List<Modulo> Hijos { get; } = hijos;
+        public Button Cabecera { get; } = cabecera;
+        public Panel Lista { get; } = lista;
+    }
+
+    private readonly List<Submenu> submenus = new();
+
+    // Una cabecera que despliega o pliega sus opciones; se abre sola cuando se entra en una de ellas
+    private Control CrearSubmenu(string nombre, List<Modulo> hijos)
+    {
+        var contenedor = new FlowLayoutPanel
         {
-            Text = modulo.Nombre,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoSize = true,
+            Margin = new Padding(0),
+            Padding = new Padding(0)
+        };
+
+        var cabecera = new Button
+        {
+            Text = nombre,
             Size = new Size(219, 46),
             Margin = new Padding(0, 0, 0, 2),
             FlatStyle = FlatStyle.Flat,
             FlatAppearance = { BorderSize = 0, MouseOverBackColor = Tema.CabeceraTabla },
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(20, 0, 0, 0),
+            Cursor = Cursors.Hand,
+            BackColor = Color.White
+        };
+
+        var lista = new Panel { AutoSize = true, Margin = new Padding(0), Visible = false };
+        var opciones = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoSize = true,
+            Margin = new Padding(0),
+            Padding = new Padding(0)
+        };
+        foreach (var hijo in hijos)
+            opciones.Controls.Add(hijo.Boton = BotonMenu(hijo, sangria: 38));
+        lista.Controls.Add(opciones);
+
+        // La flecha, a la derecha de la cabecera
+        cabecera.Paint += (s, e) =>
+        {
+            var zona = new Rectangle(cabecera.Width - 40, 0, 30, cabecera.Height);
+            TextRenderer.DrawText(e.Graphics, lista.Visible ? "▾" : "▸", cabecera.Font, zona, cabecera.ForeColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        };
+        cabecera.Click += (s, e) =>
+        {
+            lista.Visible = !lista.Visible;
+            cabecera.Invalidate();
+        };
+
+        contenedor.Controls.Add(cabecera);
+        contenedor.Controls.Add(lista);
+        submenus.Add(new Submenu(hijos, cabecera, lista));
+        return contenedor;
+    }
+
+    private Button BotonMenu(Modulo modulo, int sangria = 20)
+    {
+        var boton = new Button
+        {
+            Text = modulo.Nombre,
+            Size = new Size(219, sangria > 20 ? 40 : 46),
+            Margin = new Padding(0, 0, 0, 2),
+            FlatStyle = FlatStyle.Flat,
+            FlatAppearance = { BorderSize = 0, MouseOverBackColor = Tema.CabeceraTabla },
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(sangria, 0, 0, 0),
             Cursor = Cursors.Hand
         };
         boton.Click += (s, e) => Mostrar(modulo);
@@ -596,6 +696,15 @@ public class FormPrincipal : Form
             boton.FlatAppearance.MouseOverBackColor = elegido ? Tema.AcentoSuave : Tema.CabeceraTabla;
             boton.ForeColor = elegido ? Tema.Acento : Tema.Texto;
             boton.Font = elegido ? Tema.FuenteMenuElegido : Tema.FuenteMenu;
+        }
+
+        foreach (var sub in submenus)
+        {
+            bool dentro = sub.Hijos.Contains(actual!);
+            if (dentro) sub.Lista.Visible = true;
+            sub.Cabecera.ForeColor = dentro ? Tema.Acento : Tema.Texto;
+            sub.Cabecera.Font = dentro ? Tema.FuenteMenuElegido : Tema.FuenteMenu;
+            sub.Cabecera.Invalidate();
         }
     }
 
