@@ -179,6 +179,7 @@ INSERT INTO CALIDAD_LISTA (lista, valor, descripcion, orden) VALUES
     (N'PERSONA', N'Alba', NULL, 11),
     (N'PERSONA', N'Celia', NULL, 12),
     (N'PERSONA', N'Kekes', NULL, 13),
+    (N'PERSONA', N'Mantenimiento', NULL, 14),
     (N'MC_PCC_BPM', N'MC0 - Cuerpos extraños en mmpp y m.auxiliares', NULL, 1),
     (N'MC_PCC_BPM', N'MC1 - Estado cisterna', NULL, 2),
     (N'MC_PCC_BPM', N'MC2 - Tº almacen frio', NULL, 3),

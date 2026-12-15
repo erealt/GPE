@@ -25,7 +25,9 @@ INSERT INTO @personas (valor, orden) VALUES
     (N'Celia', 12),
     -- Añadido el 02/12
     (N'Kekes', 13),
-    (N'Toni',14);
+    (N'Toni',14),
+    -- Añadido el 15/12: el departamento, para las acciones que le tocan a mantenimiento
+    (N'Mantenimiento', 15);
 
 BEGIN TRANSACTION;
 
