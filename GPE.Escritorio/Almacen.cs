@@ -158,15 +158,9 @@ public class FormAlmacen : PantallaFase
         string[] rutasRecibo = Array.Empty<string>();
         if (!yaHayRecibo)
         {
-            var extensiones = DevolucionServicio.Extensiones(TipoAdjunto.Recibo);
-            using var dialogo = new OpenFileDialog
-            {
-                Title = "Adjunta el recibo de la agencia",
-                Multiselect = true,
-                Filter = $"Archivos permitidos|{string.Join(";", extensiones.Select(e => "*" + e))}"
-            };
-            if (dialogo.ShowDialog(this) != DialogResult.OK) return;
-            rutasRecibo = dialogo.FileNames;
+            var elegidas = ElegirRecibo();
+            if (elegidas == null) return;
+            rutasRecibo = elegidas;
         }
 
         string recibo = yaHayRecibo
@@ -193,6 +187,28 @@ public class FormAlmacen : PantallaFase
 
         // Se continúa directamente con la revisión en la misma pantalla
         Recargar(PasoRevision);
+    }
+
+    // Como las fotos de calidad: con Google Fotos configurado se abre directamente (los PDF
+    // son del ordenador y se eligen si se cierra sin elegir nada); sin él, el ordenador. null si se cancela.
+    private string[]? ElegirRecibo()
+    {
+        if (GoogleFotos.Configurada)
+        {
+            using var ventana = new FormGoogleFotos();
+            if (ventana.ShowDialog(this) == DialogResult.OK && ventana.Rutas.Count > 0)
+                return ventana.Rutas.ToArray();
+            // Si no se elige nada de Google Fotos se ofrece el ordenador, que es donde están los PDF
+        }
+
+        var extensiones = DevolucionServicio.Extensiones(TipoAdjunto.Recibo);
+        using var dialogo = new OpenFileDialog
+        {
+            Title = "Adjunta el recibo de la agencia",
+            Multiselect = true,
+            Filter = $"Archivos permitidos|{string.Join(";", extensiones.Select(e => "*" + e))}"
+        };
+        return dialogo.ShowDialog(this) == DialogResult.OK ? dialogo.FileNames : null;
     }
 
     // Se puede cambiar el archivo mientras no se haya finalizado la revisión

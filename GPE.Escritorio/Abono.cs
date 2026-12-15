@@ -250,7 +250,7 @@ public class FormAbono : PantallaFase
             ScrollBars = ScrollBars.Vertical
         };
 
-        documento = new ControlAdjuntos(devolucion.Id, TipoAdjunto.Abono, "Adjuntar abono")
+        documento = new ControlAdjuntos(devolucion.Id, TipoAdjunto.Abono, "Adjuntar abono", googleFotos: false)
         {
             Dock = DockStyle.Top,
             Height = 180,

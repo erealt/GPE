@@ -33,12 +33,6 @@ public class ModuloDevoluciones : UserControl
     private bool cerradasCargadas;
     private string estadoCierre = "";
 
-    // Tocaba avisar con otra ventana abierta: se avisa al volver a la principal
-    public bool AvisoPendiente { get; private set; }
-
-    // Al elegir una devolución en el aviso: FormPrincipal cambia a este módulo antes de abrirla
-    public event Action? PideMostrarse;
-
     public ModuloDevoluciones()
     {
         Dock = DockStyle.Fill;
@@ -176,45 +170,6 @@ public class ModuloDevoluciones : UserControl
         lblAviso.Text = pendientes.Count == 1
             ? $"⚠  {pendientes[0].Numero}: {DevolucionServicio.TextoPendiente(pendientes[0].Fase)}."
             : $"⚠  Tienes {pendientes.Count} devoluciones pendientes.";
-    }
-
-    // Al abrir GPE, con lo que tiene pendiente este usuario
-    public void MostrarAvisoPendientes()
-    {
-        if (Application.OpenForms.Count > 1)
-        {
-            AvisoPendiente = true;
-            return;
-        }
-        AvisoPendiente = false;
-
-        List<DevolucionFila> devoluciones;
-        try
-        {
-            devoluciones = servicio.ObtenerDevolucionesEnCurso();
-        }
-        catch (DbException)
-        {
-            return;
-        }
-        ActualizarFranjaAviso(devoluciones);
-
-        var pendientes = devoluciones.Where(DevolucionServicio.EsPendienteDelUsuario).ToList();
-        if (pendientes.Count == 0) return;
-
-        int? elegida;
-        using (var aviso = new FormAvisoPendientes(pendientes))
-        {
-            aviso.ShowDialog(FindForm());   // la ventana principal: puede que este módulo no se esté viendo
-            elegida = aviso.DevolucionElegida;
-        }
-        if (elegida == null) return;
-
-        PideMostrarse?.Invoke();
-        CargarDatos();   // por si ha cambiado algo desde la última carga
-        SeleccionarDevolucion(elegida.Value);
-        if (DevolucionSeleccionada() is DevolucionFila devolucion && devolucion.Id == elegida)
-            AbrirDevolucion(grid.SelectedRows[0].Index);
     }
 
     private Control CrearFiltros()

@@ -6,7 +6,7 @@ public record Notificacion(string Clave, string Titulo, string Detalle, Action A
 
 // Notificaciones de un mismo apartado (certificados, acciones hechas...). MarcarTodas: enlace para darlas por
 // vistas de una vez, solo en los apartados donde "vista" es un dato que se guarda. EnEsquina: si cuenta para el
-// recuadro que sale al abrir GPE (devoluciones ya tiene su propia ventana).
+// recuadro que sale al abrir GPE.
 public record SeccionNotificaciones(string Nombre, string Icono, List<Notificacion> Items,
     Action? MarcarTodas = null, bool EnEsquina = true);
 

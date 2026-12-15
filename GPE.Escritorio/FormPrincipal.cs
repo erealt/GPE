@@ -48,7 +48,7 @@ public class FormPrincipal : Form
 
         Mostrar(modulos[0]);
 
-        if (devoluciones != null) PrepararAvisoPendientes(devoluciones);
+        if (devoluciones != null) PrepararModuloDevoluciones(devoluciones);
         PrepararNotificaciones();
     }
 
@@ -200,7 +200,7 @@ public class FormPrincipal : Form
         catch (DbException)
         {
         }
-        return new SeccionNotificaciones("Devoluciones", "↩", items, EnEsquina: false);
+        return new SeccionNotificaciones("Devoluciones", "↩", items);
     }
 
     private SeccionNotificaciones SeccionAccionesHechas()
@@ -376,17 +376,11 @@ public class FormPrincipal : Form
         return new SeccionNotificaciones("Revisiones mensuales", "🔧", items);
     }
 
-    // Devoluciones se crea al arrancar para que el aviso de pendientes funcione sin entrar en el módulo
-    private void PrepararAvisoPendientes(ModuloDevoluciones devoluciones)
+    // Devoluciones se crea al arrancar; la lista se carga la primera vez que se ve
+    private void PrepararModuloDevoluciones(ModuloDevoluciones devoluciones)
     {
-        var moduloDevoluciones = modulos.First(m => m.Contenido == devoluciones);
         devoluciones.Visible = false;
         zonaModulo.Controls.Add(devoluciones);
-
-        devoluciones.PideMostrarse += () => Mostrar(moduloDevoluciones);
-        Shown += (s, e) => devoluciones.MostrarAvisoPendientes();
-        // Al volver de otra ventana, se muestra el aviso que se había saltado
-        Activated += (s, e) => { if (devoluciones.AvisoPendiente) BeginInvoke(devoluciones.MostrarAvisoPendientes); };
     }
 
     private List<Modulo> CrearModulos()

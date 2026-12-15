@@ -6,6 +6,8 @@ using System.Diagnostics;
 namespace GPE.Escritorio;
 
 // Archivos de una devolución (RECIBO, FOTO o ABONO). Los cambios se guardan al momento.
+// Como en las fotos de calidad: si Google Fotos está configurado, "Añadir" lo abre para elegir las fotos y
+// "Del ordenador" elige archivos del disco (los PDF, por ejemplo). Si no, "Añadir" elige del disco.
 public class ControlAdjuntos : UserControl
 {
 
@@ -15,6 +17,8 @@ public class ControlAdjuntos : UserControl
 
     private readonly ListView lista = new();
     private readonly Button btnAnadir;
+    private readonly Button btnOrdenador = Tema.BotonSecundario("Del ordenador", 140);
+    private readonly bool conGoogleFotos;
     private readonly Button btnVer = Tema.BotonSecundario("Ver", 90);
     private readonly Button btnQuitar = Tema.BotonSecundario("Quitar", 90);
 
@@ -30,13 +34,19 @@ public class ControlAdjuntos : UserControl
     public bool SoloLectura
     {
         get => !btnAnadir.Visible;
-        set => btnAnadir.Visible = btnQuitar.Visible = !value;
+        set
+        {
+            btnAnadir.Visible = btnQuitar.Visible = !value;
+            btnOrdenador.Visible = !value && conGoogleFotos;
+        }
     }
 
-    public ControlAdjuntos(int devolucionId, string tipo, string textoAnadir)
+    // googleFotos: false para los documentos (el abono), que son PDF y no salen de Google Fotos
+    public ControlAdjuntos(int devolucionId, string tipo, string textoAnadir, bool googleFotos = true)
     {
         this.devolucionId = devolucionId;
         this.tipo = tipo;
+        conGoogleFotos = googleFotos && GoogleFotos.Configurada;
 
         btnAnadir = Tema.BotonSecundario("+  " + textoAnadir, 160);
 
@@ -63,14 +73,20 @@ public class ControlAdjuntos : UserControl
             Height = 50,
             Padding = new Padding(0, 10, 0, 0)
         };
-        foreach (var boton in new[] { btnAnadir, btnVer, btnQuitar })
+        btnOrdenador.Visible = conGoogleFotos;
+        foreach (var boton in new[] { btnAnadir, btnOrdenador, btnVer, btnQuitar })
         {
             boton.Height = 36;
             boton.Margin = new Padding(0, 0, 8, 0);
             botones.Controls.Add(boton);
         }
 
-        btnAnadir.Click += (s, e) => Anadir();
+        btnAnadir.Click += (s, e) =>
+        {
+            if (conGoogleFotos) ElegirGoogleFotos();
+            else Anadir();
+        };
+        btnOrdenador.Click += (s, e) => Anadir();
         btnVer.Click += (s, e) => Ver();
         btnQuitar.Click += (s, e) => Quitar();
 
@@ -115,10 +131,21 @@ public class ControlAdjuntos : UserControl
             Filter = $"Archivos permitidos|{string.Join(";", extensiones.Select(e => "*" + e))}"
         };
         if (dialogo.ShowDialog(this) != DialogResult.OK) return;
+        Guardar(dialogo.FileNames);
+    }
 
+    private void ElegirGoogleFotos()
+    {
+        using var ventana = new FormGoogleFotos();
+        if (ventana.ShowDialog(this) == DialogResult.OK && ventana.Rutas.Count > 0)
+            Guardar(ventana.Rutas);
+    }
+
+    private void Guardar(IEnumerable<string> rutas)
+    {
         try
         {
-            servicio.AnadirAdjuntos(devolucionId, tipo, dialogo.FileNames);
+            servicio.AnadirAdjuntos(devolucionId, tipo, rutas);
         }
         catch (ReglaNegocioException ex)
         {
