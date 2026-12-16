@@ -360,8 +360,8 @@ else
     {
         try
         {
-            if (primeraVez)
-                plantilla = servicio.ObtenerPlantilla();
+            // Cada vez: las máquinas eliminadas solo salen en los días en que se marcaron
+            plantilla = servicio.ObtenerPlantilla(fecha);
             var datos = servicio.ObtenerRutina(fecha);
 
             // La revisión nueva que aún no tiene casillas no está en la base de datos: se conserva

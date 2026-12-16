@@ -29,7 +29,6 @@ public static class ExcelChequeos
     public static List<string> Generar(string plantilla, string destino)
     {
         var repositorio = new RutinaRepositorio();
-        var estructura = repositorio.ObtenerPlantilla();
 
         File.Copy(plantilla, destino, overwrite: true);
         using var libro = SpreadsheetDocument.Open(destino, isEditable: true);
@@ -49,7 +48,7 @@ public static class ExcelChequeos
             if (ronda == null) continue;
             string nombre = NombreLibre(partesLibro, dia.ToString("ddMM"));
             var parte = ExcelFragiles.CopiarHoja(partesLibro, modelo, nombre, delante: true);
-            Rellenar(parte, textos, estructura, ronda, repositorio.ObtenerRevisiones(ronda.Id),
+            Rellenar(parte, textos, repositorio.ObtenerPlantilla(dia), ronda, repositorio.ObtenerRevisiones(ronda.Id),
                 repositorio.ObtenerResultados(ronda.Id), repositorio.ObtenerObservaciones(ronda.Id));
             nuevas.Add(nombre);
             modelo = partesLibro.Workbook.Sheets!.Elements<Sheet>().First(h => h.Name == nombre);

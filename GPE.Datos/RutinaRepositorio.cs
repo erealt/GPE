@@ -7,7 +7,8 @@ public class RutinaRepositorio
 {
     // Plantilla
 
-    public PlantillaRutina ObtenerPlantilla()
+    // dia: añade las máquinas ya eliminadas que tienen algo apuntado ese día, para que se siga viendo
+    public PlantillaRutina ObtenerPlantilla(DateTime? dia = null)
     {
         var secciones = new List<RutinaSeccion>();
         var puntos = new List<RutinaPunto>();
@@ -15,13 +16,18 @@ public class RutinaRepositorio
 
         const string sql = @"
             SELECT id, nombre, planta, seccion_calidad FROM RUTINA_SECCION
-            WHERE activo = 1 ORDER BY orden, id;
+            WHERE activo = 1 OR id IN (
+                SELECT x.seccion_id FROM RUTINA_RESULTADO x JOIN RUTINA r ON r.id = x.rutina_id WHERE r.fecha = @dia
+                UNION
+                SELECT o.seccion_id FROM RUTINA_OBSERVACION o JOIN RUTINA r ON r.id = o.rutina_id WHERE r.fecha = @dia)
+            ORDER BY orden, id;
             SELECT id, nombre, numerico, mc_pcc_bpm FROM RUTINA_PUNTO
             WHERE activo = 1 ORDER BY orden, id;
             SELECT punto_id, seccion_id FROM RUTINA_APLICA;";
 
         using var conexion = Conexion.Abrir();
         using var comando = new SqlCommand(sql, conexion);
+        comando.Parameters.Add("@dia", System.Data.SqlDbType.Date).Value = (object?)dia?.Date ?? DBNull.Value;
         using var lector = comando.ExecuteReader();
 
         while (lector.Read())
@@ -66,11 +72,28 @@ public class RutinaRepositorio
         }
     }
 
-    // Máquina o sección nueva, al final de las de su planta. False si ya hay una con ese nombre (aunque esté desactivada).
+    // Se desactiva, no se borra: lo apuntado en ella en otros días tiene que seguir ahí
+    public void EliminarSeccion(int id)
+    {
+        using var conexion = Conexion.Abrir();
+        using var comando = new SqlCommand("UPDATE RUTINA_SECCION SET activo = 0 WHERE id = @id;", conexion);
+        comando.Parameters.AddWithValue("@id", id);
+        comando.ExecuteNonQuery();
+    }
+
+    // Máquina o sección nueva, al final de las de su planta. False si ya hay una con ese nombre;
+    // si la que hay se había eliminado, vuelve, con lo que tenía marcado.
     public bool AnadirSeccion(string nombre, string planta)
     {
         const string sql = @"
-            IF EXISTS (SELECT 1 FROM RUTINA_SECCION WHERE nombre = @nombre) SELECT 0;
+            IF EXISTS (SELECT 1 FROM RUTINA_SECCION WHERE nombre = @nombre AND activo = 1) SELECT 0;
+            ELSE IF EXISTS (SELECT 1 FROM RUTINA_SECCION WHERE nombre = @nombre)
+            BEGIN
+                UPDATE RUTINA_SECCION SET activo = 1, planta = @planta,
+                    orden = (SELECT MAX(orden) + 1 FROM RUTINA_SECCION)
+                WHERE nombre = @nombre;
+                SELECT 1;
+            END
             ELSE
             BEGIN
                 INSERT INTO RUTINA_SECCION (nombre, planta, orden)

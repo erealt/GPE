@@ -21,7 +21,7 @@ public class FormPlantillaRutina : Form
         Margin = new Padding(20, 14, 0, 0)
     };
 
-    // Se ha añadido alguna máquina o punto (ya está en la base aunque se cancele la plantilla)
+    // Se ha añadido o eliminado alguna máquina, o añadido algún punto (ya está en la base aunque se cancele la plantilla)
     public bool HayNuevos { get; private set; }
 
     public FormPlantillaRutina()
@@ -63,8 +63,10 @@ public class FormPlantillaRutina : Form
         btnMaquina.Click += (s, e) => Anadir(esMaquina: true);
         var btnPunto = Tema.BotonSecundario("+ Añadir punto de control", 230);
         btnPunto.Click += (s, e) => Anadir(esMaquina: false);
+        var btnEliminar = Tema.BotonSecundario("− Eliminar máquina", 190);
+        btnEliminar.Click += (s, e) => ElegirEliminar(btnEliminar);
         var anadir = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 0, 0, 12) };
-        foreach (var boton in new[] { btnMaquina, btnPunto })
+        foreach (var boton in new[] { btnMaquina, btnPunto, btnEliminar })
         {
             // Que crezca con el texto: con la letra ampliada de Windows no cabía
             boton.MinimumSize = boton.Size;
@@ -223,6 +225,46 @@ public class FormPlantillaRutina : Form
             grid.FirstDisplayedScrollingColumnIndex = grid.Columns.Count - 1;
         else if (!esMaquina && grid.Rows.Count > 0)
             grid.FirstDisplayedScrollingRowIndex = grid.Rows.Count - 1;
+    }
+
+    // Las de la pestaña abierta. Como al añadir, se guarda al momento.
+    private void ElegirEliminar(Control boton)
+    {
+        var secciones = SeccionesDe(plantaElegida);
+        if (secciones.Count == 0)
+        {
+            Mensajes.Informacion(this, "Eliminar máquina", $"No hay máquinas en {Planta.Nombre(plantaElegida)}.");
+            return;
+        }
+        var panel = new ElegirOpcion("¿Qué máquina quieres eliminar?",
+            secciones.Select(s => (s.Id.ToString(), s.Nombre, true)).ToList(), null);
+        panel.Abrir(this, boton.PointToScreen(new Point(0, boton.Height)), () =>
+        {
+            var seccion = secciones.FirstOrDefault(s => s.Id.ToString() == panel.Elegida);
+            // Después de que se cierre el panel, para que la pregunta no salga por detrás
+            if (seccion != null) BeginInvoke(() => Eliminar(seccion));
+        });
+    }
+
+    private void Eliminar(RutinaSeccion seccion)
+    {
+        if (!Mensajes.Confirmar(this, "Eliminar máquina",
+                $"¿Eliminar {seccion.Nombre} de la plantilla?\n\n" +
+                "Lo marcado en días anteriores no se pierde. Si la vuelves a añadir con el mismo nombre, vuelve como estaba.",
+                aviso: true))
+            return;
+        try
+        {
+            servicio.EliminarSeccion(seccion.Id);
+        }
+        catch (DbException ex)
+        {
+            Mensajes.ErrorBaseDatos(this, "No se pudo eliminar la máquina.", ex);
+            return;
+        }
+        HayNuevos = true;
+        plantilla = plantilla with { Secciones = plantilla.Secciones.Where(s => s.Id != seccion.Id).ToList() };
+        Montar();
     }
 
     private void Montar()

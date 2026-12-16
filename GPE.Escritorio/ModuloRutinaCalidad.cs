@@ -1401,7 +1401,8 @@ public class ModuloRutinaCalidad : UserControl
     {
         try
         {
-            if (recargarPlantilla) plantilla = servicio.ObtenerPlantilla();
+            // Al cambiar de día también: las máquinas eliminadas solo salen en los días en que se marcaron
+            if (recargarPlantilla || fecha.Date != rutina.Fecha) plantilla = servicio.ObtenerPlantilla(fecha);
             var (leida, leidasRevisiones, resultados, leidas) = servicio.ObtenerRutina(fecha);
             bool mismoDia = leida.Fecha == rutina.Fecha;
             rutina = leida;

@@ -10,7 +10,7 @@ public class RutinaServicio
 
     // Consultas
 
-    public PlantillaRutina ObtenerPlantilla() => repositorio.ObtenerPlantilla();
+    public PlantillaRutina ObtenerPlantilla(DateTime? dia = null) => repositorio.ObtenerPlantilla(dia);
 
     // La ronda del día con todo lo suyo; si aún no hay, una en blanco (Id = 0).
     public (Rutina Rutina, List<RevisionRutina> Revisiones, List<ResultadoRutina> Resultados,
@@ -207,6 +207,8 @@ public class RutinaServicio
         if (!repositorio.AnadirSeccion(nombre, planta))
             throw new ReglaNegocioException($"Ya hay una máquina llamada \"{nombre}\".");
     }
+
+    public void EliminarSeccion(int id) => repositorio.EliminarSeccion(id);
 
     public void AnadirPunto(string nombre, bool numerico)
     {
