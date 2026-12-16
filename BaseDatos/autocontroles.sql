@@ -260,13 +260,14 @@ GO
 -- Obrador L1: columnas fijas y los mecánicos por columna, como en la hoja
 IF NOT EXISTS (SELECT 1 FROM AUTO_MAQUINA WHERE nombre = N'Obrador L1')
 BEGIN
-    INSERT INTO AUTO_MAQUINA (nombre, registro, nombres, columnas, nota, mecanicos) VALUES (N'Obrador L1', N'RG.CTR.PRO.02',
+    INSERT INTO AUTO_MAQUINA (nombre, registro, apartados, nombres, columnas, nota, mecanicos) VALUES (N'Obrador L1', N'RG.CTR.PRO.02',
+        N'Estado y limpieza;Programas y parámetros;Producto y mecánicos',
         N'Nombre', N'Inicio;Después del descanso;Final',
         N'Inicio y Después del descanso: siempre. Final: cuando después de nuestro turno se pare la máquina. Teórica: la del parte de trabajo. Real: la que indica la máquina.', 0);
     DECLARE @obr INT = SCOPE_IDENTITY();
 
     INSERT INTO AUTO_PUNTO (maquina_id, apartado, grupo, nombre, tipo, una_vez, orden)
-    SELECT @obr, 1, p.grupo, p.nombre, p.tipo, p.una_vez, p.orden
+    SELECT @obr, CASE WHEN p.orden < 140 THEN 1 WHEN p.orden < 310 THEN 2 ELSE 3 END, p.grupo, p.nombre, p.tipo, p.una_vez, p.orden
     FROM (VALUES
         (N'MC10 Protocolo alérgenos', N'¿Aplicamos protocolo de alérgenos?', N'SN', 1, 10),
         (N'MC0 Cuerpos extraños', N'Materias primas', N'OK', 0, 20),
