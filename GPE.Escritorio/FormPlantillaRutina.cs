@@ -4,30 +4,46 @@ using System.Data.Common;
 
 namespace GPE.Escritorio;
 
-// Qué puntos se revisan en cada máquina o sección (las casillas grises de la hoja).
+// Qué puntos se revisan en cada máquina o sección (las casillas grises de la hoja):
+// se elige la máquina a la izquierda y se marcan sus puntos a la derecha.
 public class FormPlantillaRutina : Form
 {
+    private const int AltoCasilla = 36;
+
     private readonly RutinaServicio servicio = new();
     private PlantillaRutina plantilla = new(new(), new(), new());
     private readonly HashSet<(int PuntoId, int SeccionId)> aplica = new();
-    private readonly DataGridView grid = new();
     private bool hayCambios;
+    private bool mostrando;   // poniendo las marcas de una máquina: no es un cambio
     private string plantaElegida = Planta.Baja;
     private readonly Dictionary<string, RadioButton> pestanas = new();
+    private readonly ListBox lstMaquinas = new();
+    private readonly Label lblMaquina = new();
+    private readonly FlowLayoutPanel panelPuntos = new();
+    private readonly Button btnEliminar = Tema.BotonSecundario("Eliminar máquina", 190);
+    private readonly Button btnTodos = Tema.BotonSecundario("Marcar todos", 150);
+    private readonly Button btnNinguno = Tema.BotonSecundario("Quitar todos", 150);
     private readonly CheckBox chkOtrosPuntos = new()
     {
-        Text = "Ver también los puntos que no se revisan en esta planta",
+        Text = "Ver también los puntos de otras plantas",
         AutoSize = true,
-        Margin = new Padding(20, 14, 0, 0)
+        Margin = new Padding(10, 10, 0, 0)
     };
 
     // Se ha añadido o eliminado alguna máquina, o añadido algún punto (ya está en la base aunque se cancele la plantilla)
     public bool HayNuevos { get; private set; }
 
+    private RutinaSeccion? Maquina => (lstMaquinas.SelectedItem as Opcion)?.Seccion;
+
+    private sealed record Opcion(RutinaSeccion Seccion)
+    {
+        public override string ToString() => Seccion.Nombre;
+    }
+
     public FormPlantillaRutina()
     {
         Text = "Plantilla de la rutina de calidad";
-        Size = new Size(1300, 800);
+        Size = new Size(1200, 800);
         MinimumSize = new Size(900, 500);
         StartPosition = FormStartPosition.CenterParent;
         Componentes.AjustarAPantalla(this);
@@ -37,48 +53,21 @@ public class FormPlantillaRutina : Form
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 5,
+            ColumnCount = 2,
+            RowCount = 3,
             Padding = new Padding(30, 20, 30, 20)
         };
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 280));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        layout.Controls.Add(new Label
-        {
-            Text = "Elige la planta o los almacenes en las pestañas. " +
-                   "Pulsa una casilla para indicar si ese punto se revisa en esa máquina. " +
-                   "Pulsa la cabecera de una máquina o el nombre de un punto para cambiar toda la columna o la fila.\n" +
-                   "Lo ya marcado en rondas anteriores no se pierde.",
-            AutoSize = true,
-            MaximumSize = new Size(1200, 0),
-            ForeColor = Tema.Suave,
-            Margin = new Padding(0, 0, 0, 12)
-        }, 0, 0);
-
-        var btnMaquina = Tema.BotonSecundario("+ Añadir máquina", 180);
-        btnMaquina.Click += (s, e) => Anadir(esMaquina: true);
-        var btnPunto = Tema.BotonSecundario("+ Añadir punto de control", 230);
-        btnPunto.Click += (s, e) => Anadir(esMaquina: false);
-        var btnEliminar = Tema.BotonSecundario("− Eliminar máquina", 190);
-        btnEliminar.Click += (s, e) => ElegirEliminar(btnEliminar);
-        var anadir = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 0, 0, 12) };
-        foreach (var boton in new[] { btnMaquina, btnPunto, btnEliminar })
-        {
-            // Que crezca con el texto: con la letra ampliada de Windows no cabía
-            boton.MinimumSize = boton.Size;
-            boton.AutoSize = true;
-            boton.Padding = new Padding(10, 0, 10, 0);
-            boton.Margin = new Padding(0, 0, 10, 0);
-            anadir.Controls.Add(boton);
-        }
-        layout.Controls.Add(anadir, 0, 1);
-
-        layout.Controls.Add(CrearPestanasPlanta(), 0, 2);
-        layout.Controls.Add(ConfigurarGrid(), 0, 3);
+        var fila = CrearPestanasPlanta();
+        layout.Controls.Add(fila, 0, 0);
+        layout.SetColumnSpan(fila, 2);
+        layout.Controls.Add(CrearListaMaquinas(), 0, 1);
+        layout.Controls.Add(CrearPanelPuntos(), 1, 1);
 
         var btnGuardar = Tema.BotonPrincipal("Guardar plantilla", 180, Tema.Acento);
         btnGuardar.Click += (s, e) => Guardar();
@@ -87,7 +76,8 @@ public class FormPlantillaRutina : Form
         CancelButton = btnCancelar;
         var acciones = Componentes.Acciones(btnGuardar, btnCancelar);
         acciones.Margin = new Padding(0, 15, 0, 0);
-        layout.Controls.Add(acciones, 0, 4);
+        layout.Controls.Add(acciones, 0, 2);
+        layout.SetColumnSpan(acciones, 2);
 
         Controls.Add(layout);
         Load += (s, e) => Cargar();
@@ -99,48 +89,10 @@ public class FormPlantillaRutina : Form
         };
     }
 
-    private Control ConfigurarGrid()
-    {
-        Componentes.EstiloTabla(grid, altoFila: 30);
-        Componentes.CabeceraGris(grid);
-        grid.Dock = DockStyle.Fill;
-        grid.ReadOnly = true;
-        grid.CellBorderStyle = DataGridViewCellBorderStyle.Single;
-        grid.GridColor = Tema.LineaTabla;
-        grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
-        grid.AllowUserToResizeColumns = false;
-        grid.MultiSelect = false;
-        grid.ColumnHeadersHeight = 76;
-        grid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
-        grid.ColumnHeadersDefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
-
-        grid.CellPainting += Pintar;
-        grid.CellClick += (s, e) =>
-        {
-            if (e.RowIndex < 0) return;
-            var punto = (RutinaPunto)grid.Rows[e.RowIndex].Tag!;
-            var secciones = e.ColumnIndex == 0
-                ? SeccionesDe(plantaElegida)
-                : new List<RutinaSeccion> { (RutinaSeccion)grid.Columns[e.ColumnIndex].Tag! };
-            Cambiar(secciones.Select(sec => (punto.Id, sec.Id)));
-        };
-        grid.ColumnHeaderMouseClick += (s, e) =>
-        {
-            if (e.ColumnIndex <= 0) return;
-            var seccion = (RutinaSeccion)grid.Columns[e.ColumnIndex].Tag!;
-            // Solo los puntos que se ven en esta pestaña
-            Cambiar(grid.Rows.Cast<DataGridViewRow>().Select(f => (((RutinaPunto)f.Tag!).Id, seccion.Id)));
-        };
-        return grid;
-    }
-
-    private List<RutinaSeccion> SeccionesDe(string planta) =>
-        plantilla.Secciones.Where(s => s.Planta == planta).ToList();
-
-    // Las mismas pestañas que en la rutina: Planta baja, Planta superior y Almacenes
+    // Las mismas pestañas que en la rutina
     private Control CrearPestanasPlanta()
     {
-        var fila = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 8) };
+        var fila = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 0, 0, 14) };
         foreach (string planta in Planta.Todas)
         {
             var boton = new RadioButton
@@ -165,21 +117,110 @@ public class FormPlantillaRutina : Form
             pestanas.Add(planta, boton);
             fila.Controls.Add(boton);
         }
-        chkOtrosPuntos.CheckedChanged += (s, e) => Montar();
-        fila.Controls.Add(chkOtrosPuntos);
         return fila;
     }
 
-    // Si todas estaban puestas, las quita; si no, las pone todas
-    private void Cambiar(IEnumerable<(int, int)> casillas)
+    private Control CrearListaMaquinas()
     {
-        var lista = casillas.ToList();
-        bool quitar = lista.All(aplica.Contains);
-        foreach (var casilla in lista)
-            if (quitar) aplica.Remove(casilla); else aplica.Add(casilla);
-        hayCambios = true;
-        grid.Invalidate();
+        var columna = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 3,
+            Margin = new Padding(0, 0, 20, 0)
+        };
+        columna.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        columna.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        columna.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        columna.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        columna.Controls.Add(Paso("1. Elige una máquina"), 0, 0);
+
+        lstMaquinas.Dock = DockStyle.Fill;
+        lstMaquinas.IntegralHeight = false;
+        lstMaquinas.BorderStyle = BorderStyle.FixedSingle;
+        lstMaquinas.DrawMode = DrawMode.OwnerDrawFixed;
+        lstMaquinas.ItemHeight = 38;
+        lstMaquinas.DrawItem += (s, e) =>
+        {
+            if (e.Index < 0) return;
+            bool elegida = (e.State & DrawItemState.Selected) != 0;
+            using (var relleno = new SolidBrush(elegida ? Tema.AcentoSuave : Color.White))
+                e.Graphics.FillRectangle(relleno, e.Bounds);
+            var texto = e.Bounds;
+            texto.Inflate(-10, 0);
+            TextRenderer.DrawText(e.Graphics, lstMaquinas.Items[e.Index].ToString(),
+                elegida ? Tema.FuenteNegrita : Tema.Fuente, texto, elegida ? Tema.Acento : Tema.Texto,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        };
+        lstMaquinas.SelectedIndexChanged += (s, e) => MostrarMaquina();
+        columna.Controls.Add(lstMaquinas, 0, 1);
+
+        var btnMaquina = Tema.BotonSecundario("+ Añadir máquina", 200);
+        btnMaquina.Dock = DockStyle.Fill;
+        btnMaquina.Margin = new Padding(0, 10, 0, 0);
+        btnMaquina.Click += (s, e) => Anadir(esMaquina: true);
+        columna.Controls.Add(btnMaquina, 0, 2);
+        return columna;
     }
+
+    private Control CrearPanelPuntos()
+    {
+        var columna = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 4,
+            Margin = new Padding(0)
+        };
+        columna.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        columna.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        columna.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        columna.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        columna.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var cabecera = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 0, 0, 6) };
+        lblMaquina.AutoSize = true;
+        lblMaquina.Font = Tema.FuenteTituloTarjeta;
+        lblMaquina.ForeColor = Tema.Texto;
+        lblMaquina.Margin = new Padding(0, 4, 24, 0);
+        btnEliminar.ForeColor = Tema.Error;
+        btnEliminar.Click += (s, e) => Eliminar();
+        cabecera.Controls.Add(lblMaquina);
+        cabecera.Controls.Add(btnEliminar);
+        columna.Controls.Add(cabecera, 0, 0);
+
+        columna.Controls.Add(Paso("2. Marca lo que se revisa en ella"), 0, 1);
+
+        panelPuntos.Dock = DockStyle.Fill;
+        panelPuntos.AutoScroll = true;
+        panelPuntos.BackColor = Color.White;
+        panelPuntos.BorderStyle = BorderStyle.FixedSingle;
+        panelPuntos.Padding = new Padding(14, 8, 0, 8);
+        panelPuntos.Margin = new Padding(0);
+        columna.Controls.Add(panelPuntos, 0, 2);
+
+        btnTodos.Click += (s, e) => MarcarTodos(true);
+        btnNinguno.Click += (s, e) => MarcarTodos(false);
+        var btnPunto = Tema.BotonSecundario("+ Añadir punto de control", 250);
+        btnPunto.Click += (s, e) => Anadir(esMaquina: false);
+        chkOtrosPuntos.CheckedChanged += (s, e) => Montar();
+        var debajo = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 10, 0, 0) };
+        debajo.Controls.AddRange(new Control[] { btnTodos, btnNinguno, btnPunto, chkOtrosPuntos });
+        columna.Controls.Add(debajo, 0, 3);
+        return columna;
+    }
+
+    private static Label Paso(string texto) => new()
+    {
+        Text = texto,
+        AutoSize = true,
+        ForeColor = Tema.Suave,
+        Margin = new Padding(0, 0, 0, 6)
+    };
+
+    private List<RutinaSeccion> SeccionesDe(string planta) =>
+        plantilla.Secciones.Where(s => s.Planta == planta).ToList();
 
     private void Cargar()
     {
@@ -194,6 +235,80 @@ public class FormPlantillaRutina : Form
         }
         aplica.UnionWith(plantilla.Aplica);
         Montar();
+    }
+
+    // Las máquinas de la pestaña y sus puntos. elegida: la máquina que queda elegida (si no, la de antes).
+    private void Montar(int? elegida = null)
+    {
+        elegida ??= Maquina?.Id;
+        var secciones = SeccionesDe(plantaElegida);
+        MontarPuntos(secciones);
+
+        lstMaquinas.BeginUpdate();
+        lstMaquinas.Items.Clear();
+        foreach (var seccion in secciones) lstMaquinas.Items.Add(new Opcion(seccion));
+        lstMaquinas.EndUpdate();
+
+        int i = secciones.FindIndex(s => s.Id == elegida);
+        if (secciones.Count > 0) lstMaquinas.SelectedIndex = Math.Max(i, 0);
+        else MostrarMaquina();
+    }
+
+    // Salen los puntos que se revisan en alguna máquina de esta planta y los que no se revisan
+    // en ninguna (recién añadidos). Se decide al montar la pestaña: si se quita una marca,
+    // la casilla sigue ahí hasta cambiar de pestaña.
+    private void MontarPuntos(List<RutinaSeccion> secciones)
+    {
+        var puntos = chkOtrosPuntos.Checked
+            ? plantilla.Puntos
+            : plantilla.Puntos.Where(p => secciones.Any(s => aplica.Contains((p.Id, s.Id)))
+                                       || !aplica.Any(a => a.PuntoId == p.Id)).ToList();
+
+        panelPuntos.SuspendLayout();
+        foreach (var control in panelPuntos.Controls.Cast<Control>().ToList()) control.Dispose();
+        foreach (var punto in puntos)
+        {
+            var casilla = new CheckBox
+            {
+                Text = punto.Nombre,
+                Tag = punto,
+                AutoSize = false,
+                Size = new Size(380, AltoCasilla),
+                Margin = new Padding(0, 0, 10, 0),
+                Cursor = Cursors.Hand
+            };
+            casilla.CheckedChanged += (s, e) =>
+            {
+                if (mostrando || Maquina is not { } maquina) return;
+                if (casilla.Checked) aplica.Add((punto.Id, maquina.Id));
+                else aplica.Remove((punto.Id, maquina.Id));
+                hayCambios = true;
+            };
+            panelPuntos.Controls.Add(casilla);
+        }
+        panelPuntos.ResumeLayout();
+    }
+
+    private IEnumerable<CheckBox> Casillas => panelPuntos.Controls.OfType<CheckBox>();
+
+    private void MostrarMaquina()
+    {
+        var maquina = Maquina;
+        lblMaquina.Text = maquina?.Nombre.Replace("&", "&&")
+            ?? $"No hay máquinas en {Planta.Nombre(plantaElegida)}";
+        btnEliminar.Visible = maquina != null;
+        btnTodos.Enabled = btnNinguno.Enabled = panelPuntos.Enabled = maquina != null;
+
+        mostrando = true;
+        foreach (var casilla in Casillas)
+            casilla.Checked = maquina != null && aplica.Contains((((RutinaPunto)casilla.Tag!).Id, maquina.Id));
+        mostrando = false;
+    }
+
+    // Solo los puntos que se están viendo
+    private void MarcarTodos(bool marcar)
+    {
+        foreach (var casilla in Casillas) casilla.Checked = marcar;
     }
 
     // Las máquinas y puntos nuevos se guardan al momento; lo marcado sin guardar se mantiene
@@ -214,40 +329,22 @@ public class FormPlantillaRutina : Form
             return;
         }
         var maquinaNueva = nueva.Secciones.FirstOrDefault(n => !plantilla.Secciones.Any(s => s.Id == n.Id));
+        // Una máquina eliminada que vuelve trae las marcas que tenía
+        if (maquinaNueva != null) aplica.UnionWith(nueva.Aplica.Where(a => a.SeccionId == maquinaNueva.Id));
         plantilla = plantilla with { Secciones = nueva.Secciones, Puntos = nueva.Puntos };
 
-        // Que se vea lo añadido: la máquina, en la pestaña de su planta
+        // Que se vea lo añadido: la máquina, elegida y en la pestaña de su planta
         if (maquinaNueva != null && maquinaNueva.Planta != plantaElegida && pestanas.ContainsKey(maquinaNueva.Planta))
-            pestanas[maquinaNueva.Planta].Checked = true;   // al cambiar de pestaña ya se monta la tabla
-        else
-            Montar();
-        if (esMaquina && grid.Columns.Count > 1)
-            grid.FirstDisplayedScrollingColumnIndex = grid.Columns.Count - 1;
-        else if (!esMaquina && grid.Rows.Count > 0)
-            grid.FirstDisplayedScrollingRowIndex = grid.Rows.Count - 1;
+            pestanas[maquinaNueva.Planta].Checked = true;
+        Montar(maquinaNueva?.Id);
+        if (!esMaquina && Casillas.LastOrDefault() is { } ultima)
+            panelPuntos.ScrollControlIntoView(ultima);
     }
 
-    // Las de la pestaña abierta. Como al añadir, se guarda al momento.
-    private void ElegirEliminar(Control boton)
+    // Como al añadir, se guarda al momento
+    private void Eliminar()
     {
-        var secciones = SeccionesDe(plantaElegida);
-        if (secciones.Count == 0)
-        {
-            Mensajes.Informacion(this, "Eliminar máquina", $"No hay máquinas en {Planta.Nombre(plantaElegida)}.");
-            return;
-        }
-        var panel = new ElegirOpcion("¿Qué máquina quieres eliminar?",
-            secciones.Select(s => (s.Id.ToString(), s.Nombre, true)).ToList(), null);
-        panel.Abrir(this, boton.PointToScreen(new Point(0, boton.Height)), () =>
-        {
-            var seccion = secciones.FirstOrDefault(s => s.Id.ToString() == panel.Elegida);
-            // Después de que se cierre el panel, para que la pregunta no salga por detrás
-            if (seccion != null) BeginInvoke(() => Eliminar(seccion));
-        });
-    }
-
-    private void Eliminar(RutinaSeccion seccion)
-    {
+        if (Maquina is not { } seccion) return;
         if (!Mensajes.Confirmar(this, "Eliminar máquina",
                 $"¿Eliminar {seccion.Nombre} de la plantilla?\n\n" +
                 "Lo marcado en días anteriores no se pierde. Si la vuelves a añadir con el mismo nombre, vuelve como estaba.",
@@ -267,77 +364,9 @@ public class FormPlantillaRutina : Form
         Montar();
     }
 
-    private void Montar()
-    {
-        grid.Rows.Clear();
-        grid.Columns.Clear();
-
-        var columnaPunto = new DataGridViewTextBoxColumn
-        {
-            HeaderText = "PUNTO DE CONTROL",
-            Width = 220,
-            Frozen = true,
-            SortMode = DataGridViewColumnSortMode.NotSortable
-        };
-        columnaPunto.DefaultCellStyle.Padding = new Padding(10, 0, 4, 0);
-        columnaPunto.DefaultCellStyle.BackColor = Tema.CabeceraTabla;
-        columnaPunto.DefaultCellStyle.SelectionBackColor = Tema.CabeceraTabla;
-        columnaPunto.DefaultCellStyle.Font = Tema.FuentePequenaNegrita;
-        grid.Columns.Add(columnaPunto);
-
-        var secciones = SeccionesDe(plantaElegida);
-        foreach (var seccion in secciones)
-        {
-            var columna = new DataGridViewTextBoxColumn
-            {
-                HeaderText = seccion.Nombre,
-                Width = ModuloRutinaCalidad.AnchoColumna(seccion.Nombre),
-                Tag = seccion,
-                SortMode = DataGridViewColumnSortMode.NotSortable
-            };
-            columna.HeaderCell.ToolTipText = Planta.Nombre(seccion.Planta);
-            grid.Columns.Add(columna);
-        }
-
-        // Salen los puntos que se revisan en alguna máquina de esta planta y los que no se revisan
-        // en ninguna (recién añadidos). Se decide al montar la pestaña: si se quita una marca,
-        // la fila sigue ahí hasta cambiar de pestaña.
-        var puntos = chkOtrosPuntos.Checked
-            ? plantilla.Puntos
-            : plantilla.Puntos.Where(p => secciones.Any(s => aplica.Contains((p.Id, s.Id)))
-                                       || !aplica.Any(a => a.PuntoId == p.Id)).ToList();
-        foreach (var punto in puntos)
-        {
-            int i = grid.Rows.Add(punto.Nombre);
-            grid.Rows[i].Tag = punto;
-        }
-        grid.ClearSelection();
-    }
-
-    private void Pintar(object? sender, DataGridViewCellPaintingEventArgs e)
-    {
-        if (e.Graphics == null || e.RowIndex < 0 || e.ColumnIndex < 1) return;
-        var punto = (RutinaPunto)grid.Rows[e.RowIndex].Tag!;
-        var seccion = (RutinaSeccion)grid.Columns[e.ColumnIndex].Tag!;
-        bool revisa = aplica.Contains((punto.Id, seccion.Id));
-
-        var r = e.CellBounds;
-        using (var relleno = new SolidBrush(revisa ? Color.White : Tema.FondoNoRevisa))
-            e.Graphics.FillRectangle(relleno, r);
-        using (var borde = new Pen(Tema.LineaTabla))
-        {
-            e.Graphics.DrawLine(borde, r.Right - 1, r.Top, r.Right - 1, r.Bottom - 1);
-            e.Graphics.DrawLine(borde, r.Left, r.Bottom - 1, r.Right - 1, r.Bottom - 1);
-        }
-        if (revisa)
-            TextRenderer.DrawText(e.Graphics, "✓", Tema.FuenteNegrita, r, Tema.Acento,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        e.Handled = true;
-    }
-
     private void Guardar()
     {
-        // Las de puntos o secciones desactivados no salen en la tabla: se quedan como estaban
+        // Las de puntos o secciones desactivados no salen en la pantalla: se quedan como estaban
         var casillas = aplica.Concat(plantilla.Aplica.Where(a =>
                 !plantilla.Puntos.Any(p => p.Id == a.PuntoId) || !plantilla.Secciones.Any(s => s.Id == a.SeccionId)))
             .ToHashSet();
