@@ -281,7 +281,7 @@ public class ModuloAccionesPendientes : UserControl
         cmbResponsable.Items.Add(new OpcionResponsable(Todos, acciones.Count, EsTodos: true));
         // Una acción de varios responsables cuenta para cada uno
         foreach (var grupo in acciones
-                     .SelectMany(a => ResponsablesAccion.Separar(a.Responsable) is { Count: > 0 } lista
+                     .SelectMany(a => Responsables(a) is { Count: > 0 } lista
                          ? lista.Cast<string?>() : new string?[] { null })
                      .GroupBy(nombre => nombre, StringComparer.OrdinalIgnoreCase)
                      .OrderBy(g => g.Key == null).ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase))
@@ -294,6 +294,12 @@ public class ModuloAccionesPendientes : UserControl
         cmbResponsable.EndUpdate();
         llenandoResponsables = false;
     }
+
+    // Tal como se enseñan: admin y Antonio Raúl ven el nombre completo, y las formas de escribir a la misma
+    // persona se juntan en una
+    private static List<string> Responsables(AccionPendiente a) =>
+        ResponsablesAccion.Separar(a.Responsable).Select(NombresOperario.Responsable)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     // Nombre null: las que no tienen responsable
     private record OpcionResponsable(string? Nombre, int Cuantas, bool EsTodos = false)
@@ -340,7 +346,7 @@ public class ModuloAccionesPendientes : UserControl
         return acciones.Where(a =>
                 (texto == "" || Contiene(a.NumeroNc) || Contiene(a.Accion) || Contiene(a.Problema))
                 && (responsable == null || responsable.EsTodos
-                    || (responsable.Nombre == null ? a.Responsable == null : ResponsablesAccion.Incluye(a.Responsable, responsable.Nombre)))
+                    || (responsable.Nombre == null ? a.Responsable == null : Responsables(a).Contains(responsable.Nombre, StringComparer.OrdinalIgnoreCase)))
                 && (prioridad == Todas || a.Prioridad == (prioridad == SinPrioridad ? null : prioridad)))
             .ToList();
     }
@@ -353,7 +359,7 @@ public class ModuloAccionesPendientes : UserControl
             a.TipoRegistro,
             a.Clase == ClaseAccion.Inmediata ? "Inmediata" : "Correctora",
             a.Accion.Split('\n')[0].Trim(),
-            a.Responsable ?? SinResponsable,
+            a.Responsable == null ? SinResponsable : string.Join(ResponsablesAccion.Separador, Responsables(a)),
             a.Prioridad ?? "—",
             a.Fecha?.ToString("dd/MM/yy") ?? "—");
 

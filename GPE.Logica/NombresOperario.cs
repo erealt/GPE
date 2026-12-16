@@ -10,6 +10,13 @@ namespace GPE.Logica;
 public static class NombresOperario
 {
     private static Dictionary<string, string>? completos;
+    private static Dictionary<string, string>? personas;
+
+    // Los responsables de acciones se escribieron de varias formas ("ANTONIO RAUL", "Ana Lopez"): al buscar su
+    // nombre completo no cuentan las mayúsculas ni las tildes
+    private static readonly StringComparer SinTildes = StringComparer.Create(
+        System.Globalization.CultureInfo.InvariantCulture,
+        System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace);
 
     // Antonio Raúl y el administrador
     public static bool Activo => Sesion.EsAntonioRaul || Sesion.UsuarioActual?.EsAdmin == true;
@@ -17,7 +24,16 @@ public static class NombresOperario
     public static string De(string operario)
     {
         if (!Activo) return operario;
-        return Completos().TryGetValue(operario.Trim(), out var completo) ? completo : operario;
+        return Completos(ref completos, ListaCalidad.Operario, StringComparer.OrdinalIgnoreCase)
+            .TryGetValue(operario.Trim(), out var completo) ? completo : operario;
+    }
+
+    // Responsable de una acción (lista PERSONA, BaseDatos/personas_nombre_completo.sql)
+    public static string Responsable(string persona)
+    {
+        if (!Activo) return persona;
+        return Completos(ref personas, ListaCalidad.Persona, SinTildes)
+            .TryGetValue(persona.Trim(), out var completo) ? completo : persona;
     }
 
     // "A, B" → los de la lista, cada uno con su nombre completo
@@ -30,16 +46,17 @@ public static class NombresOperario
     // Texto con el que se enseña una opción de la lista (el valor que se guarda es el de siempre)
     public static Func<string, string> Etiqueta => De;
 
-    private static Dictionary<string, string> Completos()
+    private static Dictionary<string, string> Completos(ref Dictionary<string, string>? guardados, string cual,
+        StringComparer comparador)
     {
-        if (completos != null) return completos;
-        var nuevos = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (guardados != null) return guardados;
+        var nuevos = new Dictionary<string, string>(comparador);
         try
         {
-            var lista = new NoConformidadServicio().ObtenerListas().GetValueOrDefault(ListaCalidad.Operario) ?? new();
-            foreach (var o in lista.Where(o => !string.IsNullOrWhiteSpace(o.Descripcion)))
-                nuevos[o.Valor.Trim()] = o.Descripcion!.Trim();
-            completos = nuevos;
+            foreach (var (valor, completo) in new NoConformidadRepositorio().ObtenerNombresCompletos(cual))
+                if (!string.IsNullOrWhiteSpace(completo))
+                    nuevos[valor.Trim()] = completo.Trim();
+            guardados = nuevos;
         }
         catch (DbException)
         {

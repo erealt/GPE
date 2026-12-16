@@ -164,6 +164,20 @@ public class NoConformidadRepositorio
 
     // Opciones activas de todos los desplegables, agrupadas por lista y en su orden.
     // Los operarios, por nombre (25/11): así se encuentran antes en la lista.
+    // Valor y nombre completo (descripcion) de una lista, también los desactivados: lo guardado con ellos sigue saliendo
+    public List<(string Valor, string Completo)> ObtenerNombresCompletos(string lista)
+    {
+        using var conexion = Conexion.Abrir();
+        using var comando = new SqlCommand(
+            "SELECT valor, descripcion FROM CALIDAD_LISTA WHERE lista = @lista AND descripcion IS NOT NULL;", conexion);
+        comando.Parameters.AddWithValue("@lista", lista);
+        using var lector = comando.ExecuteReader();
+        var nombres = new List<(string, string)>();
+        while (lector.Read())
+            nombres.Add((lector.GetString(0), lector.GetString(1)));
+        return nombres;
+    }
+
     public Dictionary<string, List<OpcionLista>> ObtenerListas()
     {
         const string sql = @"
