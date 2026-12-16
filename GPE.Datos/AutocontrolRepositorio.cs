@@ -1,0 +1,270 @@
+using Microsoft.Data.SqlClient;
+
+namespace GPE.Datos;
+
+// Un autocontrol configurado. Apartados vacío = todo seguido; Columnas vacío = una columna por producto/lote.
+public record AutoMaquina(int Id, string Nombre, string Registro, string[] Apartados, string[] Nombres,
+    string[] Columnas, string? Nota, bool Mecanicos);
+
+// Una casilla. Tipo: "OK" (OK/NOK), "SN" (sí/no), "TXT" (se escribe) o "TR" (teórico y real). Apartado: desde 1.
+// Aviso se enseña al marcar AvisoSi (siempre si AvisoSi es null). ComparaCon: la casilla que tiene que coincidir.
+public record AutoPunto
+{
+    public int Id { get; init; }   // en el configurador, negativo = todavía sin guardar
+    public int Apartado { get; init; } = 1;
+    public string Grupo { get; init; } = "";
+    public string Nombre { get; init; } = "";
+    public string Tipo { get; init; } = "OK";
+    public bool UnaVez { get; init; }
+    public string? Aviso { get; init; }
+    public string? AvisoSi { get; init; }
+    public int? ComparaCon { get; init; }
+}
+
+// Una columna de la hoja: un producto/lote, un momento fijo o la de "una vez por turno"
+public record AutoLote(int Id, string Producto, string? Lote);
+
+public record AutoParte
+{
+    public int Id { get; init; }
+    public string?[] Nombres { get; init; } = new string?[4];
+    public string? Producto { get; init; }
+    public string? Incidencias { get; init; }
+    public string? MecPeriodo { get; init; }
+    public bool? MecProtegido { get; init; }
+    public bool? MecQuimicos { get; init; }
+    public bool? MecHerramientas { get; init; }
+    public bool? MecPiezas { get; init; }
+    public bool? MecLimpieza { get; init; }
+    public string? MecVerifica { get; init; }
+}
+
+// Autocontroles de las máquinas (tablas AUTO_*)
+public class AutocontrolRepositorio
+{
+    public List<AutoMaquina> Maquinas() => Leer(
+        @"SELECT id, nombre, registro, apartados, nombres, columnas, nota, mecanicos
+          FROM AUTO_MAQUINA WHERE activo = 1 ORDER BY nombre;",
+        l => new AutoMaquina(l.GetInt32(0), l.GetString(1), l.GetString(2), Lista(Texto(l, 3)), Lista(Texto(l, 4)),
+            Lista(Texto(l, 5)), Texto(l, 6), l.GetBoolean(7)));
+
+    // Las casillas en uso y, con un parte, también las que ya se quitaron pero él tiene rellenadas
+    public List<AutoPunto> Puntos(int maquinaId, int parteId = 0) => Leer(@"
+        SELECT p.id, p.apartado, p.grupo, p.nombre, p.tipo, p.una_vez, p.aviso, p.aviso_si, p.compara_con
+        FROM AUTO_PUNTO p
+        WHERE p.maquina_id = @maquina
+          AND (p.activo = 1 OR EXISTS (SELECT 1 FROM AUTO_RESULTADO r JOIN AUTO_LOTE l ON l.id = r.lote_id
+                                       WHERE r.punto_id = p.id AND l.parte_id = @parte))
+        ORDER BY p.apartado, p.orden, p.id;",
+        l => new AutoPunto
+        {
+            Id = l.GetInt32(0), Apartado = l.GetByte(1), Grupo = l.GetString(2), Nombre = l.GetString(3),
+            Tipo = l.GetString(4), UnaVez = l.GetBoolean(5), Aviso = Texto(l, 6), AvisoSi = Texto(l, 7),
+            ComparaCon = l.IsDBNull(8) ? null : l.GetInt32(8)
+        },
+        ("@maquina", maquinaId), ("@parte", parteId));
+
+    public List<string> Productos() => Leer("SELECT DISTINCT nombre FROM PRODUCTO ORDER BY nombre;", l => l.GetString(0));
+
+    public AutoParte? Parte(int maquinaId, DateTime fecha, string turno) => Leer(@"
+        SELECT id, nombre1, nombre2, nombre3, nombre4, producto, incidencias, mec_periodo, mec_protegido,
+               mec_quimicos, mec_herramientas, mec_piezas, mec_limpieza, mec_verifica
+        FROM AUTO_PARTE WHERE maquina_id = @maquina AND fecha = @fecha AND turno = @turno;",
+        l =>
+        {
+            bool? B(int i) => l.IsDBNull(i) ? null : l.GetBoolean(i);
+            return new AutoParte
+            {
+                Id = l.GetInt32(0), Nombres = [Texto(l, 1), Texto(l, 2), Texto(l, 3), Texto(l, 4)], Producto = Texto(l, 5),
+                Incidencias = Texto(l, 6), MecPeriodo = Texto(l, 7), MecProtegido = B(8), MecQuimicos = B(9),
+                MecHerramientas = B(10), MecPiezas = B(11), MecLimpieza = B(12), MecVerifica = Texto(l, 13)
+            };
+        },
+        ("@maquina", maquinaId), ("@fecha", fecha.Date), ("@turno", turno)).FirstOrDefault();
+
+    public List<AutoLote> Lotes(int parteId) => Leer(
+        "SELECT id, producto, lote FROM AUTO_LOTE WHERE parte_id = @id ORDER BY id;",
+        l => new AutoLote(l.GetInt32(0), l.GetString(1), Texto(l, 2)), ("@id", parteId));
+
+    // Casillas de una columna, por punto
+    public Dictionary<int, string> Resultados(int loteId) => Leer(
+        "SELECT punto_id, valor FROM AUTO_RESULTADO WHERE lote_id = @id;",
+        l => (Punto: l.GetInt32(0), Valor: l.GetString(1)), ("@id", loteId))
+        .ToDictionary(r => r.Punto, r => r.Valor);
+
+    // El parte se crea al apuntar lo primero
+    public int CrearParte(int maquinaId, DateTime fecha, string turno, int usuarioId) => Leer(@"
+        INSERT INTO AUTO_PARTE (maquina_id, fecha, turno, creado_por)
+        SELECT @maquina, @fecha, @turno, @usuario
+        WHERE NOT EXISTS (SELECT 1 FROM AUTO_PARTE WITH (UPDLOCK, HOLDLOCK)
+                          WHERE maquina_id = @maquina AND fecha = @fecha AND turno = @turno);
+        SELECT id FROM AUTO_PARTE WHERE maquina_id = @maquina AND fecha = @fecha AND turno = @turno;",
+        l => l.GetInt32(0),
+        ("@maquina", maquinaId), ("@fecha", fecha.Date), ("@turno", turno), ("@usuario", usuarioId)).First();
+
+    // Un solo dato de la cabecera, para que dos tablets no se pisen lo que escribe cada una.
+    // La columna viene de la lista fija del servicio, nunca de lo que escriba nadie.
+    public void CambiarDato(int parteId, string columna, object? valor) => Ejecutar(
+        $"UPDATE AUTO_PARTE SET {columna} = @valor WHERE id = @id;", ("@id", parteId), ("@valor", valor));
+
+    public int AnadirLote(int parteId, string producto, string? lote, int usuarioId) => Leer(
+        @"INSERT INTO AUTO_LOTE (parte_id, producto, lote, creado_por) VALUES (@parte, @producto, @lote, @usuario);
+          SELECT id FROM AUTO_LOTE WHERE id = SCOPE_IDENTITY();",
+        l => l.GetInt32(0), ("@parte", parteId), ("@producto", producto), ("@lote", lote), ("@usuario", usuarioId)).First();
+
+    // Las columnas fijas y la de "una vez por turno": una sola de cada nombre en el parte
+    public int ColumnaFija(int parteId, string nombre, int usuarioId) => Leer(@"
+        INSERT INTO AUTO_LOTE (parte_id, producto, creado_por)
+        SELECT @parte, @nombre, @usuario
+        WHERE NOT EXISTS (SELECT 1 FROM AUTO_LOTE WITH (UPDLOCK, HOLDLOCK) WHERE parte_id = @parte AND producto = @nombre);
+        SELECT TOP 1 id FROM AUTO_LOTE WHERE parte_id = @parte AND producto = @nombre ORDER BY id;",
+        l => l.GetInt32(0), ("@parte", parteId), ("@nombre", nombre), ("@usuario", usuarioId)).First();
+
+    // valor null = dejar la casilla en blanco
+    public void Marcar(int loteId, int puntoId, string? valor, int usuarioId) => Ejecutar(valor == null
+        ? "DELETE FROM AUTO_RESULTADO WHERE lote_id = @lote AND punto_id = @punto;"
+        : @"UPDATE AUTO_RESULTADO SET valor = @valor, creado_por = @usuario, creado_en = SYSDATETIME()
+            WHERE lote_id = @lote AND punto_id = @punto;
+            IF @@ROWCOUNT = 0
+                INSERT INTO AUTO_RESULTADO (lote_id, punto_id, valor, creado_por) VALUES (@lote, @punto, @valor, @usuario);",
+        ("@lote", loteId), ("@punto", puntoId), ("@valor", valor), ("@usuario", usuarioId));
+
+    // ---------- Configurador ----------
+
+    // Guarda el autocontrol (Id 0 = nuevo) y sus casillas, en el orden en que vienen. Una casilla que ya se ha
+    // rellenado no se cambia ni se borra: se retira y, si ha cambiado, entra otra nueva, para que los partes
+    // antiguos se queden como estaban. Devuelve el id del autocontrol.
+    public int Guardar(AutoMaquina maquina, IReadOnlyList<AutoPunto> puntos)
+    {
+        using var conexion = Conexion.Abrir();
+        using var transaccion = conexion.BeginTransaction();
+
+        SqlCommand Orden(string sql, params (string, object?)[] parametros)
+        {
+            var comando = Comando(conexion, sql, parametros);
+            comando.Transaction = transaccion;
+            return comando;
+        }
+
+        (string, object?)[] datos =
+        [
+            ("@id", maquina.Id), ("@nombre", maquina.Nombre), ("@registro", maquina.Registro),
+            ("@apartados", Unida(maquina.Apartados)), ("@nombres", Unida(maquina.Nombres)),
+            ("@columnas", Unida(maquina.Columnas)), ("@nota", maquina.Nota), ("@mecanicos", maquina.Mecanicos)
+        ];
+        int id = maquina.Id;
+        if (id == 0)
+        {
+            using var comando = Orden(@"INSERT INTO AUTO_MAQUINA (nombre, registro, apartados, nombres, columnas, nota, mecanicos)
+                VALUES (@nombre, @registro, @apartados, @nombres, @columnas, @nota, @mecanicos);
+                SELECT CAST(SCOPE_IDENTITY() AS INT);", datos);
+            id = (int)comando.ExecuteScalar()!;
+        }
+        else
+        {
+            using var comando = Orden(@"UPDATE AUTO_MAQUINA SET nombre = @nombre, registro = @registro, apartados = @apartados,
+                nombres = @nombres, columnas = @columnas, nota = @nota, mecanicos = @mecanicos WHERE id = @id;", datos);
+            comando.ExecuteNonQuery();
+        }
+
+        // Lo que había en uso, y si se ha rellenado alguna vez
+        var antes = new Dictionary<int, (string Grupo, string Nombre, string Tipo, bool UnaVez, bool Usada)>();
+        using (var comando = Orden(@"SELECT p.id, p.grupo, p.nombre, p.tipo, p.una_vez,
+                CAST(CASE WHEN EXISTS (SELECT 1 FROM AUTO_RESULTADO r WHERE r.punto_id = p.id) THEN 1 ELSE 0 END AS BIT)
+            FROM AUTO_PUNTO p WHERE p.maquina_id = @id AND p.activo = 1;", ("@id", id)))
+        using (var lector = comando.ExecuteReader())
+            while (lector.Read())
+                antes[lector.GetInt32(0)] = (lector.GetString(1), lector.GetString(2), lector.GetString(3),
+                    lector.GetBoolean(4), lector.GetBoolean(5));
+
+        void Retirar(int puntoId)
+        {
+            using var comando = Orden(antes[puntoId].Usada
+                ? "UPDATE AUTO_PUNTO SET activo = 0 WHERE id = @id;"
+                : "DELETE FROM AUTO_PUNTO WHERE id = @id;", ("@id", puntoId));
+            comando.ExecuteNonQuery();
+        }
+
+        foreach (int quitada in antes.Keys.Except(puntos.Select(p => p.Id)).ToList())
+            Retirar(quitada);
+
+        var ids = new Dictionary<int, int>();   // id del configurador -> id guardado
+        for (int i = 0; i < puntos.Count; i++)
+        {
+            var p = puntos[i];
+            bool existe = antes.TryGetValue(p.Id, out var a);
+            bool otra = existe && a.Usada && (a.Grupo, a.Nombre, a.Tipo, a.UnaVez) != (p.Grupo, p.Nombre, p.Tipo, p.UnaVez);
+            if (otra) Retirar(p.Id);
+
+            (string, object?)[] casilla =
+            [
+                ("@id", p.Id), ("@maquina", id), ("@apartado", p.Apartado), ("@grupo", p.Grupo), ("@nombre", p.Nombre),
+                ("@tipo", p.Tipo), ("@unaVez", p.UnaVez), ("@aviso", p.Aviso), ("@avisoSi", p.AvisoSi), ("@orden", (i + 1) * 10)
+            ];
+            if (existe && !otra)
+            {
+                using var comando = Orden(@"UPDATE AUTO_PUNTO SET apartado = @apartado, grupo = @grupo, nombre = @nombre,
+                    tipo = @tipo, una_vez = @unaVez, aviso = @aviso, aviso_si = @avisoSi, orden = @orden WHERE id = @id;", casilla);
+                comando.ExecuteNonQuery();
+                ids[p.Id] = p.Id;
+            }
+            else
+            {
+                using var comando = Orden(@"INSERT INTO AUTO_PUNTO (maquina_id, apartado, grupo, nombre, tipo, una_vez, aviso, aviso_si, orden)
+                    VALUES (@maquina, @apartado, @grupo, @nombre, @tipo, @unaVez, @aviso, @avisoSi, @orden);
+                    SELECT CAST(SCOPE_IDENTITY() AS INT);", casilla);
+                ids[p.Id] = (int)comando.ExecuteScalar()!;
+            }
+        }
+
+        // Con todas guardadas ya se sabe el id de la casilla con la que se compara cada una
+        foreach (var p in puntos)
+        {
+            using var comando = Orden("UPDATE AUTO_PUNTO SET compara_con = @otra WHERE id = @id;", ("@id", ids[p.Id]),
+                ("@otra", p.ComparaCon is int o && ids.TryGetValue(o, out int nueva) ? nueva : null));
+            comando.ExecuteNonQuery();
+        }
+
+        transaccion.Commit();
+        return id;
+    }
+
+    // Deja de salir en las tablets; sus partes se guardan
+    public void Retirar(int maquinaId) => Ejecutar("UPDATE AUTO_MAQUINA SET activo = 0 WHERE id = @id;", ("@id", maquinaId));
+
+    public bool NombreUsado(string nombre, int menosId) => Leer(
+        "SELECT id FROM AUTO_MAQUINA WHERE nombre = @nombre AND id <> @id;",
+        l => l.GetInt32(0), ("@nombre", nombre), ("@id", menosId)).Count > 0;
+
+    private static string? Texto(SqlDataReader l, int i) => l.IsDBNull(i) ? null : l.GetString(i);
+
+    private static string[] Lista(string? texto) =>
+        texto?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
+
+    private static string? Unida(string[] lista) => lista.Length == 0 ? null : string.Join(';', lista);
+
+    private static List<T> Leer<T>(string sql, Func<SqlDataReader, T> fila, params (string, object?)[] parametros)
+    {
+        using var conexion = Conexion.Abrir();
+        using var comando = Comando(conexion, sql, parametros);
+        using var lector = comando.ExecuteReader();
+        var filas = new List<T>();
+        while (lector.Read()) filas.Add(fila(lector));
+        return filas;
+    }
+
+    private static void Ejecutar(string sql, params (string, object?)[] parametros)
+    {
+        using var conexion = Conexion.Abrir();
+        using var comando = Comando(conexion, sql, parametros);
+        comando.ExecuteNonQuery();
+    }
+
+    private static SqlCommand Comando(SqlConnection conexion, string sql, (string Nombre, object? Valor)[] parametros)
+    {
+        var comando = new SqlCommand(sql, conexion);
+        foreach (var (nombre, valor) in parametros)
+            comando.Parameters.AddWithValue(nombre, valor ?? DBNull.Value);
+        return comando;
+    }
+}

@@ -427,6 +427,11 @@ public class FormPrincipal : Form
                     () => ModuloInicio.ResumenControlMensual(control),
                     () => new ModuloMantenimiento(control)));
 
+            lista.Add(new Modulo("Autocontroles",
+                "Lo que se rellena en cada máquina desde la tablet: casillas, apartados y columnas.",
+                () => null,
+                () => new ModuloAutocontroles()));
+
             lista.Add(new Modulo("Control de agua",
                 "Cloro y organolépticos de los puntos de agua (MT-RG09).",
                 ModuloInicio.ResumenAgua,
@@ -596,6 +601,7 @@ public class FormPrincipal : Form
         ["Análisis"] = "Calidad",
         ["Mantenimiento"] = "Controles",
         ["Frágiles"] = "Controles",
+        ["Autocontroles"] = "Controles",
         ["Control de agua"] = "Controles",
         ["Proveedores"] = "Proveedores",
         ["Productos"] = "Proveedores",

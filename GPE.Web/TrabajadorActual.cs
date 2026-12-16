@@ -21,6 +21,9 @@ public static class TrabajadorActual
     // Su nombre, que es el que se pone de responsable en las acciones (lista PERSONA)
     public static string? Nombre(ClaimsPrincipal usuario) => HaEntrado(usuario) ? usuario.Identity!.Name : null;
 
+    // Autocontroles de las máquinas: quien está en la máquina (Trabajador) y Calidad
+    public static bool VeAutocontroles(ClaimsPrincipal usuario) => VeAcciones(usuario) || VeControl(usuario);
+
     public static bool VeControl(ClaimsPrincipal usuario) =>
         usuario.IsInRole(Rol.Calidad) || usuario.IsInRole(Rol.Administracion);
 
@@ -52,6 +55,7 @@ public static class TrabajadorActual
     {
         "/control" or "/agua" or "/mantenimiento" or "/fragiles" or "/pendientes" => VeControl(usuario),
         "/almacen" => VeAlmacen(usuario),
+        "/autocontroles" => VeAutocontroles(usuario),
         _ => VeAcciones(usuario)
     };
 }

@@ -22,12 +22,16 @@
                 <div class="menu-usuario">
                     <span class="suave">@TrabajadorActual.Nombre(context.User)</span>
                     @* Recarga entera: salir no es una página de Blazor *@
-                    <button class="secundario" @onclick='() => Navegacion.NavigateTo("acciones/salir" + (Seccion is "control" or "agua" or "mantenimiento" or "fragiles" or "pendientes" or "almacen" ? "?volver=%2F" + Seccion : ""), forceLoad: true)'>Salir</button>
+                    <button class="secundario" @onclick='() => Navegacion.NavigateTo("acciones/salir" + (Seccion is "control" or "agua" or "mantenimiento" or "fragiles" or "pendientes" or "almacen" or "autocontroles" ? "?volver=%2F" + Seccion : ""), forceLoad: true)'>Salir</button>
                 </div>
 
                 @if (TrabajadorActual.VeAcciones(context.User))
                 {
                     <a class="@Activo("acciones")" href="acciones" @onclick="CerrarEnMovil">Mis acciones</a>
+                }
+                @if (TrabajadorActual.VeAutocontroles(context.User))
+                {
+                    <a class="@Activo("autocontroles")" href="autocontroles" @onclick="CerrarEnMovil">Autocontroles</a>
                 }
                 @if (TrabajadorActual.VeControl(context.User))
                 {
@@ -94,6 +98,8 @@
                 return "fragiles";
             if (ruta.StartsWith("pendientes") || ruta.Contains("volver=%2Fpendientes", StringComparison.OrdinalIgnoreCase))
                 return "pendientes";
+            if (ruta.StartsWith("autocontroles") || ruta.Contains("volver=%2Fautocontroles", StringComparison.OrdinalIgnoreCase))
+                return "autocontroles";
             if (ruta.StartsWith("almacen") || ruta.Contains("volver=%2Falmacen", StringComparison.OrdinalIgnoreCase))
                 return "almacen";
             if (ruta.StartsWith("acciones"))
@@ -111,6 +117,7 @@
         "pendientes" => "Acciones pendientes",
         "acciones" => "Mis acciones",
         "almacen" => "Almacén",
+        "autocontroles" => "Autocontroles",
         _ => "DeCA"
     };
 
@@ -118,7 +125,7 @@
     private string Ancho => Seccion switch
     {
         "control" => "ancha",
-        "acciones" or "pendientes" or "almacen" => "estrecha",
+        "acciones" or "pendientes" or "almacen" or "autocontroles" => "estrecha",
         _ => ""
     };
 

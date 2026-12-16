@@ -1,0 +1,481 @@
+@page "/autocontroles"
+@page "/autocontroles/{Id:int}"
+@layout LayoutTrabajadores
+@inject NavigationManager Navegacion
+@inject IJSRuntime JS
+
+<PageTitle>Autocontroles</PageTitle>
+
+@* El parte de papel de cada máquina (chequeos RG.CRT.PRO.02) para la tablet: primero se elige el autocontrol y
+   después hay un parte por día y turno. Lo que pide cada uno (nombres, apartados, columnas y casillas) se configura
+   en el escritorio. Se guarda al pulsar o al salir de la casilla; pulsar el mismo botón otra vez lo quita. *@
+
+@if (error != null)
+{
+    <div class="aviso error">@error</div>
+}
+
+@if (maquina == null)
+{
+    @if (!cargado)
+    {
+        <p class="suave">Cargando...</p>
+    }
+    else if (error == null)
+    {
+        <h1>Autocontroles</h1>
+        <p class="suave">@(maquinas.Count == 0 ? "No hay ningún autocontrol dado de alta." : "Elige la máquina.")</p>
+        <div class="auto-maquinas">
+            @foreach (var m in maquinas)
+            {
+                <a class="auto-maquina" href="autocontroles/@m.Id">
+                    <strong>@m.Nombre</strong>
+                    <small>@m.Registro</small>
+                </a>
+            }
+        </div>
+    }
+}
+else
+{
+    <a class="auto-volver" href="autocontroles">← Todos los autocontroles</a>
+    <div class="auto-cabecera">
+        <div>
+            <h1>@maquina.Nombre</h1>
+            <p>@maquina.Registro</p>
+        </div>
+        <div class="auto-cuando">
+            <input type="date" aria-label="Fecha" max="@DateTime.Today.ToString("yyyy-MM-dd")" value="@fecha.ToString("yyyy-MM-dd")"
+                   @onchange="CambiarFecha" />
+            <div class="auto-turnos">
+                @foreach (var t in AutocontrolServicio.Turnos)
+                {
+                    <button class="@(t == turno ? "elegido" : "")" @onclick="() => CambiarTurno(t)">@t</button>
+                }
+            </div>
+        </div>
+    </div>
+
+    @if (maquina.Nota != null)
+    {
+        <p class="aviso atencion auto-arriba">@maquina.Nota</p>
+    }
+
+    <datalist id="productos-auto">
+        @foreach (var p in productos)
+        {
+            <option value="@p"></option>
+        }
+    </datalist>
+
+    @if (maquina.Nombres.Length > 0 || PorMomentos)
+    {
+        <div class="tarjeta auto-nombres" @key='("nombres", maquina.Id, fecha, turno)'>
+            @for (int i = 0; i < maquina.Nombres.Length; i++)
+            {
+                int n = i;
+                <label class="auto-campo">
+                    @maquina.Nombres[n]
+                    <input type="text" maxlength="@AutocontrolServicio.LargoNombre" value="@parte?.Nombres[n]"
+                           @onchange="e => GuardarNombre(n, e)" />
+                </label>
+            }
+            @if (PorMomentos)
+            {
+                <label class="auto-campo">
+                    Producto / lote
+                    <input type="text" list="productos-auto" maxlength="@AutocontrolServicio.LargoProducto" value="@parte?.Producto"
+                           @onchange="e => GuardarTexto(DatoParte.Producto, e)" />
+                </label>
+            }
+        </div>
+    }
+
+    int paso = 1;
+    @if (maquina.Apartados.Length > 1)
+    {
+        <h2 class="auto-titulo"><span class="auto-paso">@(paso++)</span> Elige tu parte</h2>
+        <div class="auto-apartados">
+            @for (int i = 1; i <= maquina.Apartados.Length; i++)
+            {
+                int n = i;
+                var (hechas, total) = Avance(n);
+                <button class="auto-apartado @(n == apartado ? "elegido" : "") @(total > 0 && hechas == total ? "completo" : "")"
+                        @onclick="() => apartado = n">
+                    <strong>@maquina.Apartados[n - 1]</strong>
+                    <span class="auto-barra"><span style="width:@(total == 0 ? 0 : hechas * 100 / total)%"></span></span>
+                    <small>@(total > 0 && hechas == total ? "✓ Completo" : $"{hechas} de {total}")</small>
+                </button>
+            }
+        </div>
+    }
+
+    <h2 class="auto-titulo"><span class="auto-paso">@(paso++)</span> @(PorMomentos ? "Elige el momento" : "Elige el producto")</h2>
+    <div class="auto-productos">
+        @if (PorMomentos)
+        {
+            @foreach (var c in maquina.Columnas)
+            {
+                <button class="auto-producto momento @(c == columna ? "elegido" : "")" @onclick="() => ElegirColumna(c)">
+                    <strong>@c</strong>
+                </button>
+            }
+        }
+        else
+        {
+            @foreach (var l in Productos)
+            {
+                <button class="auto-producto @(l.Id == loteId ? "elegido" : "")" @onclick="() => ElegirLote(l.Id)">
+                    <strong>@l.Producto</strong>
+                    <small>@(l.Lote == null ? "Sin lote" : "Lote " + l.Lote)</small>
+                </button>
+            }
+            @if (Productos.Any())
+            {
+                <button class="auto-producto nuevo" @onclick="() => anadiendo = !anadiendo">+ Otro producto</button>
+            }
+        }
+    </div>
+
+    @if (!PorMomentos && (anadiendo || !Productos.Any()))
+    {
+        <div class="tarjeta auto-nuevo">
+            <label>
+                Producto
+                <input type="text" list="productos-auto" maxlength="@AutocontrolServicio.LargoProducto" placeholder="Escribe o elige" @bind="producto" />
+            </label>
+            <label>
+                Lote
+                <input type="text" maxlength="@AutocontrolServicio.LargoValor" @bind="lote" />
+            </label>
+            <button class="principal" @onclick="AnadirLote">Empezar</button>
+        </div>
+    }
+
+    @if (PorMomentos || loteId != 0)
+    {
+        <h2 class="auto-titulo"><span class="auto-paso">@(paso++)</span> Comprueba y marca</h2>
+
+        <div @key='("casillas", loteId, columna, apartado, fecha, turno)'>
+            @foreach (var grupo in DelApartado(apartado).GroupBy(p => p.Grupo))
+            {
+                <section class="auto-grupo">
+                    <h3>
+                        <span>@grupo.Key</span>
+                        <small class="@(grupo.All(p => Valor(p) != null) ? "completo" : "")">@grupo.Count(p => Valor(p) != null)/@grupo.Count()</small>
+                    </h3>
+                    @foreach (var p in grupo)
+                    {
+                        var valor = Valor(p);
+                        <div class="auto-fila @(valor == "NOK" ? "mal" : "") @(p.Tipo is "TXT" or "TR" ? "escrita" : "")" @key="p.Id">
+                            <span class="auto-texto">
+                                @p.Nombre
+                                @if (p.UnaVez)
+                                {
+                                    <small class="auto-una">una vez por turno</small>
+                                }
+                            </span>
+                            @if (p.Tipo == "TXT")
+                            {
+                                <input type="text" aria-label="@p.Nombre" maxlength="@AutocontrolServicio.LargoValor" value="@valor"
+                                       @onchange="e => Marcar(p, e.Value as string)" />
+                            }
+                            else if (p.Tipo == "TR")
+                            {
+                                var (teorico, real) = TeoricoReal(valor);
+                                <div class="auto-doble">
+                                    <label>
+                                        Teórico
+                                        <input type="text" maxlength="48" value="@teorico" @onchange="e => MarcarDoble(p, e.Value as string, null)" />
+                                    </label>
+                                    <label>
+                                        Real
+                                        <input type="text" maxlength="48" value="@real" @onchange="e => MarcarDoble(p, null, e.Value as string)" />
+                                    </label>
+                                </div>
+                            }
+                            else
+                            {
+                                var (bien, mal) = p.Tipo == "SN" ? ("SI", "NO") : ("OK", "NOK");
+                                <div class="auto-botones">
+                                    <button class="@(valor == bien ? "bien" : "")"
+                                            @onclick="() => Marcar(p, valor == bien ? null : bien)">@(bien == "SI" ? "Sí" : "✓ OK")</button>
+                                    <button class="@(valor == mal ? (p.Tipo == "SN" ? "neutro" : "mal") : "")"
+                                            @onclick="() => Marcar(p, valor == mal ? null : mal)">@(mal == "NO" ? "No" : "✗ NOK")</button>
+                                </div>
+                            }
+                            @if (p.Aviso != null && (p.AvisoSi == null || valor == p.AvisoSi))
+                            {
+                                <p class="aviso atencion auto-nota">@p.Aviso</p>
+                            }
+                            @if (Distinto(p))
+                            {
+                                <p class="aviso error auto-nota">No coincide con "@puntos.First(o => o.Id == p.ComparaCon).Nombre".</p>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+        </div>
+
+        @if (apartado < maquina.Apartados.Length)
+        {
+            <button class="principal ancho auto-siguiente" @onclick="Siguiente">Siguiente: @maquina.Apartados[apartado] →</button>
+        }
+    }
+
+    <div @key='("final", maquina.Id, fecha, turno)'>
+        <section class="auto-grupo auto-final">
+            <h3><span>Incidencias</span></h3>
+            @if (hayNok && string.IsNullOrWhiteSpace(parte?.Incidencias))
+            {
+                <p class="aviso atencion auto-nota">Hay casillas en NOK: escribe qué ha pasado.</p>
+            }
+            <textarea class="auto-incidencias" rows="3" aria-label="Incidencias" placeholder="Si ha pasado algo, escríbelo aquí"
+                      maxlength="@AutocontrolServicio.LargoIncidencias"
+                      value="@parte?.Incidencias" @onchange="e => GuardarTexto(DatoParte.Incidencias, e)"></textarea>
+        </section>
+
+        @if (maquina.Mecanicos)
+        {
+            <details class="auto-grupo auto-final" open="@HayMecanicos">
+                <summary>Intervención de mecánicos</summary>
+                <div class="auto-fila escrita">
+                    <span class="auto-texto">Periodo (hora - hora)</span>
+                    <input type="text" aria-label="Periodo" maxlength="@AutocontrolServicio.LargoNombre" value="@parte?.MecPeriodo"
+                           @onchange="e => GuardarTexto(DatoParte.MecPeriodo, e)" />
+                </div>
+                @foreach (var (punto, texto, valor) in Verificaciones)
+                {
+                    <div class="auto-fila @(valor == false ? "mal" : "")">
+                        <span class="auto-texto">@texto</span>
+                        <div class="auto-botones">
+                            <button class="@(valor == true ? "bien" : "")" @onclick="() => Verificar(punto, valor == true ? null : true)">✓ OK</button>
+                            <button class="@(valor == false ? "mal" : "")" @onclick="() => Verificar(punto, valor == false ? null : false)">✗ NOK</button>
+                        </div>
+                    </div>
+                }
+                <div class="auto-fila escrita">
+                    <span class="auto-texto">Verificación del responsable</span>
+                    <input type="text" aria-label="Responsable" maxlength="@AutocontrolServicio.LargoNombre" placeholder="Nombre" value="@parte?.MecVerifica"
+                           @onchange="e => GuardarTexto(DatoParte.MecVerifica, e)" />
+                </div>
+            </details>
+        }
+    </div>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> EstadoSesion { get; set; } = default!;
+
+    [Parameter] public int? Id { get; set; }
+
+    private readonly AutocontrolServicio servicio = new();
+    private Usuario? usuario;        // lo que apunte queda a su nombre
+
+    private List<AutoMaquina> maquinas = new();
+    private AutoMaquina? maquina;
+    private List<AutoPunto> puntos = new();
+    private List<string> productos = new();
+
+    private DateTime fecha = DateTime.Today;
+    private string turno = DateTime.Now.Hour < 14 ? "Mañana" : DateTime.Now.Hour < 22 ? "Tarde" : "Noche";
+    private int apartado = 1;
+
+    private AutoParte? parte;        // null hasta que se apunta algo
+    private List<AutoLote> lotes = new();
+    private int loteId;              // 0 = sin columna elegida o todavía sin nada apuntado en ella
+    private string columna = "";     // el momento elegido, si el autocontrol va por momentos
+    private Dictionary<int, string> resultados = new();   // de la columna elegida, por punto
+    private Dictionary<int, string> unaVez = new();       // las de una vez por turno
+    private bool hayNok;             // en cualquier columna del parte
+
+    private bool anadiendo, cargado;
+    private string? producto, lote, error;
+
+    private bool PorMomentos => maquina!.Columnas.Length > 0;
+    private IEnumerable<AutoLote> Productos => lotes.Where(l => l.Producto != AutocontrolServicio.UnaVezPorTurno);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var sesion = (await EstadoSesion).User;
+        usuario = TrabajadorActual.Usuario(sesion);
+        if (usuario == null || !TrabajadorActual.VeAutocontroles(sesion))
+        {
+            Navegacion.NavigateTo("acciones/entrar?volver=%2Fautocontroles", forceLoad: true);
+            return;
+        }
+        Leer(() =>
+        {
+            maquinas = servicio.Maquinas();
+            productos = servicio.Productos();
+            maquina = maquinas.FirstOrDefault(m => m.Id == Id);
+            if (maquina == null) return;
+            apartado = 1;
+            columna = maquina.Columnas.FirstOrDefault() ?? "";
+            CambiarParte();
+        });
+        cargado = true;
+    }
+
+    private void CargarParte()
+    {
+        parte = servicio.Parte(maquina!.Id, fecha, turno);
+        puntos = servicio.Puntos(maquina.Id, parte?.Id ?? 0);
+        lotes = parte == null ? new() : servicio.Lotes(parte.Id);
+        if (PorMomentos)
+            loteId = lotes.FirstOrDefault(l => l.Producto == columna)?.Id ?? 0;
+        else if (Productos.All(l => l.Id != loteId))
+            loteId = Productos.LastOrDefault()?.Id ?? 0;
+
+        var todos = lotes.ToDictionary(l => l.Id, l => servicio.Resultados(l.Id));
+        resultados = todos.GetValueOrDefault(loteId) ?? new();
+        unaVez = lotes.FirstOrDefault(l => l.Producto == AutocontrolServicio.UnaVezPorTurno) is { } u ? todos[u.Id] : new();
+        hayNok = todos.Values.Any(r => r.ContainsValue("NOK"));
+    }
+
+    private IEnumerable<AutoPunto> DelApartado(int n) =>
+        maquina!.Apartados.Length <= 1 ? puntos : puntos.Where(p => p.Apartado == n);
+
+    private string? Valor(AutoPunto p) => (p.UnaVez ? unaVez : resultados).GetValueOrDefault(p.Id);
+
+    private (int Hechas, int Total) Avance(int n)
+    {
+        var suyos = DelApartado(n).ToList();
+        return (suyos.Count(p => Valor(p) != null), suyos.Count);
+    }
+
+    private static (string Teorico, string Real) TeoricoReal(string? valor)
+    {
+        var partes = (valor ?? "").Split('|');
+        return (partes[0], partes.Length > 1 ? partes[1] : "");
+    }
+
+    private bool Distinto(AutoPunto p)
+    {
+        if (puntos.FirstOrDefault(o => o.Id == p.ComparaCon) is not { } otra) return false;
+        string? uno = Valor(p)?.Replace(" ", ""), dos = Valor(otra)?.Replace(" ", "");
+        return uno != null && dos != null && !uno.Equals(dos, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private (VerificacionMecanico, string, bool?)[] Verificaciones =>
+    [
+        (VerificacionMecanico.ProductoProtegido, "Producto protegido", parte?.MecProtegido),
+        (VerificacionMecanico.ProductosQuimicos, "Productos químicos", parte?.MecQuimicos),
+        (VerificacionMecanico.Herramientas, "Herramientas", parte?.MecHerramientas),
+        (VerificacionMecanico.Piezas, "Piezas / elementos", parte?.MecPiezas),
+        (VerificacionMecanico.Limpieza, "Limpieza", parte?.MecLimpieza)
+    ];
+
+    private bool HayMecanicos => parte?.MecPeriodo != null || parte?.MecVerifica != null || Verificaciones.Any(v => v.Item3 != null);
+
+    private async Task Siguiente()
+    {
+        apartado++;
+        await JS.InvokeVoidAsync("scrollTo", 0, 0);
+    }
+
+    private void CambiarFecha(ChangeEventArgs e)
+    {
+        if (!DateTime.TryParse(e.Value as string, out var nueva) || nueva.Date > DateTime.Today) return;
+        fecha = nueva.Date;
+        Leer(CambiarParte);
+    }
+
+    private void CambiarTurno(string nuevo)
+    {
+        turno = nuevo;
+        Leer(CambiarParte);
+    }
+
+    private void CambiarParte()
+    {
+        loteId = 0;
+        anadiendo = false;
+        producto = lote = null;
+        CargarParte();
+    }
+
+    private void ElegirLote(int id) => Leer(() =>
+    {
+        loteId = id;
+        CargarParte();
+    });
+
+    private void ElegirColumna(string nombre) => Leer(() =>
+    {
+        columna = nombre;
+        CargarParte();
+    });
+
+    private int ParteId() => parte?.Id ?? servicio.CrearParte(maquina!.Id, fecha, turno);
+
+    private void GuardarNombre(int n, ChangeEventArgs e) =>
+        Escribir(() => servicio.CambiarNombre(ParteId(), n, e.Value as string));
+
+    private void GuardarTexto(DatoParte dato, ChangeEventArgs e) =>
+        Escribir(() => servicio.CambiarTexto(ParteId(), dato, e.Value as string));
+
+    private void Verificar(VerificacionMecanico punto, bool? correcto) =>
+        Escribir(() => servicio.CambiarVerificacion(ParteId(), punto, correcto));
+
+    private void Marcar(AutoPunto punto, string? valor) => Escribir(() =>
+    {
+        int destino = punto.UnaVez ? servicio.ColumnaFija(ParteId(), AutocontrolServicio.UnaVezPorTurno)
+            : PorMomentos ? servicio.ColumnaFija(ParteId(), columna)
+            : loteId;
+        servicio.Marcar(destino, punto, valor);
+    });
+
+    // Se cambia una mitad (la otra llega null) y se conserva la que había
+    private void MarcarDoble(AutoPunto punto, string? teorico, string? real)
+    {
+        var antes = TeoricoReal(Valor(punto));
+        Marcar(punto, $"{(teorico ?? antes.Teorico).Replace("|", "").Trim()}|{(real ?? antes.Real).Replace("|", "").Trim()}");
+    }
+
+    private void AnadirLote() => Escribir(() =>
+    {
+        if (string.IsNullOrWhiteSpace(producto))
+            throw new ReglaNegocioException("Escribe el producto.");
+        loteId = servicio.AnadirLote(ParteId(), producto, lote);
+        producto = lote = null;
+        anadiendo = false;
+    });
+
+    private void Escribir(Action accion)
+    {
+        error = null;
+        try
+        {
+            using (Sesion.Como(usuario!))
+                accion();
+        }
+        catch (Exception ex) when (ex is ReglaNegocioException or DbException)
+        {
+            error = ex is DbException ? "No se ha guardado. Comprueba la conexión y prueba otra vez. " + ex.Message : ex.Message;
+        }
+        // Siempre se vuelve a leer: se ve lo que hay de verdad, también lo que apunten desde otra tablet
+        try
+        {
+            CargarParte();
+        }
+        catch (DbException ex)
+        {
+            error ??= "No se ha podido leer de la base de datos. " + ex.Message;
+        }
+    }
+
+    private void Leer(Action accion)
+    {
+        error = null;
+        try
+        {
+            accion();
+        }
+        catch (DbException ex)
+        {
+            error = "No se ha podido leer de la base de datos. " + ex.Message;
+        }
+    }
+}
