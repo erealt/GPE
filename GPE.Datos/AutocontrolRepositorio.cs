@@ -24,6 +24,10 @@ public record AutoPunto
 // Una columna de la hoja: un producto/lote, un momento fijo o la de "una vez por turno"
 public record AutoLote(int Id, string Producto, string? Lote);
 
+// Un parte en la lista de los hechos. MaquinaId sirve para abrirlo aunque el autocontrol ya se haya quitado.
+public record AutoHecho(int Id, int MaquinaId, string Maquina, DateTime Fecha, string Turno, string Quien,
+    string Producto, int Nok, string Incidencias);
+
 public record AutoParte
 {
     public int Id { get; init; }
@@ -42,11 +46,12 @@ public record AutoParte
 // Autocontroles de las máquinas (tablas AUTO_*)
 public class AutocontrolRepositorio
 {
-    public List<AutoMaquina> Maquinas() => Leer(
+    public List<AutoMaquina> Maquinas(bool conQuitadas = false) => Leer(
         @"SELECT id, nombre, registro, apartados, nombres, columnas, nota, mecanicos
-          FROM AUTO_MAQUINA WHERE activo = 1 ORDER BY nombre;",
+          FROM AUTO_MAQUINA WHERE activo = 1 OR @quitadas = 1 ORDER BY nombre;",
         l => new AutoMaquina(l.GetInt32(0), l.GetString(1), l.GetString(2), Lista(Texto(l, 3)), Lista(Texto(l, 4)),
-            Lista(Texto(l, 5)), Texto(l, 6), l.GetBoolean(7)));
+            Lista(Texto(l, 5)), Texto(l, 6), l.GetBoolean(7)),
+        ("@quitadas", conQuitadas));
 
     // Las casillas en uso y, con un parte, también las que ya se quitaron pero él tiene rellenadas
     public List<AutoPunto> Puntos(int maquinaId, int parteId = 0) => Leer(@"
@@ -91,6 +96,24 @@ public class AutocontrolRepositorio
         "SELECT punto_id, valor FROM AUTO_RESULTADO WHERE lote_id = @id;",
         l => (Punto: l.GetInt32(0), Valor: l.GetString(1)), ("@id", loteId))
         .ToDictionary(r => r.Punto, r => r.Valor);
+
+    // Los partes de esas fechas, el más reciente primero. maquinaId 0 = todos los autocontroles.
+    // Producto: el apuntado en el parte o, si las columnas son productos/lotes, los que tiene.
+    public List<AutoHecho> Hechos(DateTime desde, DateTime hasta, int maquinaId, string unaVez) => Leer(@"
+        SELECT p.id, m.id, m.nombre, p.fecha, p.turno,
+               CONCAT_WS(', ', NULLIF(p.nombre1, ''), NULLIF(p.nombre2, ''), NULLIF(p.nombre3, ''), NULLIF(p.nombre4, '')),
+               CASE WHEN m.columnas IS NOT NULL THEN p.producto ELSE
+                    (SELECT STRING_AGG(CAST(CONCAT_WS(' ', l.producto, l.lote) AS NVARCHAR(MAX)), ', ')
+                     FROM AUTO_LOTE l WHERE l.parte_id = p.id AND l.producto <> @unaVez) END,
+               (SELECT COUNT(*) FROM AUTO_RESULTADO r JOIN AUTO_LOTE l ON l.id = r.lote_id
+                WHERE l.parte_id = p.id AND r.valor = 'NOK'),
+               p.incidencias
+        FROM AUTO_PARTE p JOIN AUTO_MAQUINA m ON m.id = p.maquina_id
+        WHERE p.fecha BETWEEN @desde AND @hasta AND (@maquina = 0 OR m.id = @maquina)
+        ORDER BY p.fecha DESC, m.nombre, p.turno;",
+        l => new AutoHecho(l.GetInt32(0), l.GetInt32(1), l.GetString(2), l.GetDateTime(3), l.GetString(4),
+            Texto(l, 5) ?? "", Texto(l, 6) ?? "", l.GetInt32(7), Texto(l, 8) ?? ""),
+        ("@desde", desde.Date), ("@hasta", hasta.Date), ("@maquina", maquinaId), ("@unaVez", unaVez));
 
     // El parte se crea al apuntar lo primero
     public int CrearParte(int maquinaId, DateTime fecha, string turno, int usuarioId) => Leer(@"

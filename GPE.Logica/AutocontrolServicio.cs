@@ -19,6 +19,10 @@ public class AutocontrolServicio
     private readonly AutocontrolRepositorio repositorio = new();
 
     public List<AutoMaquina> Maquinas() => repositorio.Maquinas();
+    // También las quitadas, para consultar lo que se rellenó en ellas
+    public List<AutoMaquina> MaquinasConQuitadas() => repositorio.Maquinas(conQuitadas: true);
+    public List<AutoHecho> Hechos(DateTime desde, DateTime hasta, int maquinaId = 0) =>
+        repositorio.Hechos(desde, hasta, maquinaId, UnaVezPorTurno);
     public List<AutoPunto> Puntos(int maquinaId, int parteId = 0) => repositorio.Puntos(maquinaId, parteId);
     public List<string> Productos() => repositorio.Productos();
     public AutoParte? Parte(int maquinaId, DateTime fecha, string turno) => repositorio.Parte(maquinaId, fecha, turno);
