@@ -7,7 +7,7 @@ namespace GPE.Web;
 // Entran con su usuario del escritorio (tabla USUARIO) y sus roles deciden qué ven:
 // Trabajador, sus acciones; Calidad, el control diario, el de agua, el mantenimiento, los frágiles y las acciones pendientes de todos; Administración, todo (también
 // el DeCA); Almacén, la llegada y revisión de la mercancía. Transporte o sin rol no tienen nada
-// en la web y no pueden entrar.
+// en la web y no pueden entrar. Tablet, solo rellenar los autocontroles.
 public static class TrabajadorActual
 {
     public static bool HaEntrado(ClaimsPrincipal usuario) => usuario.Identity?.IsAuthenticated == true;
@@ -21,8 +21,13 @@ public static class TrabajadorActual
     // Su nombre, que es el que se pone de responsable en las acciones (lista PERSONA)
     public static string? Nombre(ClaimsPrincipal usuario) => HaEntrado(usuario) ? usuario.Identity!.Name : null;
 
-    // Autocontroles de las máquinas: quien está en la máquina (Trabajador) y Calidad
-    public static bool VeAutocontroles(ClaimsPrincipal usuario) => VeAcciones(usuario) || VeControl(usuario);
+    // Autocontroles de las máquinas: las tablets (rol Tablet), Calidad y Administración
+    public static bool VeAutocontroles(ClaimsPrincipal usuario) =>
+        usuario.IsInRole(Rol.Tablet) || VeControl(usuario);
+
+    // La lista o la de una máquina (/autocontroles/2), que es la que se deja abierta en su tablet
+    public static bool EsAutocontrol(string? pagina) =>
+        pagina != null && System.Text.RegularExpressions.Regex.IsMatch(pagina, @"^/autocontroles(/[0-9]{1,9})?$");
 
     public static bool VeControl(ClaimsPrincipal usuario) =>
         usuario.IsInRole(Rol.Calidad) || usuario.IsInRole(Rol.Administracion);
@@ -37,7 +42,8 @@ public static class TrabajadorActual
         usuario.IsInRole(Rol.Almacen) || usuario.IsInRole(Rol.Administracion);
 
     // Si no puede ver ninguna página, no se le deja entrar
-    public static bool VeAlgo(ClaimsPrincipal usuario) => VeAcciones(usuario) || VeControl(usuario) || VeAlmacen(usuario);
+    public static bool VeAlgo(ClaimsPrincipal usuario) =>
+        VeAcciones(usuario) || VeControl(usuario) || VeAlmacen(usuario) || VeAutocontroles(usuario);
 
     // El DeCA se abre sin entrar; en el menú solo le sale a Administración
     public static bool VeDeca(ClaimsPrincipal usuario) => usuario.IsInRole(Rol.Administracion);
@@ -48,14 +54,15 @@ public static class TrabajadorActual
 
     // Su página de inicio: la primera que puede ver
     public static string Inicio(ClaimsPrincipal usuario) =>
-        VeAcciones(usuario) ? "/acciones" : VeControl(usuario) ? "/control" : "/almacen";
+        VeAcciones(usuario) ? "/acciones" : VeControl(usuario) ? "/control"
+        : VeAlmacen(usuario) ? "/almacen" : "/autocontroles";
 
     // Si puede ver la página a la que iba después de entrar
     public static bool PuedeVer(ClaimsPrincipal usuario, string pagina) => pagina switch
     {
         "/control" or "/agua" or "/mantenimiento" or "/fragiles" or "/pendientes" => VeControl(usuario),
         "/almacen" => VeAlmacen(usuario),
-        "/autocontroles" => VeAutocontroles(usuario),
+        _ when EsAutocontrol(pagina) => VeAutocontroles(usuario),
         _ => VeAcciones(usuario)
     };
 }

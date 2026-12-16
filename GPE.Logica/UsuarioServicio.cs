@@ -29,6 +29,8 @@ public class UsuarioServicio
         Rol.Almacen => "llegada y revisión de la mercancía, en el programa y en la web",
         Rol.Calidad => "no conformidades, rutina, agua, análisis, proveedores...",
         Rol.Trabajador => "sus acciones, solo en la web o el móvil",
+        Rol.Autocontroles => "crear y cambiar los autocontroles de las máquinas, en el programa",
+        Rol.Tablet => "rellenar los autocontroles, solo en la web (para las tablets de las máquinas)",
         _ => null
     };
 

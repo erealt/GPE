@@ -302,7 +302,7 @@ else
         usuario = TrabajadorActual.Usuario(sesion);
         if (usuario == null || !TrabajadorActual.VeAutocontroles(sesion))
         {
-            Navegacion.NavigateTo("acciones/entrar?volver=%2Fautocontroles", forceLoad: true);
+            Navegacion.NavigateTo("acciones/entrar?volver=%2F" + (Id is int maquina ? $"autocontroles%2F{maquina}" : "autocontroles"), forceLoad: true);
             return;
         }
         Leer(() =>

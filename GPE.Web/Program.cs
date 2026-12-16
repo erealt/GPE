@@ -237,7 +237,7 @@ static async Task ComprobarUsuario(CookieValidatePrincipalContext contexto)
 }
 
 // Página a la que se vuelve después de entrar: solo las de la web con login (nunca otra dirección)
-static string Volver(string? volver) => volver is "/control" or "/agua" or "/mantenimiento" or "/fragiles" or "/pendientes" or "/almacen" or "/autocontroles" ? volver : "/acciones";
+static string Volver(string? volver) => volver is "/control" or "/agua" or "/mantenimiento" or "/fragiles" or "/pendientes" or "/almacen" || TrabajadorActual.EsAutocontrol(volver) ? volver! : "/acciones";
 
 static IResult Archivo(int id, HttpContext http, Func<GPE.Datos.DecaGuardado, string?> nombre, string tipo)
 {

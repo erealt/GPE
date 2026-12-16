@@ -121,6 +121,7 @@ public static class Sesion
     // Transporte solo ve el DeCA (15/12/2026: la recogida pasó al rol Devoluciones).
     public static bool VeDevoluciones => Roles.Count == 0 || Roles.Overlaps(Rol.ConDevoluciones);
     public static bool VeCalidad => TieneRol(Rol.Calidad);
+    public static bool VeAutocontroles => TieneRol(Rol.Autocontroles);
     public static bool VeDeca => TieneRol(Rol.Transporte);
     // No va por rol: Administración la tienen más personas
     public static bool VeUsuarios => UsuarioActual?.EsAdmin == true;
@@ -131,7 +132,7 @@ public static class Sesion
         UsuarioActual?.Nombre.Trim().Equals("Antonio Raúl", StringComparison.OrdinalIgnoreCase) == true;
 
     // Los que solo tienen el rol Trabajador no entran en el escritorio: lo suyo está en la web
-    public static bool SoloWeb => Roles.Count > 0 && Roles.All(r => r == Rol.Trabajador);
+    public static bool SoloWeb => Roles.Count > 0 && Roles.All(r => r is Rol.Trabajador or Rol.Tablet);
 }
 
 // Nombres de la tabla ROL. Cada rol hace sus pasos; el resto solo consulta.
@@ -143,6 +144,8 @@ public static class Rol
     public const string Almacen = "Almacén";                 // llegada y revisión de la mercancía
     public const string Calidad = "Calidad";                 // no conformidades y rutina del supervisor
     public const string Trabajador = "Trabajador";           // solo la web: sus acciones de NC (/acciones)
+    public const string Autocontroles = "Autocontroles";     // escritorio: configurar los autocontroles
+    public const string Tablet = "Tablet";                   // solo la web: rellenar autocontroles en las máquinas
 
     public static readonly string[] ConDevoluciones = { Administracion, Devoluciones, Almacen };
 }

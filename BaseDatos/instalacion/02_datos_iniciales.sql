@@ -15,7 +15,7 @@ GO
 INSERT INTO FABRICA (nombre) VALUES (N'Fábrica Principal');
 
 -- Calidad no interviene en las devoluciones, solo en no conformidades y rutina. Trabajador: solo la web (/acciones).
-INSERT INTO ROL (nombre) VALUES (N'Administración'), (N'Transporte'), (N'Almacén'), (N'Calidad'), (N'Trabajador'), (N'Devoluciones');
+INSERT INTO ROL (nombre) VALUES (N'Administración'), (N'Transporte'), (N'Almacén'), (N'Calidad'), (N'Trabajador'), (N'Devoluciones'), (N'Autocontroles'), (N'Tablet');
 
 -- rol_responsable_id: quién hace el paso que lleva a esa fase (recibe los avisos por correo)
 INSERT INTO ESTADO_DEVOLUCION (nombre, fase, rol_responsable_id) VALUES

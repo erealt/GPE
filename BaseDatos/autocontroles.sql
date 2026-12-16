@@ -317,3 +317,21 @@ BEGIN
     WHERE maquina_id = @obr AND nombre = N'¿Aplicamos protocolo de alérgenos?';
 END
 GO
+
+-- Permisos: "Autocontroles" (configurarlos en el escritorio) y "Tablet" (rellenarlos en la web, en las máquinas).
+-- La primera vez, "Autocontroles" se le pone a quien ya tiene Calidad; se quita en Gestión de Usuarios.
+IF NOT EXISTS (SELECT 1 FROM ROL WHERE nombre = N'Autocontroles')
+BEGIN
+    SET XACT_ABORT ON;
+    BEGIN TRANSACTION;
+    INSERT INTO ROL (nombre) VALUES (N'Autocontroles');
+    INSERT INTO USUARIO_ROL (usuario_id, rol_id, fabrica_id)
+    SELECT ur.usuario_id, SCOPE_IDENTITY(), ur.fabrica_id
+    FROM USUARIO_ROL ur JOIN ROL r ON r.id = ur.rol_id
+    WHERE r.nombre = N'Calidad';
+    COMMIT;
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM ROL WHERE nombre = N'Tablet')
+    INSERT INTO ROL (nombre) VALUES (N'Tablet');
+GO

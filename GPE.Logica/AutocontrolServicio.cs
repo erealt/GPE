@@ -99,11 +99,11 @@ public class AutocontrolServicio
         repositorio.Marcar(loteId, punto.Id, limpio, Usuario());
     }
 
-    // ---------- Configurador (escritorio, Calidad) ----------
+    // ---------- Configurador (escritorio, permiso Autocontroles) ----------
 
     public int Guardar(AutoMaquina maquina, IReadOnlyList<AutoPunto> puntos)
     {
-        SoloCalidad();
+        ExigirPermiso();
         string nombre = Limpio(maquina.Nombre, LargoNombre)
             ?? throw new ReglaNegocioException("Escribe el nombre del autocontrol.");
         if (repositorio.NombreUsado(nombre, maquina.Id))
@@ -147,7 +147,7 @@ public class AutocontrolServicio
 
     public void Retirar(int maquinaId)
     {
-        SoloCalidad();
+        ExigirPermiso();
         repositorio.Retirar(maquinaId);
     }
 
@@ -165,11 +165,11 @@ public class AutocontrolServicio
         return lista;
     }
 
-    private static void SoloCalidad()
+    private static void ExigirPermiso()
     {
         Usuario();
-        if (!Sesion.TieneRol(Rol.Calidad))
-            throw new ReglaNegocioException("Solo Calidad puede configurar los autocontroles.");
+        if (!Sesion.TieneRol(Rol.Autocontroles))
+            throw new ReglaNegocioException("Para configurar los autocontroles hace falta el permiso Autocontroles.");
     }
 
     private static string? Limpio(string? texto, int largo)

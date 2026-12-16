@@ -115,11 +115,11 @@ public class FormLogin : Form
             return;
         }
 
-        // Los trabajadores solo usan la web (sus acciones), no el programa
+        // Trabajadores y tablets de máquina solo usan la web, no el programa
         if (Sesion.SoloWeb)
         {
             Sesion.Roles = new();
-            lblError.Text = "Este usuario es de trabajador: entra desde la web, en el móvil.";
+            lblError.Text = "Este usuario es solo para la web: entra desde el móvil o la tablet.";
             txtClave.Clear();
             txtClave.Focus();
             return;
