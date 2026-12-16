@@ -825,4 +825,8 @@ label.boton-foto.secundario { color: var(--texto); border-color: var(--borde); }
 .auto-doble { display: flex; gap: 8px; flex: 0 1 300px; }
 .auto-fila.escrita .auto-doble input { width: 100%; flex: none; }
 .auto-doble label { display: flex; flex-direction: column; gap: 2px; flex: 1; font-size: 12px; color: var(--suave); }
+.auto-doble.tres { flex: 0 1 440px; gap: 16px; }
+.auto-doble.tres > div { display: flex; flex-direction: column; gap: 2px; flex: 1; font-size: 12px; color: var(--suave); }
+.auto-doble.tres > div > div { display: flex; gap: 4px; }
+.auto-fila.escrita .auto-doble.tres input { flex: 1 1 0; width: 0; min-width: 0; text-align: center; }
 @media (max-width: 480px) { .auto-doble { flex: 1 1 100%; } }

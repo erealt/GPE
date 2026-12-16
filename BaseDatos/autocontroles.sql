@@ -20,7 +20,7 @@ CREATE TABLE AUTO_MAQUINA (
 );
 
 -- Filas de la hoja. apartado: posición en AUTO_MAQUINA.apartados (1 si va todo seguido).
--- tipo: OK = OK/NOK, SN = sí/no, TXT = se escribe, TR = teórico y real. una_vez: una sola casilla por turno.
+-- tipo: OK = OK/NOK, SN = sí/no, TXT = se escribe, TR = teórico y real, TR3 = teórico y real con 3 números cada uno. una_vez: una sola casilla por turno.
 -- aviso: se enseña al marcar aviso_si. compara_con: casilla cuyo valor tiene que coincidir.
 IF OBJECT_ID('AUTO_PUNTO') IS NULL
 CREATE TABLE AUTO_PUNTO (
@@ -36,7 +36,7 @@ CREATE TABLE AUTO_PUNTO (
     aviso NVARCHAR(300) NULL,
     aviso_si NVARCHAR(3) NULL,
     compara_con INT NULL,
-    CONSTRAINT CK_auto_punto_tipo CHECK (tipo IN (N'OK', N'SN', N'TXT', N'TR')),
+    CONSTRAINT CK_auto_punto_tipo CHECK (tipo IN (N'OK', N'SN', N'TXT', N'TR', N'TR3')),
     CONSTRAINT FK_auto_punto_maquina FOREIGN KEY (maquina_id) REFERENCES AUTO_MAQUINA(id)
 );
 
@@ -257,17 +257,24 @@ BEGIN
 END
 GO
 
+-- Las tablas creadas antes de las casillas de 3 números
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_auto_punto_tipo' AND definition NOT LIKE '%TR3%')
+BEGIN
+    ALTER TABLE AUTO_PUNTO DROP CONSTRAINT CK_auto_punto_tipo;
+    ALTER TABLE AUTO_PUNTO ADD CONSTRAINT CK_auto_punto_tipo CHECK (tipo IN (N'OK', N'SN', N'TXT', N'TR', N'TR3'));
+END
+GO
+
 -- Obrador L1: columnas fijas y los mecánicos por columna, como en la hoja
 IF NOT EXISTS (SELECT 1 FROM AUTO_MAQUINA WHERE nombre = N'Obrador L1')
 BEGIN
-    INSERT INTO AUTO_MAQUINA (nombre, registro, apartados, nombres, columnas, nota, mecanicos) VALUES (N'Obrador L1', N'RG.CTR.PRO.02',
-        N'Estado y limpieza;Programas y parámetros;Producto y mecánicos',
+    INSERT INTO AUTO_MAQUINA (nombre, registro, nombres, columnas, nota, mecanicos) VALUES (N'Obrador L1', N'RG.CTR.PRO.02',
         N'Nombre', N'Inicio;Después del descanso;Final',
         N'Inicio y Después del descanso: siempre. Final: cuando después de nuestro turno se pare la máquina. Teórica: la del parte de trabajo. Real: la que indica la máquina.', 0);
     DECLARE @obr INT = SCOPE_IDENTITY();
 
     INSERT INTO AUTO_PUNTO (maquina_id, apartado, grupo, nombre, tipo, una_vez, orden)
-    SELECT @obr, CASE WHEN p.orden < 140 THEN 1 WHEN p.orden < 310 THEN 2 ELSE 3 END, p.grupo, p.nombre, p.tipo, p.una_vez, p.orden
+    SELECT @obr, 1, p.grupo, p.nombre, p.tipo, p.una_vez, p.orden
     FROM (VALUES
         (N'MC10 Protocolo alérgenos', N'¿Aplicamos protocolo de alérgenos?', N'SN', 1, 10),
         (N'MC0 Cuerpos extraños', N'Materias primas', N'OK', 0, 20),
@@ -292,7 +299,7 @@ BEGIN
         (N'Parámetro de control', N'Choco Awema - temperatura °C', N'TR', 0, 210),
         (N'Parámetro de control', N'Relleno atemperadora - temperatura °C', N'TR', 0, 220),
         (N'Parámetro de control', N'Relleno Awema - temperatura °C', N'TR', 0, 230),
-        (N'Parámetro de control', N'Frío - temperatura °C', N'TR', 0, 240),
+        (N'Parámetro de control', N'Frío - temperatura °C', N'TR3', 0, 240),
         (N'Parámetro de control', N'Calientamoldes - temperatura °C', N'TR', 0, 250),
         (N'Parámetro de control', N'Velocidad línea moldes/minuto', N'TR', 0, 260),
         (N'Parámetro de control', N'Vibración correcta', N'OK', 0, 270),

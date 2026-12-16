@@ -21,7 +21,7 @@ public class FormAutocontrol : Form
     private readonly DataGridViewComboBoxColumn colApartado = new() { HeaderText = "APARTADO", FlatStyle = FlatStyle.Flat };
     private int siguienteNuevo;   // ids negativos para las casillas que se añaden
     private readonly FlowLayoutPanel pestanas = new() { AutoSize = true, WrapContents = true, Margin = new Padding(0, 8, 0, 0) };
-    private TextBox? filtro;       // el apartado que se está viendo; null = todas las casillas
+    private object? filtro;       // lo que se está viendo: un apartado (su TextBox) o un título (su texto); null = todo
     private bool hayCambios;
 
     private const int ColGrupo = 1, ColTexto = 2, ColTipo = 3, ColUnaVez = 4, ColAviso = 5;
@@ -76,6 +76,7 @@ public class FormAutocontrol : Form
             PonerApartados();
             foreach (var p in puntos)
                 PonerFila(grid.Rows.Count, p);
+            PonerApartados();   // las pestañas por título salen de las filas
             hayCambios = false;
         };
         foreach (var caja in new[] { txtNombre, txtRegistro, txtNota })
@@ -168,6 +169,11 @@ public class FormAutocontrol : Form
         grid.CellValueChanged += (s, e) =>
         {
             hayCambios = true;
+            if (e.RowIndex >= 0 && e.ColumnIndex == ColGrupo && lstApartados.Valores.Length == 0 && grid.IsCurrentCellInEditMode)
+            {
+                if (filtro is string) filtro = (grid.Rows[e.RowIndex].Cells[ColGrupo].Value as string)?.Trim();
+                BeginInvoke(() => PonerPestanas([]));   // sin filtrar, para no mover el cursor
+            }
             // Al elegir otro apartado en una fila, pasa a ser ese el suyo
             if (e.RowIndex < 0 || e.ColumnIndex != 0) return;
             var celda = grid.Rows[e.RowIndex].Cells[0];
@@ -190,7 +196,7 @@ public class FormAutocontrol : Form
         colApartado.Items.Clear();
         colApartado.Items.AddRange(lstApartados.Valores.Distinct().Cast<object>().ToArray());
         colApartado.Visible = elementos.Count > 0;
-        if (filtro != null && !elementos.Contains(filtro)) filtro = null;
+        if (filtro is TextBox caja && !elementos.Contains(caja)) filtro = null;
         if (elementos.Count == 0)
         {
             PonerPestanas(elementos);
@@ -208,50 +214,57 @@ public class FormAutocontrol : Form
         Filtrar();
     }
 
-    // "Todas" y una pestaña por apartado, para no tener delante la lista entera. Cada botón guarda en su Tag la
-    // casilla de su apartado (null = Todas). Los que ya están no se vuelven a crear: esto puede llegar mientras
-    // se está pulsando uno de ellos (al salir de la casilla del nombre).
+    // "Todas" y una pestaña por apartado; si la hoja no tiene apartados, una por cada título (grupo). Cada botón
+    // guarda en su Tag lo que enseña (null = Todas). Los que ya están no se vuelven a crear: esto puede llegar
+    // mientras se está pulsando uno de ellos (al salir de la casilla del nombre).
     private void PonerPestanas(List<TextBox> elementos)
     {
-        var botones = pestanas.Controls.OfType<RadioButton>().ToList();
-        foreach (var sobra in botones.Where(b => elementos.Count == 0 || b.Tag is TextBox t && !elementos.Contains(t)))
+        var claves = elementos.Count > 0
+            ? elementos.Cast<object>().ToList()
+            : grid.Rows.Cast<DataGridViewRow>().Select(f => (f.Cells[ColGrupo].Value as string)?.Trim() ?? "")
+                .Where(g => g != "").Distinct().Cast<object>().ToList();
+        if (filtro != null && !claves.Contains(filtro)) filtro = null;
+
+        foreach (var sobra in pestanas.Controls.OfType<RadioButton>().ToList()
+                     .Where(b => claves.Count == 0 || b.Tag != null && !claves.Contains(b.Tag)))
         {
             pestanas.Controls.Remove(sobra);
             sobra.Dispose();
         }
-        if (elementos.Count == 0) return;
+        if (claves.Count == 0) return;
 
         int posicion = 0;
-        foreach (var apartado in elementos.Prepend(null!))
+        foreach (var clave in claves.Prepend(null!))
         {
-            TextBox? suyo = apartado;
-            var boton = pestanas.Controls.OfType<RadioButton>().FirstOrDefault(b => b.Tag == suyo) ?? CrearPestana(suyo);
-            boton.Text = suyo?.Text.Trim() ?? "Todas";
+            object? suya = clave;
+            var boton = pestanas.Controls.OfType<RadioButton>().FirstOrDefault(b => Equals(b.Tag, suya)) ?? CrearPestana(suya);
+            boton.Text = suya is TextBox t ? t.Text.Trim() : suya as string ?? "Todas";
             pestanas.Controls.SetChildIndex(boton, posicion++);
-            boton.Checked = suyo == filtro;
+            boton.Checked = Equals(suya, filtro);
             ModuloRutinaCalidad.PintarPestana(boton);
         }
     }
 
-    private RadioButton CrearPestana(TextBox? suyo)
+    private RadioButton CrearPestana(object? suya)
     {
         var boton = new RadioButton
         {
-            Tag = suyo,
+            Tag = suya,
             Appearance = Appearance.Button,
             FlatStyle = FlatStyle.Flat,
             TextAlign = ContentAlignment.MiddleCenter,
             AutoSize = true,
             MinimumSize = new Size(130, 40),
             Padding = new Padding(12, 0, 12, 0),
-            Margin = new Padding(0, 0, 6, 0),
-            Cursor = Cursors.Hand
+            Margin = new Padding(0, 0, 6, 4),
+            Cursor = Cursors.Hand,
+            UseMnemonic = false
         };
         boton.CheckedChanged += (s, e) =>
         {
             ModuloRutinaCalidad.PintarPestana(boton);
-            if (!boton.Checked || filtro == suyo) return;
-            filtro = suyo;
+            if (!boton.Checked || Equals(filtro, suya)) return;
+            filtro = suya;
             Filtrar();
         };
         pestanas.Controls.Add(boton);
@@ -263,7 +276,12 @@ public class FormAutocontrol : Form
         grid.EndEdit();
         grid.CurrentCell = null;   // no se puede ocultar la fila en la que se está
         foreach (DataGridViewRow fila in grid.Rows)
-            fila.Visible = filtro == null || fila.Cells[0].Tag == filtro;
+            fila.Visible = filtro switch
+            {
+                null => true,
+                string grupo => (fila.Cells[ColGrupo].Value as string)?.Trim() == grupo,
+                _ => fila.Cells[0].Tag == filtro
+            };
         if (grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(f => f.Visible) is { } primera)
             grid.CurrentCell = primera.Cells[ColTexto];
     }
@@ -309,8 +327,10 @@ public class FormAutocontrol : Form
         if (actual != null) grid.CurrentCell = actual.Cells[ColTexto];
         // Sin ninguna elegida va al final; si el apartado que se ve está vacío, es para él
         var antes = grid.CurrentRow == null ? new AutoPunto() : Leer(grid.CurrentRow);
-        if (filtro != null)
-            antes = antes with { Apartado = lstApartados.Elementos.IndexOf(filtro) + 1 };
+        if (filtro is TextBox apartado)
+            antes = antes with { Apartado = lstApartados.Elementos.IndexOf(apartado) + 1 };
+        else if (filtro is string grupo)
+            antes = antes with { Grupo = grupo };
         int indice = grid.CurrentRow == null ? grid.Rows.Count : grid.CurrentRow.Index + 1;
         PonerFila(indice, new AutoPunto { Id = siguienteNuevo--, Apartado = antes.Apartado, Grupo = antes.Grupo });
         grid.CurrentCell = grid.Rows[indice].Cells[ColTexto];
@@ -322,6 +342,7 @@ public class FormAutocontrol : Form
         if (grid.CurrentRow == null) return;
         grid.Rows.Remove(grid.CurrentRow);
         hayCambios = true;
+        PonerApartados();   // por si era la última de su título
     }
 
     private void Mover(int paso)

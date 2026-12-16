@@ -222,7 +222,7 @@ public class FormAutocontrolHecho : Form
                         Pintar(celda, valor == "SI" ? "Sí" : "No",
                             avisa ? Tema.AvisoFondo : Color.White, avisa ? Tema.Aviso : Tema.Texto);
                         break;
-                    case "TR" when valor.Split('|') is [var teorico, var real]:
+                    case "TR" or "TR3" when valor.Split('|') is [var teorico, var real]:
                         celda.Value = $"Teórico {teorico}  ·  Real {real}";
                         break;
                     default: celda.Value = valor; break;

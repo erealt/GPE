@@ -167,7 +167,7 @@ else
                     @foreach (var p in grupo)
                     {
                         var valor = Valor(p);
-                        <div class="auto-fila @(valor == "NOK" ? "mal" : "") @(p.Tipo is "TXT" or "TR" ? "escrita" : "")" @key="p.Id">
+                        <div class="auto-fila @(valor == "NOK" ? "mal" : "") @(p.Tipo is "TXT" or "TR" or "TR3" ? "escrita" : "")" @key="p.Id">
                             <span class="auto-texto">
                                 @p.Nombre
                                 @if (p.UnaVez)
@@ -179,6 +179,26 @@ else
                             {
                                 <input type="text" aria-label="@p.Nombre" maxlength="@AutocontrolServicio.LargoValor" value="@valor"
                                        @onchange="e => Marcar(p, e.Value as string)" />
+                            }
+                            else if (p.Tipo == "TR3")
+                            {
+                                var (teorico, real) = TeoricoReal(valor);
+                                <div class="auto-doble tres">
+                                    @foreach (var (titulo, esReal, numeros) in new[] { ("Teórico", false, Tres(teorico)), ("Real", true, Tres(real)) })
+                                    {
+                                        <div>
+                                            <span>@titulo</span>
+                                            <div>
+                                                @for (int n = 0; n < 3; n++)
+                                                {
+                                                    int i = n;
+                                                    <input type="text" inputmode="decimal" maxlength="12" value="@numeros[i]" aria-label="@titulo @(i + 1)"
+                                                           @onchange="e => MarcarTres(p, esReal, i, e.Value as string)" />
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
                             }
                             else if (p.Tipo == "TR")
                             {
@@ -349,6 +369,18 @@ else
     {
         var partes = (valor ?? "").Split('|');
         return (partes[0], partes.Length > 1 ? partes[1] : "");
+    }
+
+    // Las de tres números se guardan "1/2/3" en cada mitad
+    private static string[] Tres(string mitad) => [.. mitad.Split('/').Concat(["", "", ""]).Take(3)];
+
+    private void MarcarTres(AutoPunto punto, bool esReal, int numero, string? texto)
+    {
+        var antes = TeoricoReal(Valor(punto));
+        var numeros = Tres(esReal ? antes.Real : antes.Teorico);
+        numeros[numero] = (texto ?? "").Replace("|", "").Replace("/", "").Trim();
+        string mitad = numeros.All(n => n == "") ? "" : string.Join("/", numeros);
+        MarcarDoble(punto, esReal ? null : mitad, esReal ? mitad : null);
     }
 
     private bool Distinto(AutoPunto p)

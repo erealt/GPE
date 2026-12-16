@@ -10,7 +10,7 @@ public class AutocontrolServicio
 
     // Tipos de casilla, con el nombre que ve Calidad
     public static readonly (string Codigo, string Nombre)[] Tipos =
-        [("OK", "OK / NOK"), ("SN", "Sí / No"), ("TXT", "Se escribe"), ("TR", "Teórico y real")];
+        [("OK", "OK / NOK"), ("SN", "Sí / No"), ("TXT", "Se escribe"), ("TR", "Teórico y real"), ("TR3", "Teórico y real (3 números)")];
 
     public const string UnaVezPorTurno = "Una vez por turno";
     public const int MaxNombres = 4;
@@ -92,7 +92,7 @@ public class AutocontrolServicio
     public void Marcar(int loteId, AutoPunto punto, string? valor)
     {
         string? limpio = Limpio(valor, LargoValor);
-        if (limpio == "|") limpio = null;   // teórico y real, los dos en blanco
+        if (limpio == "|") limpio = null;   // teórico y real, los dos en blanco (las de 3 números también llegan así)
         bool vale = limpio == null || punto.Tipo switch
         {
             "OK" => limpio is "OK" or "NOK",
