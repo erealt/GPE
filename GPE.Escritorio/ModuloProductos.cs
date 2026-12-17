@@ -54,6 +54,7 @@ public class ModuloProductos : UserControl
 
     private readonly TextBox txtBuscar = new();
     private readonly ComboBox cmbTipo = new();
+    private readonly ComboBox cmbProveedor = new();
     private readonly ComboBox cmbEstado = new();
     private readonly ComboBox cmbAlergeno = new();
     private readonly ComboBox cmbDondeAlergeno = new();
@@ -86,7 +87,7 @@ public class ModuloProductos : UserControl
             RowCount = 4
         };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 95));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 90));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));   // en pantallas estrechas los filtros ocupan dos filas
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
@@ -128,15 +129,22 @@ public class ModuloProductos : UserControl
         {
             Dock = DockStyle.Fill,
             BackColor = Color.White,
-            Padding = new Padding(15, 8, 15, 0)
+            AutoSize = true,
+            Padding = new Padding(15, 8, 15, 8)
         };
 
         txtBuscar.Width = 240;
         txtBuscar.PlaceholderText = "Código, producto o proveedor...";
         cmbTipo.DropDownWidth = 240;
 
-        foreach (var combo in new[] { cmbTipo, cmbEstado, cmbAlergeno, cmbDondeAlergeno })
+        foreach (var combo in new[] { cmbProveedor, cmbTipo, cmbEstado, cmbAlergeno, cmbDondeAlergeno })
             combo.DropDownStyle = ComboBoxStyle.DropDownList;
+
+        cmbProveedor.Width = 220;
+        cmbProveedor.DropDownWidth = 380;
+        cmbProveedor.MaxDropDownItems = 20;
+        cmbProveedor.Items.Add(Todos);
+        cmbProveedor.SelectedIndex = 0;
 
         cmbTipo.Width = 200;
         cmbTipo.Items.Add(Todos);
@@ -147,6 +155,7 @@ public class ModuloProductos : UserControl
         cmbEstado.SelectedItem = CamposProveedor.FiltroActivos;
 
         panel.Controls.Add(Componentes.CampoFiltro("Buscar", txtBuscar));
+        panel.Controls.Add(Componentes.CampoFiltro("Proveedor", cmbProveedor));
         panel.Controls.Add(Componentes.CampoFiltro("Tipo de producto", cmbTipo));
         cmbAlergeno.Width = 170;
         cmbAlergeno.Items.Add(Todos);
@@ -163,7 +172,7 @@ public class ModuloProductos : UserControl
         panel.Controls.Add(Componentes.CampoFiltro("Alérgeno: dónde", cmbDondeAlergeno));
 
         txtBuscar.TextChanged += (s, e) => AplicarFiltros();
-        foreach (var combo in new[] { cmbTipo, cmbEstado, cmbAlergeno, cmbDondeAlergeno })
+        foreach (var combo in new[] { cmbProveedor, cmbTipo, cmbEstado, cmbAlergeno, cmbDondeAlergeno })
             combo.SelectedIndexChanged += (s, e) => AplicarFiltros();
 
         return panel;
@@ -293,7 +302,7 @@ public class ModuloProductos : UserControl
 
         LeerTenDB();
         todas = Juntar();
-
+        PonerProveedores();
         foreach (string tipo in todas.Select(f => f.Tipo).OfType<string>().Distinct().Order())
             if (!cmbTipo.Items.Contains(tipo))
                 cmbTipo.Items.Add(tipo);
@@ -331,6 +340,22 @@ public class ModuloProductos : UserControl
         return deProveedor
             .Concat(terminados.Where(t => !codigos.Contains(t.Codigo)).Select(t => new Fila(null, null, t)))
             .ToList();
+    }
+
+    // Primero lo que no es de un proveedor y luego los proveedores por orden alfabético; se conserva el elegido
+    private void PonerProveedores()
+    {
+        string elegido = cmbProveedor.Text;
+        var nombres = todas.OrderBy(f => f.Proveedor != null)
+            .ThenBy(f => f.Origen, StringComparer.CurrentCultureIgnoreCase)
+            .Select(f => f.Origen).Distinct().ToArray();
+
+        limpiando = true;   // sin filtrar mientras se rellena
+        cmbProveedor.Items.Clear();
+        cmbProveedor.Items.Add(Todos);
+        cmbProveedor.Items.AddRange(nombres);
+        cmbProveedor.SelectedIndex = Math.Max(0, cmbProveedor.Items.IndexOf(elegido));
+        limpiando = false;
     }
 
     private DataGridViewRow CrearFila(Fila f)
@@ -382,6 +407,7 @@ public class ModuloProductos : UserControl
     {
         string texto = txtBuscar.Text.Trim();
         string? tipo = cmbTipo.SelectedIndex > 0 ? cmbTipo.Text : null;
+        string? proveedor = cmbProveedor.SelectedIndex > 0 ? cmbProveedor.Text : null;
         string estado = cmbEstado.Text;
         string? alergeno = cmbAlergeno.SelectedIndex > 0 ? cmbAlergeno.Text : null;
         string donde = cmbDondeAlergeno.Text;
@@ -394,6 +420,7 @@ public class ModuloProductos : UserControl
         return todas
             .Where(f => (texto == "" || Contiene(f.Codigo) || Contiene(f.Descripcion) || Contiene(f.Origen))
                 && (tipo == null || f.Tipo == tipo)
+                && (proveedor == null || f.Origen == proveedor)
                 && (alergeno == null || f.Producto != null && CumpleAlergeno(f.Producto, alergeno, donde))
                 && estado switch
                 {
@@ -449,6 +476,7 @@ public class ModuloProductos : UserControl
     {
         limpiando = true;
         txtBuscar.Clear();
+        cmbProveedor.SelectedIndex = 0;
         cmbTipo.SelectedIndex = 0;
         cmbEstado.SelectedItem = CamposProveedor.FiltroActivos;
         cmbAlergeno.SelectedIndex = 0;
