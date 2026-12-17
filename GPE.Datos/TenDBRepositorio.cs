@@ -215,13 +215,15 @@ public class TenDBRepositorio
     {
         const string sql = @"
             SELECT LTRIM(RTRIM(pr.Codigo)), LTRIM(RTRIM(ISNULL(pr.Descripcion, ''))), LTRIM(RTRIM(f.Nombre)), pr.FechaAlta,
-                   CAST(CASE WHEN EXISTS (
-                       SELECT 1 FROM dbo.tblPedidosCompraLineas l
-                       JOIN dbo.tblPedidosCompra c ON c.IdEmpresa = l.IdEmpresa AND c.IdNumero = l.IdItemParent
-                       WHERE l.IdEmpresa = pr.IdEmpresa AND l.Producto = pr.IdNumero
-                         AND c.Fecha >= DATEADD(YEAR, -3, CAST(GETDATE() AS DATE))) THEN 1 ELSE 0 END AS BIT)
+                   CAST(CASE WHEN co.Producto IS NULL THEN 0 ELSE 1 END AS BIT)
             FROM dbo.tblProductos pr
             JOIN dbo.tblFamilias f ON f.IdEmpresa = pr.IdEmpresa AND f.IdNumero = pr.Familia
+            -- Los comprados se sacan una sola vez: preguntarlo producto a producto tardaba varios segundos
+            LEFT JOIN (SELECT DISTINCT l.Producto
+                       FROM dbo.tblPedidosCompra c
+                       JOIN dbo.tblPedidosCompraLineas l ON l.IdEmpresa = c.IdEmpresa AND l.IdItemParent = c.IdNumero
+                       WHERE c.IdEmpresa = @empresa AND c.Fecha >= DATEADD(YEAR, -3, CAST(GETDATE() AS DATE))) co
+                   ON co.Producto = pr.IdNumero
             WHERE pr.IdEmpresa = @empresa AND pr.tenBloqueado = 0 AND pr.Familia IN (2, 5, 7, 8)
             ORDER BY 2;";
 
