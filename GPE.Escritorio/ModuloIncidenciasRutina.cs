@@ -4,15 +4,16 @@ using System.Data.Common;
 
 namespace GPE.Escritorio;
 
-// Lo que calidad ha puesto en NO en la rutina de un día (al abrir, hoy): incidencia, máquina y operario causante.
-// Doble clic abre la ficha de la incidencia. Es lo que ve Antonio Raúl en vez de la propia rutina.
+// Lo de un día (al abrir, hoy): lo que calidad ha puesto en NO en la rutina y las incidencias y no conformidades
+// apuntadas a mano, con máquina y operario causante. Doble clic abre la ficha. Es lo que ve Antonio Raúl en vez
+// de la propia rutina.
 public class ModuloIncidenciasRutina : UserControl
 {
     private const int ColumnaNumero = 0;
-    private const int ColumnaIncidencia = 1;
-    private const int ColumnaMaquina = 2;
-    private const int ColumnaOperario = 3;
-    private const int ColumnaEstado = 4;
+    private const int ColumnaIncidencia = 2;
+    private const int ColumnaMaquina = 3;
+    private const int ColumnaOperario = 4;
+    private const int ColumnaEstado = 5;
 
     private const string Todas = "Todas";
 
@@ -72,14 +73,14 @@ public class ModuloIncidenciasRutina : UserControl
         var titulos = new Panel { Dock = DockStyle.Fill };
         var lblSubtitulo = new Label
         {
-            Text = "Lo que calidad ha puesto en NO en la rutina, de un día (por defecto, hoy); con las flechas se cambia de día.",
+            Text = "Lo puesto en NO en la rutina y las incidencias y no conformidades de un día (por defecto, hoy).",
             Dock = DockStyle.Top,
             Height = 28,
             ForeColor = Tema.Suave
         };
         var lblTitulo = new Label
         {
-            Text = "Incidencias de la rutina",
+            Text = "Incidencias del día",
             Dock = DockStyle.Top,
             Height = 50,
             Font = Tema.FuenteTitulo,
@@ -112,7 +113,7 @@ public class ModuloIncidenciasRutina : UserControl
 
         panel.Controls.Add(Componentes.CampoFiltro("Día", CrearSelectorDia()));
         panel.Controls.Add(Componentes.CampoFiltro("Buscar", txtBuscar));
-        panel.Controls.Add(Componentes.CampoFiltro("Máquina", cmbMaquina));
+        panel.Controls.Add(Componentes.CampoFiltro("Máquina o sección", cmbMaquina));
         panel.Controls.Add(chkCerradas);
 
         txtBuscar.TextChanged += (s, e) => AplicarFiltros();
@@ -226,7 +227,8 @@ public class ModuloIncidenciasRutina : UserControl
         // La incidencia se queda con el ancho que sobra
         (string Nombre, int Ancho)[] columnas =
         {
-            ("Nº", 90), ("INCIDENCIA", 0), ("MÁQUINA", 170), ("OPERARIO CAUSANTE", 260), ("ESTADO", 140)
+            ("Nº", 90), ("DE DÓNDE", 150), ("INCIDENCIA", 0), ("MÁQUINA / SECCIÓN", 190), ("OPERARIO CAUSANTE", 240),
+            ("ESTADO", 130)
         };
         foreach (var (nombre, ancho) in columnas)
         {
@@ -255,7 +257,7 @@ public class ModuloIncidenciasRutina : UserControl
         }
         catch (DbException ex)
         {
-            Mensajes.ErrorBaseDatos(this, "No se pudieron cargar las incidencias de la rutina de la base de datos.", ex);
+            Mensajes.ErrorBaseDatos(this, "No se pudieron cargar las incidencias de la base de datos.", ex);
             return;
         }
 
@@ -273,6 +275,7 @@ public class ModuloIncidenciasRutina : UserControl
         cmbMaquina.Items.Clear();
         cmbMaquina.Items.Add(Todas);
         cmbMaquina.Items.AddRange(incidencias.Where(i => i.Fecha.Date == dtpDia.Value.Date).Select(i => i.Maquina)
+            .Where(m => m != "")
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(m => m, StringComparer.CurrentCultureIgnoreCase)
             .Cast<object>().ToArray());
@@ -292,11 +295,11 @@ public class ModuloIncidenciasRutina : UserControl
 
         var elegido = dtpDia.Value.Date;
         string dia = elegido == DateTime.Today ? "hoy" : "este día";
-        lblContador.Text = $"{visibles.Count} {(visibles.Count == 1 ? "casilla en NO" : "casillas en NO")} {dia}"
-            + "   —   Doble clic para abrir la incidencia.";
+        lblContador.Text = $"{visibles.Count} {(visibles.Count == 1 ? "apunte" : "apuntes")} {dia}"
+            + "   —   Doble clic para abrir la ficha.";
         lblVacio.Text = incidencias.Any(i => i.Fecha.Date == elegido)
             ? "No hay incidencias que coincidan con los filtros."
-            : $"No hay nada en NO {dia}."
+            : $"No hay nada apuntado {dia}."
               + (incidencias.Count > 0 ? "\nCambia de día con las flechas de arriba para ver otros." : "");
         lblVacio.Visible = visibles.Count == 0;
         grid.Visible = visibles.Count > 0;
@@ -327,14 +330,17 @@ public class ModuloIncidenciasRutina : UserControl
 
         fila.CreateCells(grid,
             i.Numero ?? "—",
+            i.Tipo == null ? "Rutina" : TipoRegistro.Nombre(i.Tipo),
             texto,
-            i.Maquina,
+            i.Maquina == "" ? "—" : i.Maquina,
             NombresOperario.Varios(i.Operario) ?? "—",
             estado);
 
-        fila.Cells[ColumnaIncidencia].ToolTipText = $"Casilla: {i.Punto}"
-            + (string.IsNullOrWhiteSpace(i.Comentario) ? "" : $"\nComentario: {i.Comentario.Trim()}")
-            + (i.Problema == null ? "" : "\n\n" + Recortar(i.Problema));
+        fila.Cells[ColumnaIncidencia].ToolTipText = i.Tipo != null
+            ? Recortar(i.Problema ?? "")
+            : $"Casilla: {i.Punto}"
+                + (string.IsNullOrWhiteSpace(i.Comentario) ? "" : $"\nComentario: {i.Comentario.Trim()}")
+                + (i.Problema == null ? "" : "\n\n" + Recortar(i.Problema));
 
         if (i.NoConformidadId == null)
         {

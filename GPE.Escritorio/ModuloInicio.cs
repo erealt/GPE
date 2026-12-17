@@ -12,7 +12,7 @@ public class ModuloInicio : UserControl
     private static readonly (string Area, string[] Modulos)[] Areas =
     {
         ("Calidad", new[] { "No conformidades", "Acciones pendientes", "Análisis", "Simulador de alérgenos" }),
-        ("Controles", new[] { "Rutina de calidad", "Incidencias de la rutina", "Control de agua", "Frágiles", "Mantenimiento" }),
+        ("Controles", new[] { "Rutina de calidad", "Incidencias del día", "Control de agua", "Frágiles", "Mantenimiento" }),
         ("Proveedores", new[] { "Proveedores", "Productos", "Servicios" }),
         ("Logística y gestión", new[] { "Devoluciones", "DeCA", "Gestión de Usuarios" })
     };

@@ -2,9 +2,13 @@ namespace GPE.Escritorio;
 
 // Como ElegirOpcion, pero se pueden marcar varias: cada botón se marca o desmarca al pulsarlo.
 // Lo marcado vale al pulsar "Listo" o fuera del panel; con Esc no cambia nada.
+// enLista: en vez de botones en rejilla, una lista de arriba abajo con su casilla en cada línea.
 public class ElegirVarios : PanelEmergente
 {
     private const int AltoOpcion = 52;
+    private const int AltoLinea = 34;
+
+    private readonly bool enLista;
 
     private readonly List<string> marcadas;
 
@@ -13,11 +17,13 @@ public class ElegirVarios : PanelEmergente
 
     // etiqueta: lo que se lee en cada botón, si no es el propio valor (lo elegido sigue siendo el valor)
     public ElegirVarios(string titulo, IReadOnlyList<string> opciones, IEnumerable<string> actuales,
-        Func<string, string>? etiqueta = null)
+        Func<string, string>? etiqueta = null, bool enLista = false, int anchoLinea = 380)
     {
+        this.enLista = enLista;
         marcadas = opciones.Where(o => actuales.Contains(o, StringComparer.OrdinalIgnoreCase)).ToList();
-        int columnas = opciones.Count > 12 ? 4 : 2;
-        int anchoLista = columnas * (AnchoBoton + 8);
+        int columnas = enLista ? 1 : opciones.Count > 12 ? 4 : 2;
+        int anchoLista = enLista ? anchoLinea + 8 : columnas * (AnchoBoton + 8);
+        int altoFila = enLista ? AltoLinea + 1 : AltoOpcion + 8;
 
         var pila = new FlowLayoutPanel
         {
@@ -29,7 +35,9 @@ public class ElegirVarios : PanelEmergente
         var lblTitulo = Titulo(titulo);
         lblTitulo.MaximumSize = new Size(anchoLista, 0);
         pila.Controls.Add(lblTitulo);
-        pila.Controls.Add(Nota("Pulsa cada uno para marcarlo o desmarcarlo."));
+        var nota = Nota("Pulsa cada uno para marcarlo o desmarcarlo.");
+        nota.MaximumSize = new Size(anchoLista, 0);
+        pila.Controls.Add(nota);
 
         // Con muchas opciones (los operarios, unos 60), un cuadro para escribir y que solo queden las que coinciden
         TextBox? txtBuscar = null;
@@ -51,6 +59,12 @@ public class ElegirVarios : PanelEmergente
             var boton = BotonGrande(etiqueta?.Invoke(opcion) ?? opcion, Tema.CabeceraTabla, Tema.Texto);
             boton.Height = AltoOpcion;
             boton.Font = Tema.FuentePequenaNegrita;   // hay nombres largos: caben en dos líneas
+            if (enLista)
+            {
+                boton.Size = new Size(anchoLinea, AltoLinea);
+                boton.Margin = new Padding(0, 0, 8, 1);
+                boton.Font = Tema.Fuente;
+            }
             Pintar(boton, marcadas.Contains(opcion));
             string nombre = opcion;
             boton.Click += (s, e) =>
@@ -69,7 +83,7 @@ public class ElegirVarios : PanelEmergente
 
         // Como mucho el 60 % del alto de la pantalla; lo que no quepa, con scroll
         int filas = (opciones.Count + columnas - 1) / columnas;
-        int alto = filas * (AltoOpcion + 8);
+        int alto = filas * altoFila;
         int maximo = (int)(Screen.PrimaryScreen!.WorkingArea.Height * 0.6);
         lista.Height = alto;
         Panel? desplazable = null;
@@ -103,7 +117,7 @@ public class ElegirVarios : PanelEmergente
                 lista.ResumeLayout();
 
                 int visibles = botones.Count(b => b.Boton.Visible);
-                lista.Height = Math.Max(1, (visibles + columnas - 1) / columnas) * (AltoOpcion + 8);
+                lista.Height = Math.Max(1, (visibles + columnas - 1) / columnas) * altoFila;
                 if (desplazable != null)
                     desplazable.Height = Math.Min(maximo, lista.Height);
             };
@@ -120,7 +134,7 @@ public class ElegirVarios : PanelEmergente
             Shown += (s, e) => txtBuscar.Focus();
         }
 
-        var listo = Tema.BotonPrincipal("Listo", AnchoDoble);
+        var listo = Tema.BotonPrincipal("Listo", enLista ? anchoLinea : AnchoDoble);
         listo.Height = 44;
         listo.Margin = new Padding(0, 6, 0, 0);
         listo.Click += (s, e) => Close();
@@ -136,14 +150,17 @@ public class ElegirVarios : PanelEmergente
         return -1;
     }
 
-    // Marcado: con el color de acento y un ✓ delante
-    private static void Pintar(Button boton, bool marcado)
+    // Marcado: con el color de acento y un ✓ delante (en la lista, su casilla marcada)
+    private void Pintar(Button boton, bool marcado)
     {
-        string nombre = boton.Text.StartsWith("✓ ") ? boton.Text[2..] : boton.Text;
-        boton.Text = marcado ? "✓ " + nombre : nombre;
-        boton.BackColor = marcado ? Tema.AcentoSuave : Tema.CabeceraTabla;
+        string si = enLista ? "☑  " : "✓ ", no = enLista ? "☐  " : "";
+        string nombre = boton.Text.StartsWith(si) ? boton.Text[si.Length..]
+            : no != "" && boton.Text.StartsWith(no) ? boton.Text[no.Length..]
+            : boton.Text;
+        boton.Text = (marcado ? si : no) + nombre;
+        boton.BackColor = marcado ? Tema.AcentoSuave : enLista ? Color.White : Tema.CabeceraTabla;
         boton.ForeColor = marcado ? Tema.Acento : Tema.Texto;
-        boton.FlatAppearance.BorderSize = marcado ? 2 : 0;
+        boton.FlatAppearance.BorderSize = marcado && !enLista ? 2 : 0;
         boton.FlatAppearance.BorderColor = boton.ForeColor;
         boton.FlatAppearance.MouseOverBackColor = ControlPaint.Dark(boton.BackColor, 0.05f);
     }

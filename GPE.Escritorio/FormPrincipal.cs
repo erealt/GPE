@@ -415,8 +415,8 @@ public class FormPrincipal : Form
 
             // Antonio Raúl no usa la rutina: ve la lista de lo que calidad ha puesto en NO, por días
             if (Sesion.EsAntonioRaul)
-                lista.Add(new Modulo("Incidencias de la rutina",
-                    "Lo que calidad ha puesto en NO en la rutina, por días, con su incidencia, máquina y operario.",
+                lista.Add(new Modulo("Incidencias del día",
+                    "Lo puesto en NO en la rutina y las incidencias y no conformidades, por días, con máquina y operario.",
                     () => null,
                     () => new ModuloIncidenciasRutina()));
             else
@@ -475,7 +475,7 @@ public class FormPrincipal : Form
                 () => new ModuloUsuarios()));
 
         // Las que en su ficha de usuario se le han quitado
-        lista.RemoveAll(m => !Sesion.Ve(m.Nombre == "Incidencias de la rutina" ? Pantallas.Rutina : m.Nombre));
+        lista.RemoveAll(m => !Sesion.Ve(m.Nombre == "Incidencias del día" ? Pantallas.Rutina : m.Nombre));
 
         // Inicio siempre primero; el resto por orden alfabético (sin contar espacios ni tildes)
         var ordenados = lista.Skip(1)
@@ -599,7 +599,7 @@ public class FormPrincipal : Form
         ["No conformidades"] = "Calidad",
         ["Acciones pendientes"] = "Calidad",
         ["Rutina de calidad"] = "Controles",
-        ["Incidencias de la rutina"] = "Controles",
+        ["Incidencias del día"] = "Controles",
         ["Análisis"] = "Calidad",
         ["Simulador de alérgenos"] = "Calidad",
         ["Mantenimiento"] = "Controles",

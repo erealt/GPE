@@ -60,7 +60,7 @@ public class FormNoConformidad : Form
         ColumnCount = 1,
         Margin = new Padding(0)
     };
-    private readonly List<(string? Parametro, SelectorOpciones Selector)> selectoresMcPccBpm = new();
+    private readonly List<(string? Parametro, SelectorLista Selector)> selectoresMcPccBpm = new();
     // Puede haber varios operarios (25/11): se eligen en un panel y se guardan separados por comas
     private readonly Button btnOperarios = Tema.BotonSecundario("", 300);
     private string? operarios;
@@ -80,7 +80,7 @@ public class FormNoConformidad : Form
         Margin = new Padding(0)
     };
     private readonly List<SelectorOpciones> selectoresSubgrupo = new();
-    private readonly SelectorOpciones selectorCapitulo = new() { Varios = true };   // varios capítulos desde el 09/12
+    private readonly SelectorLista selectorCapitulo = new("Capítulos de la norma");   // varios capítulos desde el 09/12
     private readonly TextBox txtAnalisis = new();
     // Textos libres de antes de los 5 porqués: solo se ven en los registros que los tienen
     private Control campoCausaAnterior = null!;
@@ -161,7 +161,6 @@ public class FormNoConformidad : Form
         foreach (var texto in new[] { txtProblema, txtCausa, txtAnalisis }.Concat(txtPreguntas).Concat(txtRespuestas))
             texto.TextChanged += (s, e) => ActualizarFases();
         // Otro grupo marcado o desmarcado: los subgrupos de los que quedan, con lo que ya tenían marcado
-        selectorCapitulo.Cambiado += (s, e) => hayCambios = true;
         selectorCausaRaiz.Cambiado += (s, e) =>
         {
             hayCambios = true;
@@ -169,6 +168,7 @@ public class FormNoConformidad : Form
             ActualizarFases();
         };
         // Otro parámetro marcado o desmarcado: las opciones de los que quedan, con lo que ya tenían marcado
+        selectorCapitulo.Cambiado += (s, e) => hayCambios = true;
         selectorParametro.Cambiado += (s, e) =>
         {
             hayCambios = true;
@@ -419,13 +419,9 @@ public class FormNoConformidad : Form
         combo.DropDownWidth = Math.Max(combo.Width, Math.Min(ancho, 700));
     }
 
-    // Capítulos de la norma (lista CAPITULO_NORMA). Uno guardado que ya no está en la lista se sigue viendo
-    private void LlenarCapitulos(string? capitulos)
-    {
-        var lista = (listas.GetValueOrDefault(ListaCalidad.CapituloNorma) ?? new()).Select(o => o.Valor).ToList();
-        lista.AddRange(VariasOpciones.Separar(capitulos).Where(c => !lista.Contains(c)));
-        selectorCapitulo.Mostrar(lista, capitulos);
-    }
+    // Capítulos de la norma (lista CAPITULO_NORMA)
+    private void LlenarCapitulos(string? capitulos) => selectorCapitulo.Mostrar(
+        (listas.GetValueOrDefault(ListaCalidad.CapituloNorma) ?? new()).Select(o => o.Valor), capitulos);
 
     // Grupos de la hoja CAUSA RAIZ (lista fija, no de CALIDAD_LISTA)
     private void LlenarCausasRaiz(string? causa)
@@ -513,7 +509,7 @@ public class FormNoConformidad : Form
             var opciones = ParametrosIncidencia.Opciones(parametro).ToList();
             opciones.AddRange(marcadas.Where(o => !opciones.Contains(o, StringComparer.OrdinalIgnoreCase)));
             if (opciones.Count == 0) continue;   // sin parámetro o un parámetro sin opciones (Instalaciones)
-            var selector = new SelectorOpciones { Varios = true };
+            var selector = new SelectorLista(parametro == null ? "MC / PCC / BPM" : $"MC / PCC / BPM · {parametro}");
             selector.Mostrar(opciones, VariasOpciones.Unir(marcadas));
             selector.Cambiado += (s, e) => hayCambios = true;
             selectoresMcPccBpm.Add((parametro, selector));
@@ -687,6 +683,16 @@ public class FormNoConformidad : Form
         rejilla.Controls.Add(problema, 0, 3);
         rejilla.SetColumnSpan(problema, 3);
 
+        btnOperarios.Width = 640;
+        btnOperarios.Height = cmbOrigen.Height + 4;
+        btnOperarios.TextAlign = ContentAlignment.MiddleLeft;
+        btnOperarios.AutoEllipsis = true;
+        btnOperarios.Padding = new Padding(6, 0, 0, 0);
+        btnOperarios.Click += (s, e) => ElegirOperarios();
+        campoOperarios = campos.Campo("Operarios causantes", btnOperarios);
+        rejilla.Controls.Add(campoOperarios, 0, 4);
+        rejilla.SetColumnSpan(campoOperarios, 3);
+
         tarjeta.Controls.Add(rejilla);
         return tarjeta;
     }
@@ -729,7 +735,7 @@ public class FormNoConformidad : Form
 
     // Opciones que dependen de lo elegido encima (subgrupo, opción del parámetro), con una raya de
     // color a la izquierda que las une a ello
-    private static Control CampoDependiente(Label etiqueta, SelectorOpciones selector)
+    private static Control CampoDependiente(Label etiqueta, Control selector)
     {
         var campo = new TableLayoutPanel
         {
@@ -809,12 +815,6 @@ public class FormNoConformidad : Form
         rejilla.SetColumnSpan(campoParametro, 3);
         rejilla.Controls.Add(panelMcPccBpm, 0, 1);
         rejilla.SetColumnSpan(panelMcPccBpm, 3);
-        btnOperarios.Height = cmbOrigen.Height + 4;
-        btnOperarios.TextAlign = ContentAlignment.MiddleLeft;
-        btnOperarios.AutoEllipsis = true;
-        btnOperarios.Padding = new Padding(6, 0, 0, 0);
-        btnOperarios.Click += (s, e) => ElegirOperarios();
-        rejilla.Controls.Add(campoOperarios = campos.Campo("Operarios causantes", btnOperarios), 0, 2);
 
         tarjeta.Controls.Add(rejilla);
         return tarjeta;
@@ -827,7 +827,7 @@ public class FormNoConformidad : Form
         // Los que ya no están en la lista se quedan, para no perderlos (como en los desplegables)
         nombres.InsertRange(0, actuales.Where(a => !nombres.Contains(a, StringComparer.OrdinalIgnoreCase)));
 
-        var panel = new ElegirVarios("Operarios causantes", nombres, actuales, NombresOperario.Etiqueta);
+        var panel = new ElegirVarios("Operarios causantes", nombres, actuales, NombresOperario.Etiqueta, enLista: true);
         panel.Abrir(this, btnOperarios.PointToScreen(new Point(0, btnOperarios.Height)), () =>
         {
             if (panel.Elegidas == null) return;
