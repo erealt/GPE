@@ -26,6 +26,7 @@ public class FormUsuario : Form
         { Rol.Calidad, Rol.Devoluciones, Rol.Almacen, Rol.Transporte, Rol.Trabajador, Rol.Administracion };
 
     private const int AnchoTarjeta = 606;
+    private readonly Dictionary<(string Rol, string Grupo), Label> titulos = new();
 
     // roles: los que se pueden dar. personas: la lista de responsables, para elegir el nombre.
     public FormUsuario(UsuarioFicha? usuario, List<string> roles, List<string> personas)
@@ -227,10 +228,30 @@ public class FormUsuario : Form
         foreach (var seccion in secciones)
             seccion.Pantallas.Controls.Clear();
         foreach (var (boton, pantalla) in pantallas)
-            secciones.FirstOrDefault(s => marcados.Contains(s.Rol) && pantalla.Roles.Contains(s.Rol))
-                .Pantallas?.Controls.Add(boton);
+        {
+            var seccion = secciones.FirstOrDefault(s => marcados.Contains(s.Rol) && pantalla.Roles.Contains(s.Rol));
+            if (seccion.Pantallas == null) continue;
+            if (pantalla.Grupo != null) PonerTitulo(seccion.Rol, pantalla.Grupo, seccion.Pantallas);
+            seccion.Pantallas.Controls.Add(boton);
+        }
         foreach (var seccion in secciones)
             seccion.Pantallas.Visible = seccion.Pantallas.Controls.Count > 0;
+    }
+
+    // Ocupa todo el ancho, así que las pantallas de su grupo empiezan debajo
+    private void PonerTitulo(string rol, string grupo, FlowLayoutPanel lista)
+    {
+        if (!titulos.TryGetValue((rol, grupo), out var titulo))
+            titulos[(rol, grupo)] = titulo = new Label
+            {
+                Text = grupo,
+                Size = new Size(AnchoTarjeta - 30, 22),
+                TextAlign = ContentAlignment.BottomLeft,
+                Font = Tema.FuentePequenaNegrita,
+                ForeColor = Tema.Suave,
+                Margin = new Padding(0, 0, 0, 4)
+            };
+        if (!lista.Controls.Contains(titulo)) lista.Controls.Add(titulo);
     }
 
     // Desmarcadas, de las que dan los permisos marcados

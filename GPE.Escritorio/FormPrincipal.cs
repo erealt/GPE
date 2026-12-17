@@ -598,9 +598,10 @@ public class FormPrincipal : Form
     {
         ["No conformidades"] = "Calidad",
         ["Acciones pendientes"] = "Calidad",
-        ["Rutina de calidad"] = "Calidad",
-        ["Incidencias de la rutina"] = "Calidad",
+        ["Rutina de calidad"] = "Controles",
+        ["Incidencias de la rutina"] = "Controles",
         ["Análisis"] = "Calidad",
+        ["Simulador de alérgenos"] = "Calidad",
         ["Mantenimiento"] = "Controles",
         ["Frágiles"] = "Controles",
         ["Control de agua"] = "Controles",

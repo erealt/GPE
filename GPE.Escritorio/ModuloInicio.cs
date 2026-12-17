@@ -11,8 +11,8 @@ public class ModuloInicio : UserControl
     // Por nombre de módulo. El que no esté en ninguna sale en "Otros".
     private static readonly (string Area, string[] Modulos)[] Areas =
     {
-        ("Calidad", new[] { "No conformidades", "Acciones pendientes", "Rutina de calidad", "Incidencias de la rutina", "Análisis", "Simulador de alérgenos" }),
-        ("Controles", new[] { "Control de agua", "Frágiles", "Mantenimiento" }),
+        ("Calidad", new[] { "No conformidades", "Acciones pendientes", "Análisis", "Simulador de alérgenos" }),
+        ("Controles", new[] { "Rutina de calidad", "Incidencias de la rutina", "Control de agua", "Frágiles", "Mantenimiento" }),
         ("Proveedores", new[] { "Proveedores", "Productos", "Servicios" }),
         ("Logística y gestión", new[] { "Devoluciones", "DeCA", "Gestión de Usuarios" })
     };

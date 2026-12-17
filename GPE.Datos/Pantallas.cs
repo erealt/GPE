@@ -21,8 +21,9 @@ public static class Pantallas
     public const string AlmacenWeb = "Almacén";
     public const string MisAcciones = "Mis acciones";
 
-    // Roles: con cualquiera de ellos sale la pantalla. Nota: lo que se aclara al lado de la casilla.
-    public record Pantalla(string Nombre, string[] Roles, string? Nota = null);
+    // Roles: con cualquiera de ellos sale la pantalla. Nota: lo que se aclara al lado de su nombre.
+    // Grupo: el apartado de Inicio en el que está, para separarlas igual en la ficha del usuario.
+    public record Pantalla(string Nombre, string[] Roles, string? Nota = null, string? Grupo = null);
 
     private static readonly string[] Calidad = { Rol.Calidad };
     // En la web, Administración también las tiene
@@ -31,17 +32,17 @@ public static class Pantallas
     public static readonly Pantalla[] Todas =
     {
         new(Devoluciones, Rol.ConDevoluciones),
-        new(NoConformidades, Calidad),
-        new(AccionesPendientes, CalidadYWeb),
-        new(Rutina, CalidadYWeb),
-        new(Mantenimiento, CalidadYWeb),
-        new(Fragiles, CalidadYWeb),
-        new(Agua, CalidadYWeb),
-        new(Analisis, Calidad),
-        new(Proveedores, Calidad),
-        new(Productos, Calidad),
-        new(Alergenos, Calidad),
-        new(Servicios, Calidad),
+        new(NoConformidades, Calidad, Grupo: "Calidad"),
+        new(AccionesPendientes, CalidadYWeb, Grupo: "Calidad"),
+        new(Analisis, Calidad, Grupo: "Calidad"),
+        new(Alergenos, Calidad, Grupo: "Calidad"),
+        new(Rutina, CalidadYWeb, Grupo: "Controles"),
+        new(Agua, CalidadYWeb, Grupo: "Controles"),
+        new(Fragiles, CalidadYWeb, Grupo: "Controles"),
+        new(Mantenimiento, CalidadYWeb, Grupo: "Controles"),
+        new(Proveedores, Calidad, Grupo: "Proveedores"),
+        new(Productos, Calidad, Grupo: "Proveedores"),
+        new(Servicios, Calidad, Grupo: "Proveedores"),
         new(Deca, new[] { Rol.Transporte }),   // Administración lo tiene siempre en el menú de la web
         new(AlmacenWeb, new[] { Rol.Almacen, Rol.Administracion }, "en la web"),
         new(MisAcciones, new[] { Rol.Trabajador, Rol.Administracion }, "en la web")
