@@ -18,6 +18,7 @@ public class FormAnalisis : Form
     private readonly ComboBox cmbProducto = new();
     private readonly ComboBox cmbProveedor = new();
     private readonly Control filaProducto;
+    private string? codigoSinMostrar;
     private readonly Dictionary<string, List<ProductoAnalizable>> productos = new(StringComparer.CurrentCultureIgnoreCase);
     // Lo que se puede escribir en Producto ("código · nombre" o "nombre · código") -> su texto en la lista
     private readonly Dictionary<string, string> formas = new(StringComparer.CurrentCultureIgnoreCase);
@@ -144,8 +145,6 @@ public class FormAnalisis : Form
         cmbProducto.Width = 330;
         cmbProducto.DropDownWidth = 430;
         cmbProducto.MaxDropDownItems = 20;
-        cmbProducto.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
-        cmbProducto.AutoCompleteSource = AutoCompleteSource.CustomSource;
         cmbProveedor.DropDownStyle = ComboBoxStyle.DropDownList;
         cmbProveedor.Width = 160;
         cmbProveedor.DropDownWidth = 380;
@@ -165,31 +164,75 @@ public class FormAnalisis : Form
             return fila;
         }
 
+        // Los de TenDB que no están en ningún proveedor (Id 0: el análisis no queda enlazado a ninguno)
+        var codigos = todos.Select(x => x.Codigo?.Trim()).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            todos.AddRange(new ProveedorServicio().ProductosTerminadosTenDB()
+                .Where(t => !codigos.Contains(t.Codigo))
+                .Select(t => new ProductoAnalizable(0, t.Codigo, t.Descripcion, t.Origen, false, "PRODUCTO FINAL")));
+        }
+        catch (Exception ex) when (ex is DbException or InvalidOperationException)
+        {
+            campos.MarcarError(cmbProducto, "No se pudo leer TenDB: faltan los de fabricación propia.");
+        }
+
         // Una línea por código, aunque lo sirvan varios proveedores. Los de baja solo si es el que ya tiene puesto.
+        var textos = new List<string>();
         foreach (var grupo in todos.Where(x => !x.Baja || x.Id == analisis.ProveedorProductoId)
                      .GroupBy(x => string.IsNullOrWhiteSpace(x.Codigo) ? x.Descripcion : x.Codigo, StringComparer.CurrentCultureIgnoreCase))
         {
             var primero = grupo.First();
             string texto = string.IsNullOrWhiteSpace(primero.Codigo) ? primero.Descripcion : $"{primero.Codigo}  ·  {primero.Descripcion}";
             if (!productos.TryAdd(texto, grupo.ToList())) continue;
-            cmbProducto.Items.Add(texto);
+            textos.Add(texto);
             formas[texto] = texto;
             if (!string.IsNullOrWhiteSpace(primero.Codigo))
             {
                 formas[primero.Codigo] = texto;
-                formas.TryAdd($"{primero.Descripcion}  ·  {primero.Codigo}", texto);
             }
         }
-        cmbProducto.AutoCompleteCustomSource.AddRange(formas.Keys.ToArray());
+        cmbProducto.Items.AddRange(textos.ToArray());
 
-        var actual = productos.FirstOrDefault(p => p.Value.Any(x => x.Id == analisis.ProveedorProductoId));
+        // Sin enlace a un proveedor: si es de TenDB se reconoce por su código o, sin él, por la descripción
+        var actual = productos.FirstOrDefault(p => p.Value.Any(x => analisis.ProveedorProductoId != null
+            ? x.Id == analisis.ProveedorProductoId
+            : x.Id == 0 && (analisis.ProductoCodigo != null
+                ? string.Equals(x.Codigo, analisis.ProductoCodigo, StringComparison.OrdinalIgnoreCase)
+                : string.Equals(x.Descripcion, analisis.Descripcion, StringComparison.CurrentCultureIgnoreCase))));
+        // El código que no sale en la lista (bloqueado, o sin leer TenDB) no se pierde al guardar
+        codigoSinMostrar = actual.Key == null ? analisis.ProductoCodigo : null;
         if (actual.Key != null)
         {
             cmbProducto.Text = actual.Key;
             PonerProveedores(actual.Value);
         }
         cmbProducto.TextChanged += (s, e) => CambiarProducto();
+        cmbProducto.TextUpdate += (s, e) => FiltrarProductos(textos);
         return fila;
+    }
+
+    // Al escribir, la lista deja solo los que tienen todas las palabras, en cualquier orden y sin mirar tildes.
+    // No se usa el autocompletar de Windows: abre una segunda lista encima de la del desplegable.
+    private void FiltrarProductos(List<string> textos)
+    {
+        string escrito = cmbProducto.Text;
+        int cursor = cmbProducto.SelectionStart;
+        var comparar = System.Globalization.CultureInfo.CurrentCulture.CompareInfo;
+        var opciones = System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace;
+        var palabras = escrito.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var visibles = textos.Where(t => palabras.All(p => comparar.IndexOf(t, p, opciones) >= 0)).ToArray();
+
+        cmbProducto.BeginUpdate();
+        cmbProducto.Items.Clear();
+        cmbProducto.Items.AddRange(visibles);
+        cmbProducto.EndUpdate();
+        cmbProducto.DroppedDown = visibles.Length > 0 && escrito != "";
+
+        // Al abrir la lista, Windows pone en la caja el primero que empieza igual y esconde el ratón
+        cmbProducto.Text = escrito;
+        cmbProducto.SelectionStart = cursor;
+        Cursor.Current = Cursors.Default;
     }
 
     private List<ProductoAnalizable>? ProductoElegido() =>
@@ -245,10 +288,15 @@ public class FormAnalisis : Form
         }
         // El producto es opcional, pero si se escribe tiene que ser uno de la lista y con su proveedor
         int? productoId = analisis.ProveedorProductoId;
+        string? productoCodigo = analisis.ProductoCodigo;
         if (cmbProducto.Enabled)
         {
             productoId = (cmbProveedor.SelectedItem as OpcionProveedor)?.Id;
-            if (cmbProducto.Text.Trim() != "" && productoId == null)
+            bool sinElegir = productoId == null;
+            productoCodigo = productoId == 0 ? ProductoElegido()?.FirstOrDefault()?.Codigo
+                : cmbProducto.Text.Trim() == "" ? codigoSinMostrar : null;
+            if (productoId == 0) productoId = null;   // de TenDB
+            if (cmbProducto.Text.Trim() != "" && sinElegir)
             {
                 Control mal = ProductoElegido() == null ? cmbProducto : cmbProveedor;
                 campos.MarcarError(mal, mal == cmbProducto ? "Elígelo de la lista o déjalo en blanco." : "Elige el proveedor.");
@@ -276,7 +324,8 @@ public class FormAnalisis : Form
                 ParametroDetalle = cmbDetalle.Text,
                 FechaAnalisis = dtpFecha.Checked ? dtpFecha.Value : null,
                 Resultado = txtResultado.Text,
-                ProveedorProductoId = productoId
+                ProveedorProductoId = productoId,
+                ProductoCodigo = productoCodigo
             });
         }
         catch (ReglaNegocioException ex)

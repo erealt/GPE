@@ -14,7 +14,8 @@ public record Analisis(
     string? Resultado,
     string? CreadoPor = null,
     byte[]? Version = null,
-    int? ProveedorProductoId = null);   // de qué producto y proveedor es (si es de un proveedor)
+    int? ProveedorProductoId = null,    // de qué producto y proveedor es (si es de un proveedor)
+    string? ProductoCodigo = null);     // si es de un producto sin proveedor: su código de TenDB
 
 // Un producto de proveedor que se puede elegir al apuntar un análisis
 public record ProductoAnalizable(int Id, string? Codigo, string Descripcion, string Proveedor, bool Baja, string? TipoProducto)

@@ -4,8 +4,9 @@ using System.Data.Common;
 
 namespace GPE.Escritorio;
 
-// Todos los productos de todos los proveedores en una sola lista (los mismos de la pestaña Productos de cada ficha).
-// Doble clic o Enter: ficha del proveedor del producto, en su pestaña Productos.
+// Todos los productos en una sola lista: los de la pestaña Productos de cada proveedor y, de TenDB, los bombones,
+// tabletas, bollería y gominolas que no están en ningún proveedor.
+// Doble clic o Enter: ficha del producto.
 public class ModuloProductos : UserControl
 {
     private const int ColumnaProveedor = 2;
@@ -34,10 +35,21 @@ public class ModuloProductos : UserControl
         ("Sulfitos", new[] { "sulfito" })
     };
 
-    private record Fila(Proveedor Proveedor, ProductoProveedor Producto);
+    // De un proveedor (Proveedor y Producto) o solo de TenDB (TenDB)
+    private record Fila(Proveedor? Proveedor, ProductoProveedor? Producto, ProductoTerminadoTenDB? TenDB = null)
+    {
+        public string? Codigo => TenDB?.Codigo ?? Producto?.Codigo;
+        public string? Descripcion => TenDB?.Descripcion ?? Producto?.Descripcion;
+        public string Origen => Proveedor?.Nombre ?? TenDB!.Origen;
+        public string? Tipo => TenDB?.Familia ?? Producto?.TipoProducto;
+        public bool Baja => Producto?.Baja ?? false;   // los bloqueados en TenDB no se leen
+    }
 
     private readonly ProveedorServicio servicio = new();
     private List<ProveedorConProductos> registros = new();
+    private List<ProductoTerminadoTenDB> terminados = new();   // se leen de TenDB una vez
+    private string? errorTenDB;
+    private List<Fila> todas = new();
     private bool limpiando;
 
     private readonly TextBox txtBuscar = new();
@@ -92,7 +104,7 @@ public class ModuloProductos : UserControl
         var titulos = new Panel { Dock = DockStyle.Fill };
         var lblSubtitulo = new Label
         {
-            Text = "Los productos de todos los proveedores. Doble clic en uno para abrir la ficha de su proveedor.",
+            Text = "Los productos de los proveedores y los de fabricación propia. Doble clic en uno para abrir su ficha.",
             Dock = DockStyle.Top,
             Height = 28,
             ForeColor = Tema.Suave
@@ -121,6 +133,7 @@ public class ModuloProductos : UserControl
 
         txtBuscar.Width = 240;
         txtBuscar.PlaceholderText = "Código, producto o proveedor...";
+        cmbTipo.DropDownWidth = 240;
 
         foreach (var combo in new[] { cmbTipo, cmbEstado, cmbAlergeno, cmbDondeAlergeno })
             combo.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -248,18 +261,20 @@ public class ModuloProductos : UserControl
     {
         if (e.RowIndex < 0 || e.Graphics == null) return;
         if (grid.Rows[e.RowIndex].Tag is not Fila f) return;
+        var proveedor = f.Proveedor;
+        var producto = f.Producto;
 
         string? texto = e.ColumnIndex switch
         {
-            ColumnaEstado => f.Producto.Baja ? CamposProveedor.Baja : CamposProveedor.Activo,
-            ColumnaMuestreo => ProveedorServicio.FrecuenciaMuestreo(f.Proveedor, f.Producto),
-            ColumnaRiesgo => ProveedorServicio.RiesgoFraude(f.Producto),
+            ColumnaEstado => f.Baja ? CamposProveedor.Baja : CamposProveedor.Activo,
+            ColumnaMuestreo when producto != null => ProveedorServicio.FrecuenciaMuestreo(proveedor!, producto),
+            ColumnaRiesgo when producto != null => ProveedorServicio.RiesgoFraude(producto),
             _ => null
         };
         if (texto == null) return;
 
         var (fondo, color) = e.ColumnIndex == ColumnaEstado
-            ? Tema.ColorNotaProveedor(f.Producto.Baja ? "" : "A")
+            ? Tema.ColorNotaProveedor(f.Baja ? "" : "A")
             : Tema.ColorNotaProveedor(texto);
         Componentes.PintarEtiqueta(e, texto, fondo, color);
     }
@@ -276,29 +291,64 @@ public class ModuloProductos : UserControl
             return;
         }
 
-        foreach (string tipo in registros.SelectMany(r => r.Productos).Select(x => x.TipoProducto).OfType<string>().Distinct().Order())
+        LeerTenDB();
+        todas = Juntar();
+
+        foreach (string tipo in todas.Select(f => f.Tipo).OfType<string>().Distinct().Order())
             if (!cmbTipo.Items.Contains(tipo))
                 cmbTipo.Items.Add(tipo);
 
         AplicarFiltros();
     }
 
+    // Si TenDB no responde, la lista sale solo con los de proveedores y se vuelve a intentar al entrar otra vez
+    private void LeerTenDB()
+    {
+        if (terminados.Count > 0) return;
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            terminados = servicio.ProductosTerminadosTenDB();
+            errorTenDB = null;
+        }
+        catch (Exception ex) when (ex is DbException or InvalidOperationException)
+        {
+            errorTenDB = ex.Message;
+        }
+        finally
+        {
+            Cursor = Cursors.Default;
+        }
+    }
+
+    private List<Fila> Juntar()
+    {
+        var deProveedor = registros
+            .SelectMany(r => r.Productos.Select(x => new Fila(r.Proveedor, x)))
+            .ToList();
+        // Uno que ya está en un proveedor (mismo código) sale solo como del proveedor
+        var codigos = deProveedor.Select(f => f.Codigo?.Trim()).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return deProveedor
+            .Concat(terminados.Where(t => !codigos.Contains(t.Codigo)).Select(t => new Fila(null, null, t)))
+            .ToList();
+    }
+
     private DataGridViewRow CrearFila(Fila f)
     {
-        var x = f.Producto;
         var fila = new DataGridViewRow { Tag = f };
         fila.CreateCells(grid,
-            x.Codigo ?? CamposProveedor.SinNota,
-            x.Descripcion ?? CamposProveedor.SinNota,
-            f.Proveedor.Nombre,
-            x.TipoProducto ?? CamposProveedor.SinNota,
-            x.Baja ? CamposProveedor.Baja : CamposProveedor.Activo,
+            f.Codigo ?? CamposProveedor.SinNota,
+            f.Descripcion ?? CamposProveedor.SinNota,
+            f.Origen,
+            f.Tipo ?? CamposProveedor.SinNota,
+            f.Baja ? CamposProveedor.Baja : CamposProveedor.Activo,
             "", "");
 
-        if (x.Baja)
+        if (f.Baja)
             fila.DefaultCellStyle.ForeColor = Tema.Suave;
 
-        string? muestreo = ProveedorServicio.FrecuenciaMuestreo(f.Proveedor, x);
+        if (f.Producto is not { } x) return fila;
+        string? muestreo = ProveedorServicio.FrecuenciaMuestreo(f.Proveedor!, x);
         fila.Cells[ColumnaMuestreo].ToolTipText = muestreo == null
             ? "Falta el impacto, el estatus o el control en recepción"
             : ProveedorServicio.AlcanceMuestreo(muestreo);
@@ -315,7 +365,13 @@ public class ModuloProductos : UserControl
         grid.ClearSelection();
 
         lblContador.Text = $"{visibles.Count} {(visibles.Count == 1 ? "producto" : "productos")}";
-        lblVacio.Text = registros.Sum(r => r.Productos.Count) == 0
+        if (errorTenDB != null)
+            lblContador.Text += "  ·  No se pudo leer TenDB: faltan los de fabricación propia";
+        // Los de TenDB no tienen alérgenos apuntados: no pueden salir como "sin alérgenos"
+        else if (cmbAlergeno.SelectedIndex > 0)
+            lblContador.Text += "  ·  Con el filtro de alérgeno salen solo los de proveedores";
+        lblContador.ForeColor = errorTenDB != null ? Tema.Aviso : Tema.Texto;
+        lblVacio.Text = todas.Count == 0
             ? "Todavía no hay productos. Se añaden desde la ficha de cada proveedor."
             : "No hay productos que coincidan con los filtros.";
         lblVacio.Visible = visibles.Count == 0;
@@ -335,26 +391,24 @@ public class ModuloProductos : UserControl
         var opciones = System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace;
         bool Contiene(string? campo) => campo != null && comparar.IndexOf(campo, texto, opciones) >= 0;
 
-        return registros
-            .SelectMany(r => r.Productos.Select(x => new Fila(r.Proveedor, x)))
-            .Where(f => (texto == "" || Contiene(f.Producto.Codigo) || Contiene(f.Producto.Descripcion) || Contiene(f.Proveedor.Nombre))
-                && (tipo == null || f.Producto.TipoProducto == tipo)
-                && CumpleAlergeno(f.Producto, alergeno, donde)
+        return todas
+            .Where(f => (texto == "" || Contiene(f.Codigo) || Contiene(f.Descripcion) || Contiene(f.Origen))
+                && (tipo == null || f.Tipo == tipo)
+                && (alergeno == null || f.Producto != null && CumpleAlergeno(f.Producto, alergeno, donde))
                 && estado switch
                 {
-                    CamposProveedor.FiltroActivos => !f.Producto.Baja,
-                    CamposProveedor.FiltroBaja => f.Producto.Baja,
+                    CamposProveedor.FiltroActivos => !f.Baja,
+                    CamposProveedor.FiltroBaja => f.Baja,
                     _ => true
                 })
-            .OrderBy(f => f.Producto.Descripcion, StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(f => f.Descripcion, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
     }
 
     // "Sin alérgenos": ni contiene ni puede contener (vacío o "NO"). Un alérgeno: está en lo que contiene,
     // en lo que puede contener o en cualquiera de los dos, según "dónde".
-    private static bool CumpleAlergeno(ProductoProveedor x, string? alergeno, string donde)
+    private static bool CumpleAlergeno(ProductoProveedor x, string alergeno, string donde)
     {
-        if (alergeno == null) return true;
         if (alergeno == SinAlergenos) return SinTexto(x.Alergenos) && SinTexto(x.PosiblesAlergenos);
 
         var palabras = Alergenos.First(a => a.Nombre == alergeno).Palabras;
@@ -376,14 +430,19 @@ public class ModuloProductos : UserControl
             .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
             .ToArray()).ToLowerInvariant();
 
-    // Ficha del proveedor en su pestaña Productos; al cerrar se vuelve a leer
+    // Ficha del producto; si se guarda, se vuelve a leer la lista
     private void AbrirFicha(Fila f)
     {
-        var proveedor = registros.FirstOrDefault(r => r.Proveedor.Id == f.Proveedor.Id);
-        if (proveedor == null) return;
-        using (var ficha = new FormProveedor(proveedor, true))
-            ficha.ShowDialog(this);
-        CargarDatos();
+        if (f.TenDB != null)
+        {
+            using var consulta = new FormProductoTenDB(f.TenDB, f.Origen);
+            consulta.ShowDialog(FindForm());
+            return;
+        }
+
+        using var ficha = new FormProductoProveedor(f.Proveedor!, f.Producto);
+        if (ficha.ShowDialog(FindForm()) == DialogResult.OK)
+            CargarDatos();
     }
 
     private void LimpiarFiltros()

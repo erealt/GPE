@@ -224,7 +224,7 @@ public class FormProductoProveedor : Form
                 error = "No se pudieron leer sus análisis: " + ex.Message;
             }
         }
-        if (analisis.Count > 0) return TarjetaAnalisis();
+        if (analisis.Count > 0) return TarjetaAnalisis(analisis);
 
         var tarjeta = Componentes.Tarjeta("Análisis de Eurochoc", error);
         var rejilla = Componentes.Rejilla(4);
@@ -235,7 +235,8 @@ public class FormProductoProveedor : Form
         return tarjeta;
     }
 
-    private Control TarjetaAnalisis()
+    // También la usa la ficha de los productos sin proveedor (FormProductoTenDB). Con al menos un análisis.
+    internal static Control TarjetaAnalisis(List<Analisis> analisis)
     {
         DateTime? ultimo = analisis.Max(a => a.FechaAnalisis);
         var tarjeta = Componentes.Tarjeta("Análisis de Eurochoc",
