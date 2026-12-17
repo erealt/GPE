@@ -142,11 +142,15 @@ public class FormPrincipal : Form
         if (devoluciones != null) secciones.Add(SeccionDevoluciones());
         if (Sesion.VeCalidad)
         {
-            secciones.Add(SeccionAccionesHechas());
-            secciones.Add(SeccionCertificados());
-            secciones.AddRange(SeccionesAnuales());
-            secciones.Add(SeccionServicios());
-            secciones.Add(SeccionNovedadesTenDB());
+            // Cada aviso abre su pantalla: sin la pantalla, no sale
+            if (Sesion.Ve(Pantallas.NoConformidades)) secciones.Add(SeccionAccionesHechas());
+            if (Sesion.Ve(Pantallas.Proveedores))
+            {
+                secciones.Add(SeccionCertificados());
+                secciones.AddRange(SeccionesAnuales());
+            }
+            if (Sesion.Ve(Pantallas.Servicios)) secciones.Add(SeccionServicios());
+            if (Sesion.Ve(Pantallas.Proveedores)) secciones.Add(SeccionNovedadesTenDB());
             secciones.Add(SeccionMantenimiento());
         }
         return SinLasVistas(secciones);
@@ -365,7 +369,7 @@ public class FormPrincipal : Form
         var items = new List<Notificacion>();
         try
         {
-            foreach (var control in ControlMensual.Todos)
+            foreach (var control in ControlMensual.Todos.Where(c => Sesion.Ve(c.NombreModulo)))
                 if (new MantenimientoServicio(control).AvisoInspeccion() is string texto)
                     items.Add(new Notificacion($"mantenimiento-{control.NombreModulo}-{texto}", control.Titulo,
                         texto.Replace("\r", "").Replace("\n", " "), Abre(() => IrAModulo(control.NombreModulo))));
@@ -469,6 +473,9 @@ public class FormPrincipal : Form
                 "Altas, bajas, contraseñas y permisos de quien entra en el programa y en la web.",
                 () => null,
                 () => new ModuloUsuarios()));
+
+        // Las que en su ficha de usuario se le han quitado
+        lista.RemoveAll(m => !Sesion.Ve(m.Nombre == "Incidencias de la rutina" ? Pantallas.Rutina : m.Nombre));
 
         // Inicio siempre primero; el resto por orden alfabético (sin contar espacios ni tildes)
         var ordenados = lista.Skip(1)

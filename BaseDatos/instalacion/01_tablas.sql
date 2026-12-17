@@ -52,6 +52,14 @@ CREATE TABLE USUARIO_ROL (
     CONSTRAINT FK_usuario_rol_fabrica FOREIGN KEY (fabrica_id) REFERENCES FABRICA(id)
 );
  
+-- Pantallas que un usuario no ve aunque sus roles se las den
+CREATE TABLE USUARIO_PANTALLA_OCULTA (
+    usuario_id INT NOT NULL,
+    pantalla NVARCHAR(50) NOT NULL,
+    CONSTRAINT PK_usuario_pantalla PRIMARY KEY (usuario_id, pantalla),
+    CONSTRAINT FK_usuario_pantalla_usuario FOREIGN KEY (usuario_id) REFERENCES USUARIO(id) ON DELETE CASCADE
+);
+
 CREATE TABLE LOTE (
     id INT IDENTITY(1,1) PRIMARY KEY,
     producto_id INT NOT NULL,

@@ -117,11 +117,16 @@ public static class Sesion
 
     public static bool TieneRol(string rol) => Roles.Contains(rol);
 
+    // Pantallas que en su ficha se le han quitado (solo escritorio; la web las lleva en la cookie)
+    public static HashSet<string> PantallasOcultas { get; set; } = new();
+    public static bool Ve(string pantalla) => !PantallasOcultas.Contains(pantalla);
+
     // Módulos del menú. Quien no tiene ningún rol puede consultar las devoluciones.
     // Transporte solo ve el DeCA (15/12/2026: la recogida pasó al rol Devoluciones).
-    public static bool VeDevoluciones => Roles.Count == 0 || Roles.Overlaps(Rol.ConDevoluciones);
+    public static bool VeDevoluciones =>
+        (Roles.Count == 0 || Roles.Overlaps(Rol.ConDevoluciones)) && Ve(Pantallas.Devoluciones);
     public static bool VeCalidad => TieneRol(Rol.Calidad);
-    public static bool VeDeca => TieneRol(Rol.Transporte);
+    public static bool VeDeca => TieneRol(Rol.Transporte) && Ve(Pantallas.Deca);
     // No va por rol: Administración la tienen más personas
     public static bool VeUsuarios => UsuarioActual?.EsAdmin == true;
 

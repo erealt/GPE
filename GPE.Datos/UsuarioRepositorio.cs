@@ -9,6 +9,9 @@ public record UsuarioLogin(Usuario Usuario, string? Clave, bool Activo);
 public record UsuarioFicha(int Id, string Nombre, string Login, string Email, bool Activo, List<string> Roles)
 {
     public bool EsAdmin => Usuario.EsLoginAdmin(Login);
+
+    // Las que no ve aunque sus roles se las den (ver Pantallas)
+    public List<string> PantallasOcultas { get; init; } = new();
 }
 
 public class UsuarioRepositorio
@@ -74,7 +77,33 @@ public class UsuarioRepositorio
             if (!lector.IsDBNull(5) && !usuarios[^1].Roles.Contains(lector.GetString(5)))
                 usuarios[^1].Roles.Add(lector.GetString(5));
         }
+        lector.Close();
+
+        foreach (var usuario in usuarios)
+            usuario.PantallasOcultas.AddRange(LeerOcultas(conexion, usuario.Id));
         return usuarios;
+    }
+
+    public List<string> ObtenerPantallasOcultas(int usuarioId)
+    {
+        using var conexion = Conexion.Abrir();
+        return LeerOcultas(conexion, usuarioId);
+    }
+
+    // Sin la tabla todavía (base de datos sin actualizar) no hay ninguna quitada: se puede seguir entrando
+    private static List<string> LeerOcultas(SqlConnection conexion, int usuarioId)
+    {
+        const string sql = @"
+            IF OBJECT_ID('USUARIO_PANTALLA_OCULTA') IS NOT NULL
+                SELECT pantalla FROM USUARIO_PANTALLA_OCULTA WHERE usuario_id = @id;";
+
+        var pantallas = new List<string>();
+        using var comando = new SqlCommand(sql, conexion);
+        comando.Parameters.AddWithValue("@id", usuarioId);
+        using var lector = comando.ExecuteReader();
+        while (lector.HasRows && lector.Read())
+            pantallas.Add(lector.GetString(0));
+        return pantallas;
     }
 
     // Los permisos que se pueden dar (tabla ROL)
@@ -133,6 +162,23 @@ public class UsuarioRepositorio
             using var comando = new SqlCommand(sqlPonerRol, conexion, transaccion);
             comando.Parameters.AddWithValue("@id", id);
             comando.Parameters.AddWithValue("@rol", rol);
+            comando.ExecuteNonQuery();
+        }
+
+        const string sqlQuitarOcultas = @"
+            IF OBJECT_ID('USUARIO_PANTALLA_OCULTA') IS NOT NULL
+                DELETE FROM USUARIO_PANTALLA_OCULTA WHERE usuario_id = @id;";
+        using (var comando = new SqlCommand(sqlQuitarOcultas, conexion, transaccion))
+        {
+            comando.Parameters.AddWithValue("@id", id);
+            comando.ExecuteNonQuery();
+        }
+        foreach (string pantalla in usuario.PantallasOcultas)
+        {
+            using var comando = new SqlCommand(
+                "INSERT INTO USUARIO_PANTALLA_OCULTA (usuario_id, pantalla) VALUES (@id, @pantalla);", conexion, transaccion);
+            comando.Parameters.AddWithValue("@id", id);
+            comando.Parameters.AddWithValue("@pantalla", pantalla);
             comando.ExecuteNonQuery();
         }
 

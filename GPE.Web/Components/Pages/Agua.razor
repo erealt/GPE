@@ -217,7 +217,7 @@ else
             return;
         }
         // Como el control diario: solo Calidad y Administración
-        if (!TrabajadorActual.VeControl(sesion))
+        if (!TrabajadorActual.VeControl(sesion, GPE.Datos.Pantallas.Agua))
         {
             Navegacion.NavigateTo(TrabajadorActual.Inicio(sesion).TrimStart('/'));
             return;

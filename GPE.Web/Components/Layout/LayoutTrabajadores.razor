@@ -29,12 +29,24 @@
                 {
                     <a class="@Activo("acciones")" href="acciones" @onclick="CerrarEnMovil">Mis acciones</a>
                 }
-                @if (TrabajadorActual.VeControl(context.User))
+                @if (TrabajadorActual.VeControl(context.User, GPE.Datos.Pantallas.AccionesPendientes))
                 {
                     <a class="@Activo("pendientes")" href="pendientes" @onclick="CerrarEnMovil">Acciones pendientes</a>
+                }
+                @if (TrabajadorActual.VeControl(context.User, GPE.Datos.Pantallas.Rutina))
+                {
                     <a class="@Activo("control")" href="control" @onclick="CerrarEnMovil">Control diario</a>
+                }
+                @if (TrabajadorActual.VeControl(context.User, GPE.Datos.Pantallas.Agua))
+                {
                     <a class="@Activo("agua")" href="agua" @onclick="CerrarEnMovil">Control de agua</a>
+                }
+                @if (TrabajadorActual.VeControl(context.User, GPE.Datos.Pantallas.Mantenimiento))
+                {
                     <a class="@Activo("mantenimiento")" href="mantenimiento" @onclick="CerrarEnMovil">Mantenimiento</a>
+                }
+                @if (TrabajadorActual.VeControl(context.User, GPE.Datos.Pantallas.Fragiles))
+                {
                     <a class="@Activo("fragiles")" href="fragiles" @onclick="CerrarEnMovil">Frágiles</a>
                 }
                 @if (TrabajadorActual.VeAlmacen(context.User))

@@ -213,7 +213,7 @@ else
             return;
         }
         // Como el control diario: solo Calidad y Administración
-        if (!TrabajadorActual.VeControl(sesion))
+        if (!TrabajadorActual.VeControl(sesion, control.NombreModulo))
         {
             Navegacion.NavigateTo(TrabajadorActual.Inicio(sesion).TrimStart('/'));
             return;

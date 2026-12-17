@@ -167,7 +167,7 @@ else
             return;
         }
         // Como en el escritorio, es de calidad (y Administración lo ve todo)
-        if (!TrabajadorActual.VeControl(sesion))
+        if (!TrabajadorActual.VeControl(sesion, GPE.Datos.Pantallas.AccionesPendientes))
         {
             Navegacion.NavigateTo(TrabajadorActual.Inicio(sesion).TrimStart('/'));
             return;

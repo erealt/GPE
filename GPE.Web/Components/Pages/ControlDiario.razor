@@ -345,7 +345,7 @@ else
             return;
         }
         // Solo Calidad y Administración: los demás, a sus acciones
-        if (!TrabajadorActual.VeControl(sesion))
+        if (!TrabajadorActual.VeControl(sesion, GPE.Datos.Pantallas.Rutina))
         {
             Navegacion.NavigateTo(TrabajadorActual.Inicio(sesion).TrimStart('/'));
             return;

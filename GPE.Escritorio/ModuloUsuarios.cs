@@ -173,7 +173,8 @@ public class ModuloUsuarios : UserControl
         foreach (var u in visibles)
         {
             var fila = grid.Rows[grid.Rows.Add(u.Nombre, u.Login == "" ? "—" : u.Login,
-                u.Roles.Count == 0 ? "—" : string.Join(", ", u.Roles),
+                u.Roles.Count == 0 ? "—" : string.Join(", ", u.Roles)
+                    + (u.PantallasOcultas.Count == 0 ? "" : $"  (sin: {string.Join(", ", u.PantallasOcultas)})"),
                 u.Email == "" ? "—" : u.Email, u.Activo ? "Activo" : "De baja")];
             fila.Tag = u;
             if (u.Activo) continue;

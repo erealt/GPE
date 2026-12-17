@@ -81,11 +81,15 @@ app.MapPost("/acciones/iniciar-sesion", async (HttpContext http) =>
 
     Usuario? encontrado;
     List<string> roles = new();
+    List<string> ocultas = new();
     try
     {
         encontrado = new LoginServicio().Entrar(usuario, formulario["clave"].ToString());
         if (encontrado != null)
+        {
             roles = new DevolucionServicio().ObtenerRoles(encontrado.Id);
+            ocultas = new UsuarioServicio().ObtenerPantallasOcultas(encontrado.Id);
+        }
     }
     catch (DbException)
     {
@@ -94,7 +98,7 @@ app.MapPost("/acciones/iniciar-sesion", async (HttpContext http) =>
     if (encontrado == null)
         return Results.Redirect("/acciones/entrar?error=clave&usuario=" + Uri.EscapeDataString(usuario.Trim()) + conVolver);
 
-    var principal = CrearPrincipal(encontrado.Id, encontrado.Nombre, roles);
+    var principal = CrearPrincipal(encontrado.Id, encontrado.Nombre, roles, ocultas);
 
     // Transporte o sin rol: no hay ninguna página para ellos en la web
     if (!TrabajadorActual.VeAlgo(principal))
@@ -138,7 +142,7 @@ app.MapGet("/acciones/avisos", (HttpContext http) =>
     if (!TrabajadorActual.HaEntrado(http.User))
         return Results.Unauthorized();
     bool veAcciones = TrabajadorActual.VeAcciones(http.User);
-    bool veHechas = http.User.IsInRole(Rol.Calidad);
+    bool veHechas = TrabajadorActual.VeAccionesHechas(http.User);
     if (!veAcciones && !veHechas)
         return Results.StatusCode(StatusCodes.Status403Forbidden);
     try
@@ -204,10 +208,11 @@ app.MapGet("/acciones/foto/{id:int}", (int id, HttpContext http) =>
 
 app.Run();
 
-static ClaimsPrincipal CrearPrincipal(int id, string nombre, IEnumerable<string> roles) =>
+static ClaimsPrincipal CrearPrincipal(int id, string nombre, IEnumerable<string> roles, IEnumerable<string> ocultas) =>
     new(new ClaimsIdentity(
         [new Claim(ClaimTypes.NameIdentifier, id.ToString()), new Claim(ClaimTypes.Name, nombre),
-         .. roles.Select(r => new Claim(ClaimTypes.Role, r))],
+         .. roles.Select(r => new Claim(ClaimTypes.Role, r)),
+         .. ocultas.Select(p => new Claim(TrabajadorActual.PantallaOculta, p))],
         CookieAuthenticationDefaults.AuthenticationScheme));
 
 static async Task ComprobarUsuario(CookieValidatePrincipalContext contexto)
@@ -224,14 +229,15 @@ static async Task ComprobarUsuario(CookieValidatePrincipalContext contexto)
         return;   // sin base de datos no se cierra la sesión; la página ya dirá que no hay conexión
     }
 
-    var nuevo = ahora == null ? null : CrearPrincipal(ahora.Id, ahora.Nombre, ahora.Roles);
+    var nuevo = ahora == null ? null : CrearPrincipal(ahora.Id, ahora.Nombre, ahora.Roles, ahora.PantallasOcultas);
     if (nuevo == null || !TrabajadorActual.VeAlgo(nuevo))
     {
         contexto.RejectPrincipal();
         await contexto.HttpContext.SignOutAsync();
         return;
     }
-    if (ahora!.Nombre == usuario.Nombre && ahora.Roles.ToHashSet().SetEquals(TrabajadorActual.Roles(principal))) return;
+    if (ahora!.Nombre == usuario.Nombre && ahora.Roles.ToHashSet().SetEquals(TrabajadorActual.Roles(principal))
+        && ahora.PantallasOcultas.ToHashSet().SetEquals(principal.FindAll(TrabajadorActual.PantallaOculta).Select(c => c.Value))) return;
     contexto.ReplacePrincipal(nuevo);
     contexto.ShouldRenew = true;
 }

@@ -99,7 +99,10 @@ public class FormLogin : Form
         {
             usuario = login.Entrar(txtUsuario.Text, txtClave.Text);
             if (usuario != null)
+            {
                 Sesion.Roles = servicio.ObtenerRoles(usuario.Id).ToHashSet();
+                Sesion.PantallasOcultas = new UsuarioServicio().ObtenerPantallasOcultas(usuario.Id).ToHashSet();
+            }
         }
         catch (DbException ex)
         {

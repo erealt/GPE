@@ -18,6 +18,14 @@ public class FormUsuario : Form
     private readonly TextBox txtEmail = new();
     private readonly TextBox txtClave = new();
     private readonly List<(CheckBox Casilla, string Rol)> permisos = new();
+    private readonly List<(CheckBox Boton, Pantallas.Pantalla Pantalla)> pantallas = new();
+    private readonly List<(string Rol, Panel Tarjeta, FlowLayoutPanel Pantallas)> secciones = new();
+
+    // El orden de las tarjetas. Una pantalla que dan varios permisos sale en la primera tarjeta marcada.
+    private static readonly string[] OrdenRoles =
+        { Rol.Calidad, Rol.Devoluciones, Rol.Almacen, Rol.Transporte, Rol.Trabajador, Rol.Administracion };
+
+    private const int AnchoTarjeta = 606;
 
     // roles: los que se pueden dar. personas: la lista de responsables, para elegir el nombre.
     public FormUsuario(UsuarioFicha? usuario, List<string> roles, List<string> personas)
@@ -67,19 +75,7 @@ public class FormUsuario : Form
         txtEmail.Text = this.usuario.Email;
         layout.Controls.Add(campos.Campo("Correo (opcional)", txtEmail, Nota("Para los avisos de las devoluciones.")));
 
-        layout.Controls.Add(new Label { Text = "Permisos", AutoSize = true, Font = Tema.FuentePequenaNegrita, Margin = new Padding(0, 0, 0, 4) });
-        foreach (string rol in roles)
-        {
-            var casilla = new CheckBox
-            {
-                Text = UsuarioServicio.DescripcionRol(rol) is string descripcion ? $"{rol}: {descripcion}" : rol,
-                AutoSize = true,
-                Checked = this.usuario.Roles.Contains(rol),
-                Margin = new Padding(0, 0, 0, 6)
-            };
-            permisos.Add((casilla, rol));
-            layout.Controls.Add(casilla);
-        }
+        var derecha = CrearPermisos(roles);
 
         var btnGuardar = Tema.BotonPrincipal("Guardar", 130);
         btnGuardar.Click += (s, e) => Guardar();
@@ -98,11 +94,151 @@ public class FormUsuario : Form
             botones.Add(btnActivo);
         }
         var acciones = Componentes.Acciones(botones.ToArray());
-        acciones.Margin = new Padding(0, 15, 0, 20);
-        layout.Controls.Add(acciones);
 
-        Controls.Add(layout);
+        var ventana = new TableLayoutPanel { AutoSize = true, ColumnCount = 2 };
+        ventana.Controls.Add(layout, 0, 0);
+        ventana.Controls.Add(derecha, 1, 0);
+        acciones.Anchor = AnchorStyles.Right;
+        acciones.Margin = new Padding(0, 15, 30, 20);
+        ventana.Controls.Add(acciones, 0, 1);
+        ventana.SetColumnSpan(acciones, 2);
+
+        Controls.Add(ventana);
         Shown += (s, e) => (nuevo ? cmbNombre : (Control)txtClave).Focus();
+    }
+
+    private List<string> RolesMarcados() => permisos.Where(p => p.Casilla.Checked).Select(p => p.Rol).ToList();
+
+    // Una tarjeta por permiso y, al marcarlo, sus pantallas dentro
+    private Control CrearPermisos(List<string> roles)
+    {
+        var columna = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoScroll = true,
+            Size = new Size(AnchoTarjeta + 30, Math.Min(760, Screen.PrimaryScreen!.WorkingArea.Height - 180)),
+            Margin = new Padding(0, 20, 20, 0)
+        };
+        columna.Controls.Add(new Label
+        {
+            Text = "Permisos  ·  pulsa una pantalla para quitarla o ponerla",
+            AutoSize = true,
+            Font = Tema.FuentePequenaNegrita,
+            Margin = new Padding(0, 0, 0, 6)
+        });
+
+        foreach (var pantalla in Pantallas.Todas)
+            pantallas.Add((BotonPantalla(pantalla), pantalla));
+
+        foreach (string rol in roles.OrderBy(r => Array.IndexOf(OrdenRoles, r) is var i && i < 0 ? int.MaxValue : i))
+            columna.Controls.Add(CrearSeccion(rol));
+
+        MostrarPantallas();
+        return columna;
+    }
+
+    private Control CrearSeccion(string rol)
+    {
+        var tarjeta = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoSize = true,
+            MinimumSize = new Size(AnchoTarjeta, 0),
+            BackColor = Color.White,
+            Padding = new Padding(16, 8, 8, 6),
+            Margin = new Padding(0, 0, 0, 8)
+        };
+        var casilla = new CheckBox
+        {
+            Text = rol,
+            AutoSize = true,
+            Font = Tema.FuenteNegrita,
+            Checked = usuario.Roles.Contains(rol),
+            Cursor = Cursors.Hand,
+            Margin = new Padding(0)
+        };
+        tarjeta.Controls.Add(casilla);
+        if (UsuarioServicio.DescripcionRol(rol) is string descripcion)
+        {
+            var nota = Nota(descripcion);
+            nota.Margin = new Padding(18, 0, 0, 2);
+            tarjeta.Controls.Add(nota);
+        }
+        var lista = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            MaximumSize = new Size(AnchoTarjeta - 24, 0),
+            Margin = new Padding(0, 6, 0, 0)
+        };
+        tarjeta.Controls.Add(lista);
+
+        // La raya de la izquierda dice de un vistazo qué permisos tiene
+        tarjeta.Paint += (s, e) =>
+        {
+            using var color = new SolidBrush(casilla.Checked ? Tema.Acento : Tema.Linea);
+            e.Graphics.FillRectangle(color, 0, 0, 5, tarjeta.Height);
+        };
+        casilla.CheckedChanged += (s, e) =>
+        {
+            MostrarPantallas();
+            tarjeta.Invalidate();
+        };
+
+        permisos.Add((casilla, rol));
+        secciones.Add((rol, tarjeta, lista));
+        return tarjeta;
+    }
+
+    // Se ve encendido (con ✓) si la ve y apagado si se le ha quitado
+    private CheckBox BotonPantalla(Pantallas.Pantalla pantalla)
+    {
+        string texto = pantalla.Nota == null ? pantalla.Nombre : $"{pantalla.Nombre} ({pantalla.Nota})";
+        var boton = new CheckBox
+        {
+            Appearance = Appearance.Button,
+            FlatStyle = FlatStyle.Flat,
+            TextAlign = ContentAlignment.MiddleCenter,
+            Font = Tema.FuentePequena,
+            AutoSize = true,
+            MinimumSize = new Size(188, 32),
+            Margin = new Padding(0, 0, 6, 6),
+            Cursor = Cursors.Hand,
+            Checked = !usuario.PantallasOcultas.Contains(pantalla.Nombre)
+        };
+        void Pintar()
+        {
+            boton.Text = boton.Checked ? "✓ " + texto : texto;
+            boton.BackColor = boton.Checked ? Tema.AcentoSuave : Color.White;
+            boton.ForeColor = boton.Checked ? Tema.Acento : Tema.Suave;
+            boton.FlatAppearance.BorderColor = boton.Checked ? Tema.Lila : Tema.Borde;
+        }
+        boton.FlatAppearance.CheckedBackColor = Tema.AcentoSuave;
+        boton.CheckedChanged += (s, e) => Pintar();
+        Pintar();
+        return boton;
+    }
+
+    // Cada pantalla, en la tarjeta del primer permiso marcado que la da
+    private void MostrarPantallas()
+    {
+        var marcados = RolesMarcados();
+        foreach (var seccion in secciones)
+            seccion.Pantallas.Controls.Clear();
+        foreach (var (boton, pantalla) in pantallas)
+            secciones.FirstOrDefault(s => marcados.Contains(s.Rol) && pantalla.Roles.Contains(s.Rol))
+                .Pantallas?.Controls.Add(boton);
+        foreach (var seccion in secciones)
+            seccion.Pantallas.Visible = seccion.Pantallas.Controls.Count > 0;
+    }
+
+    // Desmarcadas, de las que dan los permisos marcados
+    private List<string> Quitadas()
+    {
+        var roles = RolesMarcados();
+        return pantallas.Where(p => !p.Boton.Checked && p.Pantalla.Roles.Any(roles.Contains))
+            .Select(p => p.Pantalla.Nombre).ToList();
     }
 
     private static Label Nota(string texto) => new()
@@ -120,7 +256,8 @@ public class FormUsuario : Form
             Nombre = cmbNombre.Text,
             Login = txtLogin.Text,
             Email = txtEmail.Text,
-            Roles = permisos.Where(p => p.Casilla.Checked).Select(p => p.Rol).ToList()
+            Roles = RolesMarcados(),
+            PantallasOcultas = Quitadas()
         }, txtClave.Text));
 
     private void CambiarActivo()

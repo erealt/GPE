@@ -40,6 +40,7 @@ static class Program
 
             GPE.Datos.Sesion.UsuarioActual = null;
             GPE.Datos.Sesion.Roles = new();
+            GPE.Datos.Sesion.PantallasOcultas = new();
         }
     }
 
