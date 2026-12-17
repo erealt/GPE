@@ -1024,6 +1024,7 @@ CREATE TABLE ANALISIS (
     fecha_analisis DATE NULL,
     resultado NVARCHAR(500) NULL,
     proveedor_producto_id INT NULL,              -- materia prima: el producto del proveedor al que se le hizo
+    producto_codigo NVARCHAR(50) NULL,           -- producto sin proveedor (fabricación propia): su código de TenDB
     creado_por INT NOT NULL,
     creado_en DATETIME2 NOT NULL CONSTRAINT DF_analisis_creado DEFAULT SYSDATETIME(),
     -- Igual que en AGUA_CONTROL: al guardar se comprueba que nadie lo haya cambiado desde que se abrió

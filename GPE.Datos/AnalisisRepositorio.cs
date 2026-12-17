@@ -7,7 +7,8 @@ public class AnalisisRepositorio
 {
     private const string Seleccion = @"
             SELECT a.id, a.tipo, a.descripcion, a.lote, a.caducidad, a.analisis_totales, a.parametro,
-                   a.parametro_detalle, a.fecha_analisis, a.resultado, u.nombre, a.version, a.proveedor_producto_id
+                   a.parametro_detalle, a.fecha_analisis, a.resultado, u.nombre, a.version, a.proveedor_producto_id,
+                   a.producto_codigo
             FROM ANALISIS a
             JOIN USUARIO u ON u.id = a.creado_por";
 
@@ -20,6 +21,13 @@ public class AnalisisRepositorio
             WHERE a.proveedor_producto_id = @producto
             ORDER BY a.fecha_analisis DESC, a.id DESC;",
         new SqlParameter("@producto", proveedorProductoId));
+
+    // Los de un producto sin proveedor: por su código y, los apuntados sin producto, por la descripción
+    public List<Analisis> ObtenerDeProductoPropio(string codigo, string descripcion) => Leer(Seleccion + @"
+            WHERE a.producto_codigo = @codigo
+               OR (a.producto_codigo IS NULL AND a.proveedor_producto_id IS NULL AND a.descripcion = @descripcion)
+            ORDER BY a.fecha_analisis DESC, a.id DESC;",
+        new SqlParameter("@codigo", codigo), new SqlParameter("@descripcion", descripcion));
 
     private static List<Analisis> Leer(string sql, params SqlParameter[] parametros)
     {
@@ -45,7 +53,8 @@ public class AnalisisRepositorio
                 Resultado: Texto(9),
                 CreadoPor: lector.GetString(10),
                 Version: (byte[])lector[11],
-                ProveedorProductoId: lector.IsDBNull(12) ? null : lector.GetInt32(12)));
+                ProveedorProductoId: lector.IsDBNull(12) ? null : lector.GetInt32(12),
+                ProductoCodigo: Texto(13)));
         return lista;
     }
 
@@ -86,9 +95,9 @@ public class AnalisisRepositorio
     {
         const string sql = @"
             INSERT INTO ANALISIS (tipo, descripcion, lote, caducidad, analisis_totales, parametro, parametro_detalle,
-                fecha_analisis, resultado, proveedor_producto_id, creado_por)
+                fecha_analisis, resultado, proveedor_producto_id, producto_codigo, creado_por)
             VALUES (@tipo, @descripcion, @lote, @caducidad, @totales, @parametro, @detalle, @fecha, @resultado,
-                @producto, @usuario);
+                @producto, @codigo, @usuario);
             SELECT CAST(SCOPE_IDENTITY() AS INT);";
 
         using var conexion = Conexion.Abrir();
@@ -104,7 +113,8 @@ public class AnalisisRepositorio
         const string sql = @"
             UPDATE ANALISIS SET tipo = @tipo, descripcion = @descripcion, lote = @lote, caducidad = @caducidad,
                 analisis_totales = @totales, parametro = @parametro, parametro_detalle = @detalle,
-                fecha_analisis = @fecha, resultado = @resultado, proveedor_producto_id = @producto
+                fecha_analisis = @fecha, resultado = @resultado, proveedor_producto_id = @producto,
+                producto_codigo = @codigo
             WHERE id = @id AND version = @version;";
 
         using var conexion = Conexion.Abrir();
@@ -137,5 +147,6 @@ public class AnalisisRepositorio
         comando.Parameters.Add("@fecha", System.Data.SqlDbType.Date).Value = (object?)a.FechaAnalisis ?? DBNull.Value;
         comando.Parameters.AddWithValue("@resultado", (object?)a.Resultado ?? DBNull.Value);
         comando.Parameters.Add("@producto", System.Data.SqlDbType.Int).Value = (object?)a.ProveedorProductoId ?? DBNull.Value;
+        comando.Parameters.AddWithValue("@codigo", (object?)a.ProductoCodigo ?? DBNull.Value);
     }
 }

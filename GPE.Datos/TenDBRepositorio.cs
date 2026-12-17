@@ -33,6 +33,14 @@ public record LineaTenDB(int Numero, string Nombre)
 
 public record RecetasTenDB(List<RecetaTenDB> Recetas, ILookup<int, IngredienteTenDB> Ingredientes, List<LineaTenDB> Lineas);
 
+// Producto terminado de TenDB (bombones, tabletas, bollería y gominolas). Comprado: tiene pedidos de compra
+// en los últimos 3 años, así que no es de fabricación propia.
+public record ProductoTerminadoTenDB(string Codigo, string Descripcion, string Familia, DateTime? FechaAlta, bool Comprado)
+{
+    // Lo que se enseña donde en los demás productos va el proveedor
+    public string Origen => Comprado ? "Comprado, sin ficha" : "Fabricación propia";
+}
+
 // Base de datos TenDB de la empresa, solo para leer (usuario de lectura). Los proveedores se dan de alta y se
 // cambian allí. La conexión, por orden: la variable de entorno TENDB_CONEXION o el archivo tendb.txt junto al
 // programa. No se guarda en el proyecto porque lleva la contraseña.
@@ -200,6 +208,33 @@ public class TenDBRepositorio
             lineas.Add(new LineaTenDB(Convert.ToInt32(lector[0]), lector.GetString(1)));
 
         return new RecetasTenDB(recetas, ingredientes.ToLookup(x => x.Receta, x => x.Ingrediente), lineas);
+    }
+
+    // Productos sin bloquear de las familias 2 Bombones, 5 Bollería y Galletas, 7 Tabletas y 8 Gominolas y caramelos
+    public List<ProductoTerminadoTenDB> ProductosTerminados()
+    {
+        const string sql = @"
+            SELECT LTRIM(RTRIM(pr.Codigo)), LTRIM(RTRIM(ISNULL(pr.Descripcion, ''))), LTRIM(RTRIM(f.Nombre)), pr.FechaAlta,
+                   CAST(CASE WHEN EXISTS (
+                       SELECT 1 FROM dbo.tblPedidosCompraLineas l
+                       JOIN dbo.tblPedidosCompra c ON c.IdEmpresa = l.IdEmpresa AND c.IdNumero = l.IdItemParent
+                       WHERE l.IdEmpresa = pr.IdEmpresa AND l.Producto = pr.IdNumero
+                         AND c.Fecha >= DATEADD(YEAR, -3, CAST(GETDATE() AS DATE))) THEN 1 ELSE 0 END AS BIT)
+            FROM dbo.tblProductos pr
+            JOIN dbo.tblFamilias f ON f.IdEmpresa = pr.IdEmpresa AND f.IdNumero = pr.Familia
+            WHERE pr.IdEmpresa = @empresa AND pr.tenBloqueado = 0 AND pr.Familia IN (2, 5, 7, 8)
+            ORDER BY 2;";
+
+        using var conexion = Abrir();
+        using var comando = new SqlCommand(sql, conexion);
+        comando.Parameters.AddWithValue("@empresa", EmpresaEurochoc);
+        using var lector = comando.ExecuteReader();
+
+        var productos = new List<ProductoTerminadoTenDB>();
+        while (lector.Read())
+            productos.Add(new ProductoTerminadoTenDB(lector.GetString(0), lector.GetString(1), lector.GetString(2),
+                lector.IsDBNull(3) ? null : lector.GetDateTime(3).Date, lector.GetBoolean(4)));
+        return productos;
     }
 
     // Proveedores de dbo.tblProveedores de Eurochoc, por orden alfabético. soloActivos: sin los bloqueados

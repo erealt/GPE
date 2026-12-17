@@ -48,6 +48,12 @@ public class ProveedorServicio
             .Where(x => !enGpe.Contains(x.Codigo.ToUpperInvariant())).ToList();
     }
 
+    private static List<ProductoTerminadoTenDB>? terminados;
+
+    // Productos terminados de TenDB, para Productos y Análisis. Tardan unos segundos: se leen una vez.
+    public List<ProductoTerminadoTenDB> ProductosTerminadosTenDB() =>
+        terminados ??= new TenDBRepositorio().ProductosTerminados();
+
     // Proveedores activos de TenDB que aún no están en GPE, para elegir uno al crear un proveedor
     public List<ProveedorTenDB> ProveedoresTenDBSinDarDeAlta()
     {
