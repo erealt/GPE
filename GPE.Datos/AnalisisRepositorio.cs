@@ -134,6 +134,7 @@ public class AnalisisRepositorio
         comando.Parameters.Add("@version", System.Data.SqlDbType.Timestamp).Value = (object?)analisis.Version ?? DBNull.Value;
         return comando.ExecuteNonQuery() > 0;
     }
+    
 
     private static void Parametros(SqlCommand comando, Analisis a)
     {
