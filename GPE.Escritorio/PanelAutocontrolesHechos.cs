@@ -58,12 +58,16 @@ public class PanelAutocontrolesHechos : UserControl
         grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         grid.DefaultCellStyle.SelectionBackColor = Tema.AcentoSuave;
         string[] titulos = ["TURNO", "AUTOCONTROL", "QUIÉN", "PRODUCTO", "NOK", "INCIDENCIAS"];
-        int[] pesos = [55, 120, 140, 140, 40, 180];
+        int[] pesos = [55, 120, 130, 230, 40, 160];
         for (int i = 0; i < titulos.Length; i++)
         {
             grid.Columns.Add($"c{i}", titulos[i]);
             grid.Columns[i].FillWeight = pesos[i];
         }
+        // Con varios productos en el turno, cada uno en su línea y la fila crece: nada se corta con «…»
+        grid.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+        grid.DefaultCellStyle.Padding = new Padding(6, 6, 6, 6);
+        grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
         grid.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) Abrir((AutoHecho)grid.Rows[e.RowIndex].Tag!); };
         grid.KeyDown += (s, e) =>
         {
@@ -99,7 +103,7 @@ public class PanelAutocontrolesHechos : UserControl
             foreach (var h in hechos)
             {
                 var fila = grid.Rows[grid.Rows.Add(h.Turno, h.Maquina, h.Quien,
-                    h.Producto, h.Nok == 0 ? "" : h.Nok.ToString(), h.Incidencias)];
+                    h.Producto.Replace(", ", "\n"), h.Nok == 0 ? "" : h.Nok.ToString(), h.Incidencias)];
                 fila.Tag = h;
                 if (h.Nok > 0) fila.Cells[4].Style.BackColor = Tema.FondoError;
             }

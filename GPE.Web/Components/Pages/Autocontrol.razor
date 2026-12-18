@@ -92,24 +92,6 @@ else
     }
 
     int paso = 1;
-    @if (maquina.Apartados.Length > 1)
-    {
-        <h2 class="auto-titulo"><span class="auto-paso">@(paso++)</span> Elige tu parte</h2>
-        <div class="auto-apartados">
-            @for (int i = 1; i <= maquina.Apartados.Length; i++)
-            {
-                int n = i;
-                var (hechas, total) = Avance(n);
-                <button class="auto-apartado @(n == apartado ? "elegido" : "") @(total > 0 && hechas == total ? "completo" : "")"
-                        @onclick="() => apartado = n">
-                    <strong>@maquina.Apartados[n - 1]</strong>
-                    <span class="auto-barra"><span style="width:@(total == 0 ? 0 : hechas * 100 / total)%"></span></span>
-                    <small>@(total > 0 && hechas == total ? "✓ Completo" : $"{hechas} de {total}")</small>
-                </button>
-            }
-        </div>
-    }
-
     <h2 class="auto-titulo"><span class="auto-paso">@(paso++)</span> @(PorMomentos ? "Elige el momento" : "Elige el producto")</h2>
     <div class="auto-productos">
         @if (PorMomentos)
@@ -149,6 +131,25 @@ else
                 <input type="text" maxlength="@AutocontrolServicio.LargoValor" @bind="lote" />
             </label>
             <button class="principal" @onclick="AnadirLote">Empezar</button>
+        </div>
+    }
+
+    @* Primero el producto y el lote; después la parte, porque lo que se ha hecho de cada una es de ese lote *@
+    @if ((PorMomentos || loteId != 0) && maquina.Apartados.Length > 1)
+    {
+        <h2 class="auto-titulo"><span class="auto-paso">@(paso++)</span> Elige tu parte</h2>
+        <div class="auto-apartados">
+            @for (int i = 1; i <= maquina.Apartados.Length; i++)
+            {
+                int n = i;
+                var (hechas, total) = Avance(n);
+                <button class="auto-apartado @(n == apartado ? "elegido" : "") @(total > 0 && hechas == total ? "completo" : "")"
+                        @onclick="() => apartado = n">
+                    <strong>@maquina.Apartados[n - 1]</strong>
+                    <span class="auto-barra"><span style="width:@(total == 0 ? 0 : hechas * 100 / total)%"></span></span>
+                    <small>@(total > 0 && hechas == total ? "✓ Completo" : $"{hechas} de {total}")</small>
+                </button>
+            }
         </div>
     }
 
