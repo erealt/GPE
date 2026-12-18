@@ -203,8 +203,15 @@ public class FormAutocontrolHecho : Form
             {
                 // Las de una vez por turno solo van en su columna; las demás, en el resto
                 bool suya = columnas[i].UnaVez == punto.UnaVez;
-                toca |= suya;
                 var celda = fila.Cells[i + 1];
+                // Una columna fija en la que esta casilla no se rellena: en gris, como en la hoja
+                int posicion = columnas[i].UnaVez ? 0 : Array.IndexOf(maquina.Columnas, columnas[i].Titulo) + 1;
+                if (suya && posicion > 0 && !punto.SaleEn(posicion) && !valores[i].ContainsKey(punto.Id))
+                {
+                    celda.Style.BackColor = Tema.FondoNoRevisa;
+                    continue;
+                }
+                toca |= suya;
                 if (!valores[i].TryGetValue(punto.Id, out string? valor))
                 {
                     if (suya) Pintar(celda, "—", Color.White, Tema.Suave);

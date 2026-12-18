@@ -40,7 +40,7 @@ public class PanelPlantillasAutocontrol : UserControl
         grid.DefaultCellStyle.SelectionBackColor = Tema.AcentoSuave;
         grid.Columns.Add("nombre", "AUTOCONTROL");
         grid.Columns.Add("registro", "REGISTRO");
-        grid.Columns.Add("columnas", "SE RELLENA POR");
+        grid.Columns.Add("columnas", "CÓMO SE RELLENA");
         grid.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) ConElegido(m => Abrir(m, copia: false)); };
         layout.Controls.Add(grid, 0, 2);
 
@@ -65,7 +65,7 @@ public class PanelPlantillasAutocontrol : UserControl
             foreach (var m in maquinas)
             {
                 int i = grid.Rows.Add(m.Nombre, m.Registro,
-                    m.Columnas.Length == 0 ? "Producto / lote" : string.Join(" · ", m.Columnas));
+                    m.Columnas.Length == 0 ? "Por producto y lote" : "Columnas fijas: " + string.Join(" · ", m.Columnas));
                 grid.Rows[i].Tag = m;
             }
         }
@@ -86,6 +86,14 @@ public class PanelPlantillasAutocontrol : UserControl
     {
         try
         {
+            // Un autocontrol nuevo empieza por decir cómo se rellena; los que ya existen lo llevan puesto
+            bool? porColumnas = null;
+            if (maquina == null)
+            {
+                using var elegir = new FormComoSeRellena();
+                if (elegir.ShowDialog(FindForm()) != DialogResult.OK) return;
+                porColumnas = elegir.PorColumnas;
+            }
             var puntos = maquina == null ? new List<AutoPunto>() : servicio.Puntos(maquina.Id);
             var editada = maquina ?? new AutoMaquina(0, "", "RG.CTR.PRO.02", [], ["Nombre"], [], null, true);
             if (copia)
@@ -94,7 +102,7 @@ public class PanelPlantillasAutocontrol : UserControl
                 // Con ids negativos son casillas nuevas, y se sigue sabiendo cuál se compara con cuál
                 puntos = puntos.Select(p => p with { Id = -p.Id, ComparaCon = -p.ComparaCon }).ToList();
             }
-            using var ventana = new FormAutocontrol(editada, puntos);
+            using var ventana = new FormAutocontrol(editada, puntos, porColumnas);
             if (ventana.ShowDialog(FindForm()) == DialogResult.OK)
                 Cargar();
         }

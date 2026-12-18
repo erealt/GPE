@@ -1,9 +1,4 @@
--- Autocontroles de las máquinas (chequeos de fábrica RG.CRT.PRO.02): un parte por máquina, día y turno,
--- Cada autocontrol es configurable (escritorio, Calidad > Autocontroles): qué nombres pide, si las columnas
--- son productos/lotes o momentos fijos, sus apartados y sus casillas. Trae la embolsadora y el obrador L1.
--- Se ejecuta después de login.sql y no_conformidades.sql, y se puede ejecutar más de una vez.
--- No lleva USE: se elige la base de datos al ejecutarlo, con -d. Con sqlcmd, usar -f 65001.
---   sqlcmd -S localhost -E -C -b -f 65001 -d miGPE -i BaseDatos\autocontroles.sql
+-- Autocontroles de las máquinas 
 
 IF OBJECT_ID('AUTO_MAQUINA') IS NULL
 CREATE TABLE AUTO_MAQUINA (
@@ -39,6 +34,13 @@ CREATE TABLE AUTO_PUNTO (
     CONSTRAINT CK_auto_punto_tipo CHECK (tipo IN (N'OK', N'SN', N'TXT', N'TR', N'TR3')),
     CONSTRAINT FK_auto_punto_maquina FOREIGN KEY (maquina_id) REFERENCES AUTO_MAQUINA(id)
 );
+
+-- sin_columnas: posiciones (desde 1, separadas por coma) de las columnas fijas en las que la casilla NO se rellena
+-- (en la hoja salen en gris). NULL = sale en todas.
+GO
+IF COL_LENGTH('AUTO_PUNTO', 'sin_columnas') IS NULL
+    ALTER TABLE AUTO_PUNTO ADD sin_columnas NVARCHAR(50) NULL;
+GO
 
 IF OBJECT_ID('AUTO_PARTE') IS NULL
 CREATE TABLE AUTO_PARTE (
@@ -323,6 +325,10 @@ BEGIN
 
     UPDATE AUTO_PUNTO SET aviso_si = N'SI', aviso = N'Cumplimentar el registro de medidas especiales. Cacahuete: en huevos relleno cacahuete. Gluten: en figuras relleno galleta.'
     WHERE maquina_id = @obr AND nombre = N'¿Aplicamos protocolo de alérgenos?';
+
+    -- En la hoja salen en gris en "Después del descanso" (la 2ª columna): no se rellenan ahí
+    UPDATE AUTO_PUNTO SET sin_columnas = N'2'
+    WHERE maquina_id = @obr AND nombre IN (N'Materias primas', N'Filtro Solich', N'Filtros Awema', N'Filtros relleno');
 END
 GO
 

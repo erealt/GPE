@@ -67,7 +67,7 @@ public class FormEliminarCasillas : Form
         grid.DefaultCellStyle.SelectionBackColor = Color.White;
         grid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "ELIMINAR", FillWeight = 55 });
         grid.Columns.Add("apartado", "APARTADO");
-        grid.Columns.Add("grupo", "GRUPO");
+        grid.Columns.Add("grupo", "SUBGRUPO");
         grid.Columns.Add("casilla", "CASILLA");
         grid.Columns.Add("tipo", "TIPO");
         int[] pesos = { 55, 110, 170, 300, 90 };

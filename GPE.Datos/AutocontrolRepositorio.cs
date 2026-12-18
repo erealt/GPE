@@ -19,6 +19,11 @@ public record AutoPunto
     public string? Aviso { get; init; }
     public string? AvisoSi { get; init; }
     public int? ComparaCon { get; init; }
+    // Posiciones (desde 1, separadas por coma) de las columnas fijas en las que NO se rellena. null = en todas.
+    public string? SinColumnas { get; init; }
+
+    public bool SaleEn(int columna) =>
+        string.IsNullOrEmpty(SinColumnas) || !SinColumnas.Split(',').Contains(columna.ToString());
 }
 
 // Una columna de la hoja: un producto/lote, un momento fijo o la de "una vez por turno"
@@ -55,7 +60,7 @@ public class AutocontrolRepositorio
 
     // Las casillas en uso y, con un parte, también las que ya se quitaron pero él tiene rellenadas
     public List<AutoPunto> Puntos(int maquinaId, int parteId = 0) => Leer(@"
-        SELECT p.id, p.apartado, p.grupo, p.nombre, p.tipo, p.una_vez, p.aviso, p.aviso_si, p.compara_con
+        SELECT p.id, p.apartado, p.grupo, p.nombre, p.tipo, p.una_vez, p.aviso, p.aviso_si, p.compara_con, p.sin_columnas
         FROM AUTO_PUNTO p
         WHERE p.maquina_id = @maquina
           AND (p.activo = 1 OR EXISTS (SELECT 1 FROM AUTO_RESULTADO r JOIN AUTO_LOTE l ON l.id = r.lote_id
@@ -65,7 +70,7 @@ public class AutocontrolRepositorio
         {
             Id = l.GetInt32(0), Apartado = l.GetByte(1), Grupo = l.GetString(2), Nombre = l.GetString(3),
             Tipo = l.GetString(4), UnaVez = l.GetBoolean(5), Aviso = Texto(l, 6), AvisoSi = Texto(l, 7),
-            ComparaCon = l.IsDBNull(8) ? null : l.GetInt32(8)
+            ComparaCon = l.IsDBNull(8) ? null : l.GetInt32(8), SinColumnas = Texto(l, 9)
         },
         ("@maquina", maquinaId), ("@parte", parteId));
 
@@ -222,19 +227,21 @@ public class AutocontrolRepositorio
             (string, object?)[] casilla =
             [
                 ("@id", p.Id), ("@maquina", id), ("@apartado", p.Apartado), ("@grupo", p.Grupo), ("@nombre", p.Nombre),
-                ("@tipo", p.Tipo), ("@unaVez", p.UnaVez), ("@aviso", p.Aviso), ("@avisoSi", p.AvisoSi), ("@orden", (i + 1) * 10)
+                ("@tipo", p.Tipo), ("@unaVez", p.UnaVez), ("@aviso", p.Aviso), ("@avisoSi", p.AvisoSi), ("@sinColumnas", p.SinColumnas),
+                ("@orden", (i + 1) * 10)
             ];
             if (existe && !otra)
             {
                 using var comando = Orden(@"UPDATE AUTO_PUNTO SET apartado = @apartado, grupo = @grupo, nombre = @nombre,
-                    tipo = @tipo, una_vez = @unaVez, aviso = @aviso, aviso_si = @avisoSi, orden = @orden WHERE id = @id;", casilla);
+                    tipo = @tipo, una_vez = @unaVez, aviso = @aviso, aviso_si = @avisoSi,
+                    sin_columnas = @sinColumnas, orden = @orden WHERE id = @id;", casilla);
                 comando.ExecuteNonQuery();
                 ids[p.Id] = p.Id;
             }
             else
             {
-                using var comando = Orden(@"INSERT INTO AUTO_PUNTO (maquina_id, apartado, grupo, nombre, tipo, una_vez, aviso, aviso_si, orden)
-                    VALUES (@maquina, @apartado, @grupo, @nombre, @tipo, @unaVez, @aviso, @avisoSi, @orden);
+                using var comando = Orden(@"INSERT INTO AUTO_PUNTO (maquina_id, apartado, grupo, nombre, tipo, una_vez, aviso, aviso_si, sin_columnas, orden)
+                    VALUES (@maquina, @apartado, @grupo, @nombre, @tipo, @unaVez, @aviso, @avisoSi, @sinColumnas, @orden);
                     SELECT CAST(SCOPE_IDENTITY() AS INT);", casilla);
                 ids[p.Id] = (int)comando.ExecuteScalar()!;
             }

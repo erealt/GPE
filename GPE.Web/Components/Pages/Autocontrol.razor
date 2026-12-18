@@ -355,8 +355,10 @@ else
         hayNok = todos.Values.Any(r => r.ContainsValue("NOK"));
     }
 
+    // Las casillas del apartado que tocan en la columna elegida (en la hoja, las que no tocan salen en gris)
     private IEnumerable<AutoPunto> DelApartado(int n) =>
-        maquina!.Apartados.Length <= 1 ? puntos : puntos.Where(p => p.Apartado == n);
+        (maquina!.Apartados.Length <= 1 ? puntos : puntos.Where(p => p.Apartado == n))
+            .Where(p => p.UnaVez || !PorMomentos || p.SaleEn(Array.IndexOf(maquina.Columnas, columna) + 1));
 
     private string? Valor(AutoPunto p) => (p.UnaVez ? unaVez : resultados).GetValueOrDefault(p.Id);
 

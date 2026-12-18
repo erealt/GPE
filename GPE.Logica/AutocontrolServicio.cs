@@ -135,12 +135,20 @@ public class AutocontrolServicio
             if (!Tipos.Any(t => t.Codigo == p.Tipo))
                 throw new ReglaNegocioException($"Elige el tipo de la casilla \"{texto}\".");
             string? aviso = Limpio(p.Aviso, 300);
+            // Las columnas en las que no sale: solo posiciones que existen; las de una vez por turno no usan columnas
+            var sin = p.UnaVez || limpia.Columnas.Length == 0 ? new List<int>()
+                : (p.SinColumnas ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(c => int.TryParse(c, out int n) ? n : 0)
+                    .Where(n => n >= 1 && n <= limpia.Columnas.Length).Distinct().Order().ToList();
+            if (limpia.Columnas.Length > 0 && sin.Count == limpia.Columnas.Length)
+                throw new ReglaNegocioException($"La casilla \"{texto}\" tiene que salir al menos en una columna.");
             return p with
             {
                 Nombre = texto,
-                Grupo = Limpio(p.Grupo, 100) ?? throw new ReglaNegocioException($"Falta el grupo de \"{texto}\"."),
+                Grupo = Limpio(p.Grupo, 100) ?? throw new ReglaNegocioException($"Falta el subgrupo de \"{texto}\"."),
                 Apartado = Math.Clamp(p.Apartado, 1, apartados),
                 Aviso = aviso,
+                SinColumnas = sin.Count == 0 ? null : string.Join(',', sin),
                 // El aviso salta al marcar Sí o NOK; en las que se escriben se ve siempre
                 AvisoSi = aviso == null ? null : p.Tipo == "SN" ? "SI" : p.Tipo == "OK" ? "NOK" : null
             };

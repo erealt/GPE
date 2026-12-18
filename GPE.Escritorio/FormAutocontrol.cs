@@ -24,12 +24,17 @@ public class FormAutocontrol : Form
     private object? filtro;       // lo que se está viendo: un apartado (su TextBox) o un título (su texto); null = todo
     private bool hayCambios;
 
-    private const int ColGrupo = 1, ColTexto = 2, ColTipo = 3, ColUnaVez = 4, ColAviso = 5;
+    private const int ColGrupo = 1, ColTexto = 2, ColTipo = 3, ColUnaVez = 4, ColSale = 5, ColAviso = 6;
 
-    public FormAutocontrol(AutoMaquina maquina, List<AutoPunto> puntos)
+    // porColumnas: cómo se rellena. null = el que ya tiene (con columnas fijas, por ellas; sin ellas, por producto y lote)
+    private readonly bool porColumnas;
+
+    public FormAutocontrol(AutoMaquina maquina, List<AutoPunto> puntos, bool? porColumnas = null)
     {
         this.maquina = maquina;
-        Text = maquina.Id == 0 ? "Nuevo autocontrol" : $"Autocontrol · {maquina.Nombre}";
+        this.porColumnas = porColumnas ?? maquina.Columnas.Length > 0;
+        Text = (maquina.Id == 0 ? "Nuevo autocontrol" : $"Autocontrol · {maquina.Nombre}")
+            + (this.porColumnas ? " · se rellena por columnas fijas" : " · se rellena por producto y lote");
         Size = new Size(1300, 850);
         MinimumSize = new Size(1000, 650);
         StartPosition = FormStartPosition.CenterParent;
@@ -67,6 +72,7 @@ public class FormAutocontrol : Form
         lstNombres.Valores = maquina.Nombres;
         lstApartados.Valores = maquina.Apartados;
         lstColumnas.Valores = maquina.Columnas;
+        lstColumnas.Visible = this.porColumnas;   // por producto y lote no hay columnas que configurar
         txtNota.Text = maquina.Nota ?? "";
         chkMecanicos.Checked = maquina.Mecanicos;
         siguienteNuevo = Math.Min(0, puntos.Select(p => p.Id).DefaultIfEmpty(0).Min()) - 1;
@@ -77,8 +83,10 @@ public class FormAutocontrol : Form
             foreach (var p in puntos)
                 PonerFila(grid.Rows.Count, p);
             PonerApartados();   // las pestañas por título salen de las filas
+            RefrescarSale();
             hayCambios = false;
         };
+        lstColumnas.Cambiada += () => { if (IsHandleCreated) RefrescarSale(); };
         foreach (var caja in new[] { txtNombre, txtRegistro, txtNota })
             caja.TextChanged += (s, e) => hayCambios = true;
         chkMecanicos.CheckedChanged += (s, e) => hayCambios = true;
@@ -110,6 +118,9 @@ public class FormAutocontrol : Form
         return datos;
     }
 
+    // Por columnas fijas: las de la lista. Por producto y lote: ninguna (una columna por cada producto)
+    private string[] ColumnasFijas => porColumnas ? lstColumnas.Valores : [];
+
     private static Control Campo(string etiqueta, TextBox caja, int lineas = 1)
     {
         var campo = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Margin = new Padding(0, 0, 15, 8) };
@@ -138,8 +149,6 @@ public class FormAutocontrol : Form
             return boton;
         }
         Anadir("+ Añadir casilla", 170, AnadirCasilla);
-        Anadir("▲ Subir", 100, () => Mover(-1));
-        Anadir("▼ Bajar", 100, () => Mover(1));
         Anadir("Eliminar casillas", 170, EliminarCasillas).ForeColor = Tema.Error;
         return botones;
     }
@@ -156,25 +165,36 @@ public class FormAutocontrol : Form
         var colTipo = new DataGridViewComboBoxColumn { HeaderText = "TIPO", FlatStyle = FlatStyle.Flat };
         colTipo.Items.AddRange(AutocontrolServicio.Tipos.Select(t => (object)t.Nombre).ToArray());
         grid.Columns.Add(colApartado);
-        grid.Columns.Add("grupo", "GRUPO");
+        grid.Columns.Add("grupo", "SUBGRUPO");
         grid.Columns.Add("casilla", "CASILLA");
         grid.Columns.Add(colTipo);
         grid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "UNA VEZ POR TURNO" });
+        grid.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            Name = "sale", HeaderText = "SALE EN", ReadOnly = true,
+            ToolTipText = "En qué columnas se rellena esta casilla. Pulsa para elegir; las que no estén marcadas salen en gris."
+        });
         grid.Columns.Add(new DataGridViewTextBoxColumn
         {
             Name = "aviso", HeaderText = "AVISO (al marcar Sí o NOK)",
             ToolTipText = "Texto que se resalta en ámbar al rellenar. En las casillas Sí/No sale al marcar Sí; en OK/NOK, al marcar NOK; "
                 + "en las demás (texto, número…) se ve siempre. Vacío = sin aviso."
         });
-        int[] pesos = { 110, 170, 260, 100, 80, 200 };
+        int[] pesos = { 110, 170, 260, 100, 80, 150, 200 };
         for (int i = 0; i < pesos.Length; i++)
         {
             grid.Columns[i].FillWeight = pesos[i];
             grid.Columns[i].SortMode = DataGridViewColumnSortMode.NotSortable;
         }
+        grid.CellClick += (s, e) =>
+        {
+            if (e.RowIndex >= 0 && e.ColumnIndex == ColSale) ElegirColumnas(grid.Rows[e.RowIndex]);
+        };
         grid.CellValueChanged += (s, e) =>
         {
+            if (e.ColumnIndex == ColSale) return;   // lo pone el programa, no es un cambio de ella
             hayCambios = true;
+            if (e.RowIndex >= 0 && e.ColumnIndex == ColUnaVez) RefrescarSale(grid.Rows[e.RowIndex]);
             if (e.RowIndex >= 0 && e.ColumnIndex == ColGrupo && lstApartados.Valores.Length == 0 && grid.IsCurrentCellInEditMode)
             {
                 if (filtro is string) filtro = (grid.Rows[e.RowIndex].Cells[ColGrupo].Value as string)?.Trim();
@@ -188,6 +208,73 @@ public class FormAutocontrol : Form
         };
         grid.DataError += (s, e) => e.ThrowException = false;
         return grid;
+    }
+
+    // "SALE EN": en qué columnas fijas se rellena la casilla. Cada fila guarda en el Tag de su celda las posiciones
+    // (desde 1, separadas por coma) en las que NO sale. Solo se ve si el autocontrol tiene columnas fijas.
+    private void RefrescarSale()
+    {
+        grid.Columns[ColSale].Visible = ColumnasFijas.Length > 0;
+        foreach (DataGridViewRow fila in grid.Rows)
+            RefrescarSale(fila);
+    }
+
+    private void RefrescarSale(DataGridViewRow fila)
+    {
+        var nombres = ColumnasFijas;
+        var celda = fila.Cells[ColSale];
+        var sin = ((celda.Tag as string) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+        var sale = nombres.Where((_, i) => !sin.Contains((i + 1).ToString())).ToList();
+        celda.Value = fila.Cells[ColUnaVez].Value is true ? "—"
+            : sale.Count == nombres.Length ? "Todas" : string.Join(", ", sale);
+        celda.Style.ForeColor = sale.Count == nombres.Length || fila.Cells[ColUnaVez].Value is true ? Tema.Suave : Tema.Acento;
+    }
+
+    private void ElegirColumnas(DataGridViewRow fila)
+    {
+        var zona = grid.GetCellDisplayRectangle(ColSale, fila.Index, false);
+        ElegirColumnas([fila], grid.PointToScreen(new Point(zona.Left, zona.Bottom)), "Esta casilla se rellena en:");
+    }
+
+    // Una lista de columnas con casillas para marcar; cada cambio se aplica enseguida a todas las filas dadas.
+    // Una casilla marcada en unas filas y en otras no sale sin marcar hasta que se pulsa.
+    private void ElegirColumnas(List<DataGridViewRow> filas, Point pantalla, string titulo)
+    {
+        var nombres = ColumnasFijas;
+        if (nombres.Length == 0 || filas.Count == 0) return;
+        HashSet<string> Sin(DataGridViewRow f) =>
+            ((f.Cells[ColSale].Tag as string) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+
+        var menu = new ContextMenuStrip { Font = Tema.Fuente, ShowCheckMargin = true };
+        menu.Items.Add(new ToolStripLabel(titulo) { ForeColor = Tema.Suave });
+        for (int i = 0; i < nombres.Length; i++)
+            menu.Items.Add(new ToolStripMenuItem(nombres[i])
+            {
+                CheckOnClick = true, Checked = filas.All(f => !Sin(f).Contains((i + 1).ToString()))
+            });
+        // Se queda abierto para marcar varias; se cierra al pulsar fuera
+        menu.Closing += (s, e) => { if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked) e.Cancel = true; };
+        menu.Closed += (s, e) => BeginInvoke(menu.Dispose);
+        var cajas = menu.Items.OfType<ToolStripMenuItem>().ToList();
+        for (int i = 0; i < cajas.Count; i++)
+        {
+            string posicion = (i + 1).ToString();
+            var caja = cajas[i];
+            caja.CheckedChanged += (s, e) =>
+            {
+                if (cajas.All(c => !c.Checked)) { caja.Checked = true; return; }   // tiene que salir en alguna
+                foreach (var fila in filas)
+                {
+                    var sin = Sin(fila);
+                    if (caja.Checked) sin.Remove(posicion);
+                    else if (sin.Count + 1 < nombres.Length) sin.Add(posicion);   // a ninguna casilla se le quitan todas
+                    fila.Cells[ColSale].Tag = sin.Count == 0 ? null : string.Join(',', sin.OrderBy(int.Parse));
+                    RefrescarSale(fila);
+                }
+                hayCambios = true;
+            };
+        }
+        menu.Show(pantalla);
     }
 
     // Las opciones de la columna APARTADO son los de la lista de arriba. Cada fila guarda en el Tag de su celda la
@@ -309,6 +396,8 @@ public class FormAutocontrol : Form
         fila.Cells[ColTipo].Value = AutocontrolServicio.Tipos.First(t => t.Codigo == p.Tipo).Nombre;
         fila.Cells[ColUnaVez].Value = p.UnaVez;
         fila.Cells[ColAviso].Value = p.Aviso;
+        fila.Cells[ColSale].Tag = p.SinColumnas;
+        RefrescarSale(fila);
     }
 
     private AutoPunto Leer(DataGridViewRow fila)
@@ -321,26 +410,50 @@ public class FormAutocontrol : Form
             Nombre = Texto(ColTexto) ?? "",
             Tipo = AutocontrolServicio.Tipos.FirstOrDefault(t => t.Nombre == Texto(ColTipo)).Codigo ?? "",
             UnaVez = fila.Cells[ColUnaVez].Value is true,
-            Aviso = Texto(ColAviso)
+            Aviso = Texto(ColAviso),
+            SinColumnas = fila.Cells[ColSale].Tag as string
         };
     }
 
-    // Debajo de la elegida y con su mismo apartado y grupo
+    // Abre la mini pantalla; la casilla nueva va al final de su grupo, o de su apartado, o de la tabla
     private void AnadirCasilla()
     {
         var actual = grid.CurrentRow;
         PonerApartados();
         if (actual != null) grid.CurrentCell = actual.Cells[ColTexto];
-        // Sin ninguna elegida va al final; si el apartado que se ve está vacío, es para él
-        var antes = grid.CurrentRow == null ? new AutoPunto() : Leer(grid.CurrentRow);
-        if (filtro is TextBox apartado)
-            antes = antes with { Apartado = lstApartados.Elementos.IndexOf(apartado) + 1 };
-        else if (filtro is string grupo)
-            antes = antes with { Grupo = grupo };
-        int indice = grid.CurrentRow == null ? grid.Rows.Count : grid.CurrentRow.Index + 1;
-        PonerFila(indice, new AutoPunto { Id = siguienteNuevo--, Apartado = antes.Apartado, Grupo = antes.Grupo });
-        grid.CurrentCell = grid.Rows[indice].Cells[ColTexto];
+        string[] apartados = lstApartados.Valores;
+        string Texto(DataGridViewRow f, int i) => (f.Cells[i].Value as string)?.Trim() ?? "";
+        var filas = grid.Rows.Cast<DataGridViewRow>().ToList();
+        var existentes = filas.Select(f => (apartados.Length > 0 ? Texto(f, 0) : "", Texto(f, ColGrupo))).ToList();
+
+        // Lo que se está viendo o la casilla elegida da el apartado y el grupo con los que empieza
+        string? apartadoInicial = filtro is TextBox t ? t.Text.Trim() : actual != null ? Texto(actual, 0) : null;
+        string? grupoInicial = filtro is string g ? g : actual != null && (apartados.Length == 0 || Texto(actual, 0) == apartadoInicial)
+            ? Texto(actual, ColGrupo) : null;
+
+        using var pantalla = new FormNuevaCasilla(apartados, ColumnasFijas, existentes, apartadoInicial, grupoInicial);
+        if (pantalla.ShowDialog(this) != DialogResult.OK) return;
+
+        string apartado = apartados.Length > 0 ? apartados[pantalla.Apartado - 1] : "";
+        int indice = filas.FindLastIndex(f => (apartados.Length == 0 || Texto(f, 0) == apartado) && Texto(f, ColGrupo) == pantalla.Grupo);
+        if (indice < 0 && apartados.Length > 0) indice = filas.FindLastIndex(f => Texto(f, 0) == apartado);
+        indice = indice < 0 ? grid.Rows.Count : indice + 1;
+
+        PonerFila(indice, new AutoPunto
+        {
+            Id = siguienteNuevo--, Apartado = pantalla.Apartado, Grupo = pantalla.Grupo, Nombre = pantalla.Casilla,
+            Tipo = pantalla.TipoCodigo, UnaVez = pantalla.UnaVez, Aviso = pantalla.Aviso, SinColumnas = pantalla.SinColumnas
+        });
+        var nueva = grid.Rows[indice];
         hayCambios = true;
+        PonerApartados();
+        if (!nueva.Visible)
+        {
+            filtro = null;   // la nueva no sale en lo que se veía: se enseñan todas
+            PonerApartados();
+        }
+        grid.CurrentCell = nueva.Cells[ColTexto];
+        grid.FirstDisplayedScrollingRowIndex = Math.Max(0, nueva.Index - 3);
     }
 
     // Abre la pantalla de eliminar con todas las casillas; las marcadas se quitan de la tabla al guardar allí
@@ -362,38 +475,38 @@ public class FormAutocontrol : Form
         PonerApartados();   // por si era la última de su título
     }
 
-    private void Mover(int paso)
-    {
-        if (grid.CurrentRow is not { } fila) return;
-        int destino = fila.Index + paso, columna = grid.CurrentCell!.ColumnIndex;
-        // Se salta las de otros apartados, que no se ven
-        while (destino >= 0 && destino < grid.Rows.Count && !grid.Rows[destino].Visible)
-            destino += paso;
-        if (destino < 0 || destino >= grid.Rows.Count) return;
-        grid.CurrentCell = null;
-        grid.Rows.Remove(fila);
-        grid.Rows.Insert(destino, fila);
-        grid.CurrentCell = fila.Cells[columna];
-        hayCambios = true;
-    }
+    // Al guardar se ordenan solas: por apartado y, dentro, por subgrupo (en el orden en que salen por primera vez).
+    // Las casillas de un mismo subgrupo conservan el orden que tengan.
+    private static List<AutoPunto> Ordenar(List<AutoPunto> casillas) => casillas
+        .Select((p, i) => (p, i))
+        .OrderBy(t => t.p.Apartado)
+        .ThenBy(t => casillas.FindIndex(o => o.Apartado == t.p.Apartado && o.Grupo.Trim() == t.p.Grupo.Trim()))
+        .ThenBy(t => t.i)
+        .Select(t => t.p)
+        .ToList();
 
     private void Guardar()
     {
         grid.EndEdit();
         PonerApartados();
+        if (porColumnas && lstColumnas.Valores.Length == 0)
+        {
+            Mensajes.Aviso(this, "No se ha guardado", "Se rellena por columnas fijas: escribe al menos una en «Columnas fijas».");
+            return;
+        }
         var editada = maquina with
         {
             Nombre = txtNombre.Text,
             Registro = txtRegistro.Text,
             Nombres = lstNombres.Valores,
             Apartados = lstApartados.Valores,
-            Columnas = lstColumnas.Valores,
+            Columnas = ColumnasFijas,
             Nota = txtNota.Text,
             Mecanicos = chkMecanicos.Checked
         };
         try
         {
-            servicio.Guardar(editada, grid.Rows.Cast<DataGridViewRow>().Select(Leer).ToList());
+            servicio.Guardar(editada, Ordenar(grid.Rows.Cast<DataGridViewRow>().Select(Leer).ToList()));
             DialogResult = DialogResult.OK;
         }
         catch (ReglaNegocioException ex)
