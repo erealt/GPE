@@ -7,7 +7,7 @@ namespace GPE.Escritorio;
 // los productos o momentos en columnas y lo que está mal en rojo. Solo se mira.
 public class FormAutocontrolHecho : Form
 {
-    private enum Ver { Todo, Nok, SinMarcar }
+    private enum Ver { Todo, Nok }
 
     private static readonly Color VerdeFondo = Color.FromArgb(226, 244, 231);
     private static readonly Color Verde = Color.FromArgb(28, 120, 62);
@@ -93,16 +93,15 @@ public class FormAutocontrolHecho : Form
         return cabecera;
     }
 
-    // "Todo", "Mal" y "Sin marcar", con cuántas hay de cada
+    // "Todo" y "En NOK", con cuántas hay en NOK
     private Control CrearFiltro()
     {
         var fila = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 0, 0, 10) };
-        int nok = casillas.Sum(c => c.Nok), falta = casillas.Sum(c => c.Falta);
+        int nok = casillas.Sum(c => c.Nok);
         foreach (var (ver, texto) in new[]
                  {
                      (Ver.Todo, "Todo"),
-                     (Ver.Nok, nok == 0 ? "✓ Nada en NOK" : $"✗ En NOK ({nok})"),
-                     (Ver.SinMarcar, falta == 0 ? "✓ Todo marcado" : $"Sin marcar ({falta})")
+                     (Ver.Nok, nok == 0 ? "✓ Nada en NOK" : $"✗ En NOK ({nok})")
                  })
         {
             var boton = new RadioButton
@@ -110,7 +109,7 @@ public class FormAutocontrolHecho : Form
                 Text = texto, Appearance = Appearance.Button, FlatStyle = FlatStyle.Flat,
                 TextAlign = ContentAlignment.MiddleCenter, Size = new Size(200, 40),
                 Margin = new Padding(0, 0, 6, 0), Cursor = Cursors.Hand, Checked = ver == Ver.Todo,
-                Enabled = ver == Ver.Todo || (ver == Ver.Nok ? nok : falta) > 0
+                Enabled = ver == Ver.Todo || nok > 0
             };
             boton.CheckedChanged += (s, e) =>
             {
@@ -127,7 +126,7 @@ public class FormAutocontrolHecho : Form
     {
         grid.CurrentCell = null;   // no se puede ocultar la fila en la que se está
         foreach (var c in casillas)
-            c.Fila.Visible = ver == Ver.Todo || (ver == Ver.Nok ? c.Nok : c.Falta) > 0;
+            c.Fila.Visible = ver == Ver.Todo || c.Nok > 0;
         // Los títulos solo salen si les queda alguna casilla debajo
         foreach (var titulo in casillas.GroupBy(c => c.Grupo))
             titulo.Key.Visible = titulo.Any(c => c.Fila.Visible);
