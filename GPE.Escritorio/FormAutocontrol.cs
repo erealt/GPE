@@ -129,17 +129,18 @@ public class FormAutocontrol : Form
     private Control CrearBotonesCasillas()
     {
         var botones = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 8) };
-        void Anadir(string texto, int ancho, Action accion)
+        Button Anadir(string texto, int ancho, Action accion)
         {
             var boton = Tema.BotonSecundario(texto, ancho);
             boton.Margin = new Padding(0, 0, 10, 0);
             boton.Click += (s, e) => { grid.EndEdit(); accion(); };
             botones.Controls.Add(boton);
+            return boton;
         }
         Anadir("+ Añadir casilla", 170, AnadirCasilla);
-        Anadir("Quitar casilla", 150, QuitarCasilla);
         Anadir("▲ Subir", 100, () => Mover(-1));
         Anadir("▼ Bajar", 100, () => Mover(1));
+        Anadir("Eliminar casillas", 170, EliminarCasillas).ForeColor = Tema.Error;
         return botones;
     }
 
@@ -159,7 +160,12 @@ public class FormAutocontrol : Form
         grid.Columns.Add("casilla", "CASILLA");
         grid.Columns.Add(colTipo);
         grid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "UNA VEZ POR TURNO" });
-        grid.Columns.Add("aviso", "AVISO (al marcar Sí o NOK)");
+        grid.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            Name = "aviso", HeaderText = "AVISO (al marcar Sí o NOK)",
+            ToolTipText = "Texto que se resalta en ámbar al rellenar. En las casillas Sí/No sale al marcar Sí; en OK/NOK, al marcar NOK; "
+                + "en las demás (texto, número…) se ve siempre. Vacío = sin aviso."
+        });
         int[] pesos = { 110, 170, 260, 100, 80, 200 };
         for (int i = 0; i < pesos.Length; i++)
         {
@@ -337,10 +343,21 @@ public class FormAutocontrol : Form
         hayCambios = true;
     }
 
-    private void QuitarCasilla()
+    // Abre la pantalla de eliminar con todas las casillas; las marcadas se quitan de la tabla al guardar allí
+    private void EliminarCasillas()
     {
-        if (grid.CurrentRow == null) return;
-        grid.Rows.Remove(grid.CurrentRow);
+        grid.EndEdit();
+        string Texto(DataGridViewRow f, int i) => (f.Cells[i].Value as string)?.Trim() ?? "";
+        var filas = grid.Rows.Cast<DataGridViewRow>().ToList();
+        var casillas = filas.Select(f => (Texto(f, 0), Texto(f, ColGrupo), Texto(f, ColTexto) is { Length: > 0 } t ? t : "(sin texto)",
+            Texto(f, ColTipo))).ToList();
+
+        using var pantalla = new FormEliminarCasillas(casillas);
+        if (pantalla.ShowDialog(this) != DialogResult.OK || pantalla.Marcadas.Count == 0) return;
+
+        grid.CurrentCell = null;
+        foreach (int i in pantalla.Marcadas.OrderByDescending(i => i))
+            grid.Rows.Remove(filas[i]);
         hayCambios = true;
         PonerApartados();   // por si era la última de su título
     }
