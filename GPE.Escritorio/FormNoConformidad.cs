@@ -1131,7 +1131,7 @@ public class FormNoConformidad : Form
         }
 
         txtNumero.Text = numero ?? "Sin número";
-        lblNumero.Text = numero == null ? "Las acciones de mejora no llevan número."
+        lblNumero.Text = numero == null ? "Sin número."
             : numero == original?.Numero ? "Automático."
             : "Automático: se asigna al guardar.";
     }

@@ -68,13 +68,14 @@ public class NoConformidadServicio
     // Serie en la que se numera un registro:
     //   incidencias          1, 2, 3...
     //   NC                   558, 559... (la serie sigue, no empieza cada año)
-    //   acciones de mejora   sin número
+    //   acciones de mejora   1, 2, 3... (serie propia desde el 21/12)
     // Hasta el 26/11 las NC de auditoría iban aparte según la sección (AC-2026-1, AI-20/04/26-1). La
     // sección ya no se pide y ahora todas van en la serie normal; las antiguas conservan su número.
     public static SerieNumero? Serie(NoConformidad nc) => nc.TipoRegistro switch
     {
         TipoRegistro.Incidencia => new SerieNumero(TipoRegistro.Incidencia, ""),
         TipoRegistro.NoConformidad => new SerieNumero(TipoRegistro.NoConformidad, ""),
+        TipoRegistro.Mejora => new SerieNumero(TipoRegistro.Mejora, ""),
         _ => null
     };
 

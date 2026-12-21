@@ -43,7 +43,7 @@
         <div class="rejilla-ficha">
             <Campo Etiqueta="Nº">
                 <input value="@(numeroPrevisto ?? "Sin número")" readonly />
-                <span class="pequeno suave">@(numeroPrevisto == null ? "Las acciones de mejora no llevan número."
+                <span class="pequeno suave">@(numeroPrevisto == null ? "Sin número."
                     : Borrador.Id != 0 && numeroPrevisto == Borrador.Numero ? "Ya guardado." : "Automático: se asigna al guardar.")</span>
             </Campo>
             <Campo Etiqueta="Fecha detectado" Error="@Error(nameof(NoConformidad.FechaDetectado))">

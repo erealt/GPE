@@ -401,7 +401,7 @@ public class ModuloAccionesPendientes : UserControl
     private List<AccionPendiente> Elegidas() =>
         grid.SelectedRows.Cast<DataGridViewRow>().Select(f => f.Tag).OfType<AccionPendiente>().ToList();
 
-    // PDF con las que se ven en la tabla (mismos filtros y mismo orden), para guardarlo e imprimirlo
+    // PDF con las que se ven en la tabla (mismos filtros y mismo orden), para verlo e imprimirlo
     private void ImprimirListado()
     {
         var visibles = grid.Rows.Cast<DataGridViewRow>().Select(f => f.Tag).OfType<AccionPendiente>().ToList();
@@ -421,36 +421,18 @@ public class ModuloAccionesPendientes : UserControl
             visibles,
             deTodos ? a => a.Responsable == null ? SinResponsable : string.Join(ResponsablesAccion.Separador, Responsables(a)) : null);
 
-        string nombre = $"{titulo} {DateTime.Today:dd-MM-yyyy}.pdf";
-        using var dialogo = new SaveFileDialog
-        {
-            Title = "Guardar el listado en PDF",
-            Filter = "PDF (*.pdf)|*.pdf",
-            FileName = string.Join("-", nombre.Split(Path.GetInvalidFileNameChars())),
-            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is string perfil
-                && Directory.Exists(Path.Combine(perfil, "Downloads")) ? Path.Combine(perfil, "Downloads") : "",
-            OverwritePrompt = true
-        };
-        if (dialogo.ShowDialog(this) != DialogResult.OK) return;
-
+        // Se abre desde la carpeta temporal, sin preguntar dónde guardarlo. La hora en el nombre evita chocar
+        // con uno anterior que siga abierto.
+        string nombre = $"{titulo} {DateTime.Now:dd-MM-yyyy HHmmss}.pdf";
+        string ruta = Path.Combine(Path.GetTempPath(), string.Join("-", nombre.Split(Path.GetInvalidFileNameChars())));
         try
         {
-            File.WriteAllBytes(dialogo.FileName, pdf);
+            File.WriteAllBytes(ruta, pdf);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ruta) { UseShellExecute = true });
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            Mensajes.Informacion(this, "No se ha guardado",
-                "No se pudo guardar el PDF. Si ya está abierto con ese nombre, ciérralo y vuelve a probar.\n\n" + ex.Message);
-            return;
-        }
-
-        try
-        {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dialogo.FileName) { UseShellExecute = true });
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            // Sin programa para abrir PDF: ya está guardado, no pasa nada
+            Mensajes.Informacion(this, "No se ha podido abrir", "No se pudo abrir el listado en PDF.\n\n" + ex.Message);
         }
     }
 
