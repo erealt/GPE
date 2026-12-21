@@ -103,6 +103,40 @@ public class AutocontrolServicio
         repositorio.Marcar(loteId, punto.Id, limpio, Usuario());
     }
 
+    // ---------- Detector de metales ----------
+
+    // Los de la hoja, en su orden
+    public static readonly string[] MotivosDetector =
+        ["Rutinaria 1-3 horas", "Arranque de línea", "Paro de línea", "Producción interrumpida",
+         "Cambio de programa", "Avería del detector", "Verificación calidad"];
+
+    public List<Detector> Detectores() => repositorio.Detectores();
+    public List<VerificacionDetector> Verificaciones(DateTime fecha, int detectorId = 0) =>
+        repositorio.Verificaciones(fecha, detectorId);
+
+    public void AnadirVerificacion(VerificacionDetector v)
+    {
+        var momento = v.Fecha.Date + v.Hora;
+        if (momento > DateTime.Now.AddMinutes(5))
+            throw new ReglaNegocioException("La fecha y la hora no pueden ser posteriores a ahora.");
+        var motivos = MotivosDetector.Where(v.Motivos.Contains).ToArray();
+        if (motivos.Length == 0)
+            throw new ReglaNegocioException("Marca el motivo.");
+        repositorio.AnadirVerificacion(v with
+        {
+            Motivos = motivos,
+            Observaciones = Limpio(v.Observaciones, 1000),
+            Programa = Limpio(v.Programa, LargoNombre),
+            Nombre = Limpio(v.Nombre, LargoNombre) ?? throw new ReglaNegocioException("Escribe tu nombre.")
+        }, Usuario());
+    }
+
+    public void BorrarVerificacion(int id)
+    {
+        Usuario();
+        repositorio.BorrarVerificacion(id);
+    }
+
     // ---------- Configurador (escritorio, permiso Autocontroles) ----------
 
     public int Guardar(AutoMaquina maquina, IReadOnlyList<AutoPunto> puntos)

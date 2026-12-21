@@ -6,8 +6,8 @@ namespace GPE.Datos;
 public record AutoMaquina(int Id, string Nombre, string Registro, string[] Apartados, string[] Nombres,
     string[] Columnas, string? Nota, bool Mecanicos);
 
-// Una casilla. Tipo: "OK" (OK/NOK), "SN" (sí/no), "TXT" (se escribe) o "TR" (teórico y real). Apartado: desde 1.
-// Aviso se enseña al marcar AvisoSi (siempre si AvisoSi es null). ComparaCon: la casilla que tiene que coincidir.
+// Una casilla. Tipo: "OK" (OK/NOK), "SN" (sí/no), "TXT" (se escribe) o "TR" (teórico y real). 
+// Aviso se enseña al marcar AvisoSi. ComparaCon: la casilla que tiene que coincidir.
 public record AutoPunto
 {
     public int Id { get; init; }   // en el configurador, negativo = todavía sin guardar
@@ -19,7 +19,7 @@ public record AutoPunto
     public string? Aviso { get; init; }
     public string? AvisoSi { get; init; }
     public int? ComparaCon { get; init; }
-    // Posiciones (desde 1, separadas por coma) de las columnas fijas en las que NO se rellena. null = en todas.
+    // Posiciones de las columnas fijas en las que NO se rellena. null = en todas.
     public string? SinColumnas { get; init; }
 
     public bool SaleEn(int columna) =>
@@ -48,7 +48,14 @@ public record AutoParte
     public string? MecVerifica { get; init; }
 }
 
-// Autocontroles de las máquinas (tablas AUTO_*)
+// Un detector de metales y los mm de sus testigos
+public record Detector(int Id, string Nombre, decimal Ferrico, decimal NoFerrico, decimal Inox);
+
+// Una fila del registro del detector. Ferrico, NoFerrico, Inox: true = OK
+public record VerificacionDetector(int Id, int DetectorId, DateTime Fecha, TimeSpan Hora, string[] Motivos,
+    bool Ferrico, bool NoFerrico, bool Inox, string? Observaciones, string? Programa, string Nombre);
+
+// Autocontroles de las máquinas
 public class AutocontrolRepositorio
 {
     public List<AutoMaquina> Maquinas(bool conQuitadas = false) => Leer(
@@ -159,9 +166,6 @@ public class AutocontrolRepositorio
 
     // ---------- Configurador ----------
 
-    // Guarda el autocontrol (Id 0 = nuevo) y sus casillas, en el orden en que vienen. Una casilla que ya se ha
-    // rellenado no se cambia ni se borra: se retira y, si ha cambiado, entra otra nueva, para que los partes
-    // antiguos se queden como estaban. Devuelve el id del autocontrol.
     public int Guardar(AutoMaquina maquina, IReadOnlyList<AutoPunto> puntos)
     {
         using var conexion = Conexion.Abrir();
@@ -265,6 +269,34 @@ public class AutocontrolRepositorio
     public bool NombreUsado(string nombre, int menosId) => Leer(
         "SELECT id FROM AUTO_MAQUINA WHERE nombre = @nombre AND id <> @id;",
         l => l.GetInt32(0), ("@nombre", nombre), ("@id", menosId)).Count > 0;
+
+    // ---------- Detector de metales ----------
+
+    public List<Detector> Detectores() => Leer(
+        "SELECT id, nombre, ferrico, no_ferrico, inox FROM DETECTOR WHERE activo = 1 ORDER BY orden, nombre;",
+        l => new Detector(l.GetInt32(0), l.GetString(1), l.GetDecimal(2), l.GetDecimal(3), l.GetDecimal(4)));
+
+    // Las de un día, por hora. detectorId 0 = todos los detectores
+    public List<VerificacionDetector> Verificaciones(DateTime fecha, int detectorId) => Leer(@"
+        SELECT v.id, v.detector_id, v.fecha, v.hora, v.motivos, v.ferrico, v.no_ferrico, v.inox,
+               v.observaciones, v.programa, v.nombre
+        FROM DETECTOR_VERIFICACION v JOIN DETECTOR d ON d.id = v.detector_id
+        WHERE v.fecha = @fecha AND (@detector = 0 OR v.detector_id = @detector)
+        ORDER BY d.orden, v.hora, v.id;",
+        l => new VerificacionDetector(l.GetInt32(0), l.GetInt32(1), l.GetDateTime(2), l.GetTimeSpan(3), Lista(l.GetString(4)),
+            l.GetBoolean(5), l.GetBoolean(6), l.GetBoolean(7), Texto(l, 8), Texto(l, 9), l.GetString(10)),
+        ("@fecha", fecha.Date), ("@detector", detectorId));
+
+    public void AnadirVerificacion(VerificacionDetector v, int usuarioId) => Ejecutar(@"
+        INSERT INTO DETECTOR_VERIFICACION (detector_id, fecha, hora, motivos, ferrico, no_ferrico, inox,
+                                           observaciones, programa, nombre, creado_por)
+        VALUES (@detector, @fecha, @hora, @motivos, @ferrico, @noFerrico, @inox, @observaciones, @programa, @nombre, @usuario);",
+        ("@detector", v.DetectorId), ("@fecha", v.Fecha.Date), ("@hora", v.Hora), ("@motivos", Unida(v.Motivos)),
+        ("@ferrico", v.Ferrico), ("@noFerrico", v.NoFerrico), ("@inox", v.Inox), ("@observaciones", v.Observaciones),
+        ("@programa", v.Programa), ("@nombre", v.Nombre), ("@usuario", usuarioId));
+
+    public void BorrarVerificacion(int id) =>
+        Ejecutar("DELETE FROM DETECTOR_VERIFICACION WHERE id = @id;", ("@id", id));
 
     private static string? Texto(SqlDataReader l, int i) => l.IsDBNull(i) ? null : l.GetString(i);
 

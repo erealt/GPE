@@ -349,3 +349,73 @@ GO
 IF NOT EXISTS (SELECT 1 FROM ROL WHERE nombre = N'Tablet')
     INSERT INTO ROL (nombre) VALUES (N'Tablet');
 GO
+
+-- Detector de metales (PCC2, registro MT-RG01): los detectores y los mm de sus testigos, como en cada hoja
+IF OBJECT_ID('DETECTOR') IS NULL
+CREATE TABLE DETECTOR (
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    nombre NVARCHAR(100) NOT NULL CONSTRAINT UQ_detector UNIQUE,
+    ferrico DECIMAL(3,1) NOT NULL,
+    no_ferrico DECIMAL(3,1) NOT NULL,
+    inox DECIMAL(3,1) NOT NULL,
+    orden INT NOT NULL,
+    activo BIT NOT NULL CONSTRAINT DF_detector_activo DEFAULT 1
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM DETECTOR)
+    INSERT INTO DETECTOR (nombre, ferrico, no_ferrico, inox, orden) VALUES
+        (N'Embolsadora', 1.8, 2.0, 2.5, 1),
+        (N'Línea 1', 1.8, 2.0, 2.5, 2),
+        (N'Línea 2', 2.0, 2.5, 3.0, 3),
+        (N'Línea 3 integrado (DET-1)', 1.8, 2.0, 2.5, 4),
+        (N'Línea 3 auxiliar (DET-2)', 1.8, 2.0, 2.5, 5),
+        (N'Línea 4', 1.8, 2.0, 2.5, 6),
+        (N'Línea rocas / bañadora', 2.2, 2.5, 3.0, 7);
+GO
+-- Cada fila de la hoja. motivos: los marcados, separados por ";". ferrico, no_ferrico, inox: 1 = OK, 0 = NOK
+IF OBJECT_ID('DETECTOR_VERIFICACION') IS NULL
+CREATE TABLE DETECTOR_VERIFICACION (
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    detector_id INT NOT NULL,
+    fecha DATE NOT NULL,
+    hora TIME(0) NOT NULL,
+    motivos NVARCHAR(300) NOT NULL,
+    ferrico BIT NOT NULL,
+    no_ferrico BIT NOT NULL,
+    inox BIT NOT NULL,
+    observaciones NVARCHAR(1000) NULL,
+    programa NVARCHAR(100) NULL,
+    nombre NVARCHAR(100) NOT NULL,
+    creado_por INT NOT NULL,
+    creado_en DATETIME2 NOT NULL CONSTRAINT DF_detector_verif_creado DEFAULT SYSDATETIME(),
+    CONSTRAINT FK_detector_verif_detector FOREIGN KEY (detector_id) REFERENCES DETECTOR(id),
+    CONSTRAINT FK_detector_verif_usuario FOREIGN KEY (creado_por) REFERENCES USUARIO(id)
+);
+GO
+CREATE OR ALTER TRIGGER TR_DETECTOR_VERIFICACION_HISTORIAL ON DETECTOR_VERIFICACION
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+
+    DECLARE @usuario INT = CAST(SESSION_CONTEXT(N'usuario_id') AS INT);
+    IF @usuario IS NULL
+        THROW 50001, 'No se ha indicado el usuario que realiza el cambio (sp_set_session_context).', 1;
+
+    INSERT INTO HISTORIAL_CAMBIOS
+        (devolucion_id, usuario_id, tabla_afectada, registro_id, accion, valores_anteriores, valores_nuevos, transaccion_id)
+    SELECT NULL, @usuario, 'DETECTOR_VERIFICACION', c.registro_id, c.accion, c.anteriores, c.nuevos, CURRENT_TRANSACTION_ID()
+    FROM inserted i
+    FULL OUTER JOIN deleted d ON d.id = i.id
+    CROSS APPLY (SELECT
+        COALESCE(i.id, d.id) AS registro_id,
+        CASE WHEN i.id IS NULL THEN 'DELETE' WHEN d.id IS NULL THEN 'INSERT' ELSE 'UPDATE' END AS accion,
+        CASE WHEN d.id IS NULL THEN NULL
+             ELSE (SELECT d.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES) END AS anteriores,
+        CASE WHEN i.id IS NULL THEN NULL
+             ELSE (SELECT i.* FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES) END AS nuevos
+    ) c
+    WHERE c.accion <> 'UPDATE' OR c.anteriores <> c.nuevos;
+END
+GO

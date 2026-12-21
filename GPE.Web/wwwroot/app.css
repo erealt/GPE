@@ -821,6 +821,9 @@ label.boton-foto.secundario { color: var(--texto); border-color: var(--borde); }
 .auto-volver { display: inline-block; margin-bottom: 10px; font-weight: 600; text-decoration: none; }
 .auto-arriba { margin: 14px 0 0; font-weight: 400; }
 .auto-producto.momento { align-items: center; flex: 1 1 150px; }
+.auto-motivos { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px; }
+.auto-motivos button { min-height: 48px; padding: 0 14px; background: white; color: var(--texto); border: 1px solid var(--borde); }
+.auto-motivos button.elegido { background: var(--acento); border-color: var(--acento); color: white; }
 .auto-una { display: block; color: var(--suave); font-size: 12px; }
 .auto-doble { display: flex; gap: 8px; flex: 0 1 300px; }
 .auto-fila.escrita .auto-doble input { width: 100%; flex: none; }

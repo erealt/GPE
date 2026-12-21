@@ -25,6 +25,7 @@ public class ModuloAutocontroles : UserControl
         layout.Controls.Add(zona, 0, 2);
 
         Pestana("Hechos", new PanelAutocontrolesHechos(), elegida: true);
+        Pestana("Detector de metales", new PanelDetectorMetales(), elegida: false);
         Pestana("Plantillas", new PanelPlantillasAutocontrol(), elegida: false);
         Controls.Add(layout);
 

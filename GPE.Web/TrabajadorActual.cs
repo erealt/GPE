@@ -25,9 +25,9 @@ public static class TrabajadorActual
     public static bool VeAutocontroles(ClaimsPrincipal usuario) =>
         usuario.IsInRole(Rol.Tablet) || VeControl(usuario);
 
-    // La lista o la de una máquina (/autocontroles/2), que es la que se deja abierta en su tablet
+    // La lista, la de una máquina (/autocontroles/2) o la de un detector (/autocontroles/detector/3), que es la que se deja abierta en su tablet
     public static bool EsAutocontrol(string? pagina) =>
-        pagina != null && System.Text.RegularExpressions.Regex.IsMatch(pagina, @"^/autocontroles(/[0-9]{1,9})?$");
+        pagina != null && System.Text.RegularExpressions.Regex.IsMatch(pagina, @"^/autocontroles((/detector)?/[0-9]{1,9})?$");
 
     public static bool VeControl(ClaimsPrincipal usuario) =>
         usuario.IsInRole(Rol.Calidad) || usuario.IsInRole(Rol.Administracion);
