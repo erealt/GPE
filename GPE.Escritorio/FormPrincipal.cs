@@ -459,10 +459,17 @@ public class FormPrincipal : Form
         }
 
         if (Sesion.VeAutocontroles)
-            lista.Add(new Modulo("Autocontroles",
+        {
+            lista.Add(new Modulo("Autocontrol",
                 "Lo que se rellena en cada máquina desde la tablet: casillas, apartados y columnas.",
                 () => null,
                 () => new ModuloAutocontroles()));
+
+            lista.Add(new Modulo("Detector de metales",
+                "Las verificaciones del detector de metales apuntadas en las tablets (MT-RG01).",
+                () => null,
+                () => new PanelDetectorMetales()));
+        }
 
         if (Sesion.VeDeca)
             lista.Add(new Modulo("DeCA",
@@ -602,7 +609,8 @@ public class FormPrincipal : Form
         ["Análisis"] = "Calidad",
         ["Mantenimiento"] = "Controles",
         ["Frágiles"] = "Controles",
-        ["Autocontroles"] = "Controles",
+        ["Autocontrol"] = "Autocontroles",
+        ["Detector de metales"] = "Autocontroles",
         ["Control de agua"] = "Controles",
         ["Proveedores"] = "Proveedores",
         ["Productos"] = "Proveedores",

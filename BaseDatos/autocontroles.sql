@@ -363,6 +363,7 @@ CREATE TABLE DETECTOR (
 );
 GO
 IF NOT EXISTS (SELECT 1 FROM DETECTOR)
+BEGIN
     INSERT INTO DETECTOR (nombre, ferrico, no_ferrico, inox, orden) VALUES
         (N'Embolsadora', 1.8, 2.0, 2.5, 1),
         (N'Línea 1', 1.8, 2.0, 2.5, 2),
@@ -371,6 +372,9 @@ IF NOT EXISTS (SELECT 1 FROM DETECTOR)
         (N'Línea 3 auxiliar (DET-2)', 1.8, 2.0, 2.5, 5),
         (N'Línea 4', 1.8, 2.0, 2.5, 6),
         (N'Línea rocas / bañadora', 2.2, 2.5, 3.0, 7);
+    -- De momento solo se usa el de la embolsadora; los demás quedan guardados con sus mm (activo = 1 para enseñarlos)
+    UPDATE DETECTOR SET activo = 0 WHERE nombre <> N'Embolsadora';
+END
 GO
 -- Cada fila de la hoja. motivos: los marcados, separados por ";". ferrico, no_ferrico, inox: 1 = OK, 0 = NOK
 IF OBJECT_ID('DETECTOR_VERIFICACION') IS NULL

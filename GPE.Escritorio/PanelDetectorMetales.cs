@@ -4,7 +4,7 @@ using System.Data.Common;
 
 namespace GPE.Escritorio;
 
-// Pestaña "Detector de metales": las verificaciones apuntadas en las tablets, de un día
+// Módulo "Detector de metales": las verificaciones apuntadas en las tablets, de un día
 public class PanelDetectorMetales : UserControl
 {
     private readonly AutocontrolServicio servicio = new();
@@ -22,13 +22,21 @@ public class PanelDetectorMetales : UserControl
     public PanelDetectorMetales()
     {
         Dock = DockStyle.Fill;
+        Padding = new Padding(40, 30, 40, 20);
         dtpDia.MaxDate = DateTime.Today;
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        layout.RowStyles.Insert(0, new RowStyle(SizeType.AutoSize));
+        layout.Controls.Add(new Label
+        {
+            Text = "Detector de metales", AutoSize = true, Font = Tema.FuenteTitulo, ForeColor = Tema.Texto,
+            Margin = new Padding(3, 0, 0, 12)
+        }, 0, 0);
 
         var filtros = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 10) };
         Button Boton(string texto, int ancho, Func<DateTime> dia)
@@ -46,8 +54,8 @@ public class PanelDetectorMetales : UserControl
         btnHoy.Margin = new Padding(0, 18, 20, 0);
         filtros.Controls.Add(btnHoy);
         filtros.Controls.Add(Componentes.CampoFiltro("Detector", cmbDetector));
-        layout.Controls.Add(filtros, 0, 0);
-        layout.Controls.Add(lblVacio, 0, 1);
+        layout.Controls.Add(filtros, 0, 1);
+        layout.Controls.Add(lblVacio, 0, 2);
 
         Componentes.EstiloTabla(grid, altoFila: 44);
         grid.Dock = DockStyle.Fill;
@@ -64,7 +72,7 @@ public class PanelDetectorMetales : UserControl
         grid.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
         grid.DefaultCellStyle.Padding = new Padding(6, 6, 6, 6);
         grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
-        layout.Controls.Add(grid, 0, 2);
+        layout.Controls.Add(grid, 0, 3);
         Controls.Add(layout);
 
         dtpDia.ValueChanged += (s, e) => Cargar();

@@ -34,20 +34,6 @@
                 </a>
             }
         </div>
-
-        @if (detectores.Count > 0)
-        {
-            <h2 class="auto-titulo">Detector de metales</h2>
-            <div class="auto-maquinas">
-                @foreach (var d in detectores)
-                {
-                    <a class="auto-maquina" href="autocontroles/detector/@d.Id">
-                        <strong>@d.Nombre</strong>
-                        <small>MT-RG01 · PCC2</small>
-                    </a>
-                }
-            </div>
-        }
     }
 }
 else
@@ -309,7 +295,6 @@ else
     private Usuario? usuario;        // lo que apunte queda a su nombre
 
     private List<AutoMaquina> maquinas = new();
-    private List<Detector> detectores = new();
     private AutoMaquina? maquina;
     private List<AutoPunto> puntos = new();
     private List<string> productos = new();
@@ -344,7 +329,6 @@ else
         Leer(() =>
         {
             maquinas = servicio.Maquinas();
-            detectores = servicio.Detectores();
             productos = servicio.Productos();
             maquina = maquinas.FirstOrDefault(m => m.Id == Id);
             if (maquina == null) return;

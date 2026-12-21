@@ -31,7 +31,11 @@
                 }
                 @if (TrabajadorActual.VeAutocontroles(context.User))
                 {
-                    <a class="@Activo("autocontroles")" href="autocontroles" @onclick="CerrarEnMovil">Autocontroles</a>
+                    <details class="menu-grupo" open="@(Seccion == "autocontroles")">
+                        <summary>Autocontroles</summary>
+                        <a class="@(Seccion == "autocontroles" && !EnDetector ? "activo" : "")" href="autocontroles" @onclick="CerrarEnMovil">Autocontrol</a>
+                        <a class="@(EnDetector ? "activo" : "")" href="autocontroles/detector" @onclick="CerrarEnMovil">Detector de metales</a>
+                    </details>
                 }
                 @if (TrabajadorActual.VeControl(context.User))
                 {
@@ -107,6 +111,8 @@
             return "deca";
         }
     }
+
+    private bool EnDetector => Navegacion.ToBaseRelativePath(Navegacion.Uri).StartsWith("autocontroles/detector");
 
     private string Modulo => Seccion switch
     {

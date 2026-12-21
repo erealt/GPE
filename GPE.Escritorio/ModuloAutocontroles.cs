@@ -16,7 +16,7 @@ public class ModuloAutocontroles : UserControl
 
         layout.Controls.Add(new Label
         {
-            Text = "Autocontroles", AutoSize = true, Font = Tema.FuenteTitulo, ForeColor = Tema.Texto
+            Text = "Autocontrol", AutoSize = true, Font = Tema.FuenteTitulo, ForeColor = Tema.Texto
         }, 0, 0);
 
         var pestanas = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 6, 0, 12) };
@@ -25,7 +25,6 @@ public class ModuloAutocontroles : UserControl
         layout.Controls.Add(zona, 0, 2);
 
         Pestana("Hechos", new PanelAutocontrolesHechos(), elegida: true);
-        Pestana("Detector de metales", new PanelDetectorMetales(), elegida: false);
         Pestana("Plantillas", new PanelPlantillasAutocontrol(), elegida: false);
         Controls.Add(layout);
 

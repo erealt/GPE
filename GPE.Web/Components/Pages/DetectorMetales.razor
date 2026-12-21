@@ -1,3 +1,4 @@
+@page "/autocontroles/detector"
 @page "/autocontroles/detector/{Id:int}"
 @layout LayoutTrabajadores
 @inject NavigationManager Navegacion
@@ -13,7 +14,24 @@
     <div class="aviso error">@error</div>
 }
 
-<a class="auto-volver" href="autocontroles">← Todos los autocontroles</a>
+@if (Id == null)
+{
+    <h1>Detector de metales</h1>
+    <p class="suave">Elige el detector.</p>
+    <div class="auto-maquinas">
+        @foreach (var d in detectores)
+        {
+            <a class="auto-maquina" href="autocontroles/detector/@d.Id">
+                <strong>@d.Nombre</strong>
+                <small>MT-RG01 · PCC2</small>
+            </a>
+        }
+    </div>
+}
+else
+{
+    <a class="auto-volver" href="autocontroles/detector">← Todos los detectores</a>
+}
 
 @if (detector != null)
 {
@@ -108,11 +126,12 @@
 @code {
     [CascadingParameter] private Task<AuthenticationState> EstadoSesion { get; set; } = default!;
 
-    [Parameter] public int Id { get; set; }
+    [Parameter] public int? Id { get; set; }
 
     private readonly AutocontrolServicio servicio = new();
     private Usuario? usuario;
 
+    private List<Detector> detectores = new();
     private Detector? detector;
     private List<VerificacionDetector> hechas = new();
     private DateTime fecha = DateTime.Today;
@@ -137,14 +156,15 @@
         usuario = TrabajadorActual.Usuario(sesion);
         if (usuario == null || !TrabajadorActual.VeAutocontroles(sesion))
         {
-            Navegacion.NavigateTo($"acciones/entrar?volver=%2Fautocontroles%2Fdetector%2F{Id}", forceLoad: true);
+            Navegacion.NavigateTo("acciones/entrar?volver=%2Fautocontroles%2Fdetector" + (Id is int n ? $"%2F{n}" : ""), forceLoad: true);
             return;
         }
         Intentar(() =>
         {
-            detector = servicio.Detectores().FirstOrDefault(d => d.Id == Id);
-            if (detector == null) error = "Ese detector no existe.";
-            else Cargar();
+            detectores = servicio.Detectores();
+            detector = detectores.FirstOrDefault(d => d.Id == Id);
+            if (detector != null) Cargar();
+            else if (Id != null) error = "Ese detector no existe.";
         });
     }
 
