@@ -7,17 +7,20 @@ public class AccionPendienteRepositorio
 {
 
     private const string Pendientes = @"
-        FROM NC_ACCION a
-        JOIN NO_CONFORMIDAD n ON n.id = a.no_conformidad_id
         WHERE a.hecha = 0
           AND a.clase IN (N'INMEDIATA', N'CORRECTORA')
           AND n.fecha_fin IS NULL";
 
     public List<AccionPendiente> ObtenerTodas()
     {
+        // Quién puso la acción sale del historial; si no consta, quién creó el registro
         string sql = $@"
             SELECT a.id, n.numero, n.tipo_registro, n.problema, a.clase, a.accion, a.fecha, a.prioridad,
-                   a.responsable, n.id, n.fecha_detectado
+                   a.responsable, n.id, n.fecha_detectado, u.nombre
+            FROM NC_ACCION a
+            JOIN NO_CONFORMIDAD n ON n.id = a.no_conformidad_id
+            LEFT JOIN HISTORIAL_CAMBIOS h ON h.tabla_afectada = 'NC_ACCION' AND h.accion = 'INSERT' AND h.registro_id = a.id
+            JOIN USUARIO u ON u.id = ISNULL(h.usuario_id, n.creado_por)
             {Pendientes}
             ORDER BY CASE a.prioridad WHEN N'Muy alta' THEN 1 WHEN N'Alta' THEN 2 WHEN N'Media-alta' THEN 3
                          WHEN N'Media-baja' THEN 4 WHEN N'Baja' THEN 5 WHEN N'Muy baja' THEN 6 ELSE 7 END,
@@ -39,7 +42,8 @@ public class AccionPendienteRepositorio
                 Prioridad: lector.IsDBNull(7) ? null : lector.GetString(7),
                 Responsable: lector.IsDBNull(8) ? null : lector.GetString(8),
                 NoConformidadId: lector.GetInt32(9),
-                FechaDetectado: lector.GetDateTime(10)));
+                FechaDetectado: lector.GetDateTime(10),
+                CreadaPor: lector.GetString(11)));
         return acciones;
     }
 
@@ -69,6 +73,8 @@ public class AccionPendienteRepositorio
 
             UPDATE a SET {columna} = @valor, fecha = ISNULL(@fecha, a.fecha)
             OUTPUT inserted.id, inserted.no_conformidad_id INTO @cambiadas
+            FROM NC_ACCION a
+            JOIN NO_CONFORMIDAD n ON n.id = a.no_conformidad_id
             {Pendientes}
               AND a.id IN (SELECT CAST(value AS INT) FROM STRING_SPLIT(@ids, ','))
               AND ISNULL(a.{columna}, N'') <> ISNULL(@valor, N'');
@@ -100,4 +106,5 @@ public record AccionPendiente(
     string? Prioridad,
     string? Responsable,
     int NoConformidadId,
-    DateTime FechaDetectado);
+    DateTime FechaDetectado,
+    string CreadaPor);

@@ -15,6 +15,7 @@ public class ModuloAccionesPendientes : UserControl
     private const int ColumnaResponsable = 4;
     private const int ColumnaPrioridad = 5;
     private const int ColumnaPlazo = 6;
+    private const int ColumnaCreadaPor = 7;
 
     private const string Todos = "Todos";
     private const string SinResponsable = "(sin responsable)";
@@ -210,7 +211,8 @@ public class ModuloAccionesPendientes : UserControl
         (string Nombre, int Ancho)[] columnas =
         {
             ("Nº", 80), ("TIPO", 115), ("CLASE", 110), ("ACCIÓN", 0),
-            ("RESPONSABLE", 200), ("PRIORIDAD", Tema.AnchoPrioridad), ("PLAZO", 100)
+            ("RESPONSABLE", 200), ("PRIORIDAD", Tema.AnchoPrioridad), ("PLAZO", 100),
+            ("CREADA POR", 160)
         };
         foreach (var (nombre, ancho) in columnas)
         {
@@ -353,7 +355,7 @@ public class ModuloAccionesPendientes : UserControl
         bool Contiene(string? campo) => campo?.Contains(texto, StringComparison.CurrentCultureIgnoreCase) == true;
 
         return acciones.Where(a =>
-                (texto == "" || Contiene(a.NumeroNc) || Contiene(a.Accion) || Contiene(a.Problema))
+                (texto == "" || Contiene(a.NumeroNc) || Contiene(a.Accion) || Contiene(a.Problema) || Contiene(a.CreadaPor))
                 && (responsable == null || responsable.EsTodos
                     || (responsable.Nombre == null ? a.Responsable == null : Responsables(a).Contains(responsable.Nombre, StringComparer.OrdinalIgnoreCase)))
                 && (prioridad == Todas || a.Prioridad == (prioridad == SinPrioridad ? null : prioridad)))
@@ -370,7 +372,8 @@ public class ModuloAccionesPendientes : UserControl
             a.Accion.Split('\n')[0].Trim(),
             a.Responsable == null ? SinResponsable : string.Join(ResponsablesAccion.Separador, Responsables(a)),
             a.Prioridad ?? "—",
-            a.Fecha?.ToString("dd/MM/yy") ?? "—");
+            a.Fecha?.ToString("dd/MM/yy") ?? "—",
+            a.CreadaPor);
 
         fila.Cells[ColumnaAccion].ToolTipText = Recortar(a.Accion) + "\n\nProblema: " + Recortar(a.Problema);
         if (a.Responsable == null)
