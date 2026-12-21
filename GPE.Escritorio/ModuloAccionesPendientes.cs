@@ -32,6 +32,7 @@ public class ModuloAccionesPendientes : UserControl
     private readonly Label lblContador = new();
     private readonly DataGridView grid = new();
     private readonly Label lblVacio = new();
+    private readonly Button btnImprimir = Tema.BotonSecundario("Imprimir listado", 160);
 
     public ModuloAccionesPendientes()
     {
@@ -132,12 +133,13 @@ public class ModuloAccionesPendientes : UserControl
         var barra = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 2,
+            ColumnCount = 3,
             BackColor = Color.White,
             Margin = new Padding(0, 10, 0, 0),
             Padding = new Padding(15, 0, 10, 0)
         };
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         lblContador.Dock = DockStyle.Fill;
@@ -150,8 +152,14 @@ public class ModuloAccionesPendientes : UserControl
         btnActualizar.Margin = new Padding(0);
         btnActualizar.Click += (s, e) => CargarDatos();
 
+        btnImprimir.Height = 34;
+        btnImprimir.Anchor = AnchorStyles.Right;
+        btnImprimir.Margin = new Padding(0, 0, 10, 0);
+        btnImprimir.Click += (s, e) => ImprimirListado();
+
         barra.Controls.Add(lblContador, 0, 0);
-        barra.Controls.Add(btnActualizar, 1, 0);
+        barra.Controls.Add(btnImprimir, 1, 0);
+        barra.Controls.Add(btnActualizar, 2, 0);
         return barra;
     }
 
@@ -333,6 +341,7 @@ public class ModuloAccionesPendientes : UserControl
             : "No hay acciones que coincidan con los filtros.";
         lblVacio.Visible = visibles.Count == 0;
         grid.Visible = visibles.Count > 0;
+        btnImprimir.Enabled = visibles.Count > 0;
     }
 
     private List<AccionPendiente> Filtradas()
@@ -384,6 +393,59 @@ public class ModuloAccionesPendientes : UserControl
 
     private List<AccionPendiente> Elegidas() =>
         grid.SelectedRows.Cast<DataGridViewRow>().Select(f => f.Tag).OfType<AccionPendiente>().ToList();
+
+    // PDF con las que se ven en la tabla (mismos filtros y mismo orden), para guardarlo e imprimirlo
+    private void ImprimirListado()
+    {
+        var visibles = grid.Rows.Cast<DataGridViewRow>().Select(f => f.Tag).OfType<AccionPendiente>().ToList();
+        if (visibles.Count == 0) return;
+
+        var responsable = cmbResponsable.SelectedItem as OpcionResponsable;
+        bool deTodos = responsable == null || responsable.EsTodos;
+        string titulo = "Acciones pendientes"
+            + (deTodos ? "" : responsable!.Nombre == null ? " sin responsable" : " de " + responsable.Nombre);
+
+        var filtros = new List<string>();
+        if (cmbPrioridad.SelectedIndex > 0) filtros.Add("Prioridad: " + cmbPrioridad.SelectedItem);
+        if (txtBuscar.Text.Trim() != "") filtros.Add($"Búsqueda: «{txtBuscar.Text.Trim()}»");
+
+        byte[] pdf = ListadoAccionesPdf.Crear(titulo,
+            filtros.Count == 0 ? null : string.Join("  ·  ", filtros),
+            visibles,
+            deTodos ? a => a.Responsable == null ? SinResponsable : string.Join(ResponsablesAccion.Separador, Responsables(a)) : null);
+
+        string nombre = $"{titulo} {DateTime.Today:dd-MM-yyyy}.pdf";
+        using var dialogo = new SaveFileDialog
+        {
+            Title = "Guardar el listado en PDF",
+            Filter = "PDF (*.pdf)|*.pdf",
+            FileName = string.Join("-", nombre.Split(Path.GetInvalidFileNameChars())),
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is string perfil
+                && Directory.Exists(Path.Combine(perfil, "Downloads")) ? Path.Combine(perfil, "Downloads") : "",
+            OverwritePrompt = true
+        };
+        if (dialogo.ShowDialog(this) != DialogResult.OK) return;
+
+        try
+        {
+            File.WriteAllBytes(dialogo.FileName, pdf);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Mensajes.Informacion(this, "No se ha guardado",
+                "No se pudo guardar el PDF. Si ya está abierto con ese nombre, ciérralo y vuelve a probar.\n\n" + ex.Message);
+            return;
+        }
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dialogo.FileName) { UseShellExecute = true });
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // Sin programa para abrir PDF: ya está guardado, no pasa nada
+        }
+    }
 
     // Abre la ficha completa (la misma que en "No conformidades"); al volver, se recarga la lista
     private void AbrirFicha(int noConformidadId)
