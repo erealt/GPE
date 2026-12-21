@@ -153,6 +153,10 @@ public class ModuloAccionesPendientes : UserControl
         btnActualizar.Margin = new Padding(0);
         btnActualizar.Click += (s, e) => CargarDatos();
 
+        // Que crezca con el texto: con la pantalla ampliada en Windows un ancho fijo lo corta
+        btnImprimir.MinimumSize = new Size(160, 34);
+        btnImprimir.Padding = new Padding(12, 0, 12, 0);
+        btnImprimir.AutoSize = true;
         btnImprimir.Height = 34;
         btnImprimir.Anchor = AnchorStyles.Right;
         btnImprimir.Margin = new Padding(0, 0, 10, 0);
