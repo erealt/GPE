@@ -36,7 +36,7 @@ public class FormNuevaCasilla : Form
 
     // gruposExistentes: (apartado, grupo) de las casillas que ya hay, en orden. apartados vacío = todo seguido.
     public FormNuevaCasilla(string[] apartados, string[] columnas, List<(string Apartado, string Grupo)> gruposExistentes,
-        string? apartadoInicial, string? grupoInicial)
+        string? apartadoInicial, string? grupoInicial, AutoPunto? editar = null)
     {
         this.apartados = apartados;
         this.columnas = columnas;
@@ -105,6 +105,21 @@ public class FormNuevaCasilla : Form
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         Shown += (s, e) => txtCasilla.Focus();
+
+        // La misma pantalla sirve para cambiar una casilla que ya está
+        if (editar != null)
+        {
+            Text = "Editar casilla";
+            ((Label)layout.Controls[0]).Text = "Editar casilla";
+            btnAceptar.Text = "Aceptar";
+            txtCasilla.Text = editar.Nombre;
+            cmbTipo.SelectedItem = AutocontrolServicio.Tipos.First(t => t.Codigo == editar.Tipo).Nombre;
+            chkUnaVez.Checked = editar.UnaVez;
+            txtAviso.Text = editar.Aviso ?? "";
+            var cajas = panelColumnas.Controls.OfType<CheckBox>().ToList();
+            for (int i = 0; i < cajas.Count; i++)
+                cajas[i].Checked = editar.SaleEn(i + 1);
+        }
     }
 
     private static Control Campo(string etiqueta, Control control)
