@@ -384,10 +384,9 @@ public class ModuloAnalisis : UserControl
     // null = nuevo; Id 0 = nuevo con datos ya puestos
     private void AbrirFormulario(Analisis? analisis)
     {
-        var descripciones = grid.Rows.Cast<DataGridViewRow>()
-            .Select(f => (f.Tag as Analisis)?.Descripcion).OfType<string>();
+        var apuntados = grid.Rows.Cast<DataGridViewRow>().Select(f => f.Tag).OfType<Analisis>().ToList();
 
-        using var formulario = new FormAnalisis(analisis, descripciones);
+        using var formulario = new FormAnalisis(analisis, apuntados);
         bool guardado = formulario.ShowDialog(FindForm()) == DialogResult.OK;
         CargarDatos(guardado ? formulario.Guardado?.Id : analisis?.Id);
     }

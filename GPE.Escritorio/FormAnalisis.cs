@@ -33,8 +33,8 @@ public class FormAnalisis : Form
     // El análisis tal como se ha guardado (null si se ha borrado o cancelado)
     public Analisis? Guardado { get; private set; }
 
-    // descripciones: las ya apuntadas, para que se autocompleten al escribir
-    public FormAnalisis(Analisis? analisis, IEnumerable<string> descripciones)
+    // apuntados: los que ya hay; sus descripciones se autocompletan y sus detalles nuevos entran en la lista
+    public FormAnalisis(Analisis? analisis, IReadOnlyCollection<Analisis> apuntados)
     {
         bool nuevo = analisis == null || analisis.Id == 0;
         this.analisis = analisis ?? new Analisis(0, "", "", null, null, null, null, null, DateTime.Today, null);
@@ -72,7 +72,7 @@ public class FormAnalisis : Form
         txtDescripcion.Text = this.analisis.Descripcion;
         txtDescripcion.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
         txtDescripcion.AutoCompleteSource = AutoCompleteSource.CustomSource;
-        txtDescripcion.AutoCompleteCustomSource.AddRange(descripciones.Distinct().ToArray());
+        txtDescripcion.AutoCompleteCustomSource.AddRange(apuntados.Select(a => a.Descripcion).Distinct().ToArray());
         layout.Controls.Add(campos.Campo("Descripción", txtDescripcion));
 
         // Lote y caducidad (si solo se sabe el mes, el día 1)
@@ -98,7 +98,11 @@ public class FormAnalisis : Form
         cmbDetalle.Width = 290;
         cmbDetalle.MaxLength = AnalisisServicio.LargoDetalle;
         cmbDetalle.MaxDropDownItems = 20;
-        cmbDetalle.Items.AddRange(ListasAnalisis.Detalles);
+        // Los fijos y, detrás, los que se han escrito a mano en otros análisis
+        var escritos = apuntados.Select(a => a.ParametroDetalle?.Trim()).OfType<string>().Where(d => d != "")
+            .Order(StringComparer.CurrentCultureIgnoreCase);
+        cmbDetalle.Items.AddRange(ListasAnalisis.Detalles.Concat(escritos)
+            .Distinct(StringComparer.CurrentCultureIgnoreCase).ToArray<object>());
         cmbDetalle.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
         cmbDetalle.AutoCompleteSource = AutoCompleteSource.ListItems;
         cmbDetalle.Text = this.analisis.ParametroDetalle ?? "";

@@ -351,7 +351,7 @@ public class FormAnalisisGrafica : Form
 
     private void Abrir(Analisis analisis)
     {
-        using (var formulario = new FormAnalisis(analisis, registros.Select(a => a.Descripcion)))
+        using (var formulario = new FormAnalisis(analisis, registros))
             formulario.ShowDialog(this);
 
         // Aunque se cancele: puede que otro lo haya cambiado mientras tanto
