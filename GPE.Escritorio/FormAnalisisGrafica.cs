@@ -19,6 +19,8 @@ public class FormAnalisisGrafica : Form
     private readonly ComboBox cmbAgrupar = new();
     private readonly ComboBox cmbTipo = new();
     private readonly ComboBox cmbParametro = new();
+    private readonly ComboBox cmbDetalle = new();
+    private bool llenandoDetalles;
     private readonly Label lblResumen = new();
     private readonly GraficaBarras grafica = new();
     private readonly Panel zonaGrafica = new();
@@ -130,8 +132,14 @@ public class FormAnalisisGrafica : Form
                 : new DateTime(periodo.Year, 1, 1);
             Mostrar();
         };
-        foreach (var combo in new[] { cmbAgrupar, cmbTipo, cmbParametro })
-            combo.SelectedIndexChanged += (s, e) => Mostrar();
+        cmbAgrupar.SelectedIndexChanged += (s, e) => Mostrar();
+        Desplegable(cmbDetalle, 230, Todos);
+        cmbDetalle.DropDownWidth = 360;
+        cmbDetalle.MaxDropDownItems = 20;
+        LlenarDetalles();
+        foreach (var combo in new[] { cmbTipo, cmbParametro })
+            combo.SelectedIndexChanged += (s, e) => { LlenarDetalles(); Mostrar(); };
+        cmbDetalle.SelectedIndexChanged += (s, e) => { if (!llenandoDetalles) Mostrar(); };
 
         lblPeriodo.AutoSize = false;
         lblPeriodo.Size = new Size(170, 40);
@@ -154,8 +162,31 @@ public class FormAnalisisGrafica : Form
         barra.Controls.Add(campoAgrupar);
         barra.Controls.Add(Componentes.CampoFiltro("Tipo", cmbTipo));
         barra.Controls.Add(Componentes.CampoFiltro("Parámetro", cmbParametro));
+        barra.Controls.Add(Componentes.CampoFiltro("Parámetro - detalle", cmbDetalle));
         barra.Controls.Add(lblResumen);
         return barra;
+    }
+
+    // Los detalles apuntados con el tipo y el parámetro elegidos; el elegido se mantiene si sigue estando
+    private void LlenarDetalles()
+    {
+        string elegido = cmbDetalle.Text;
+        var detalles = registros
+            .Where(a => cmbTipo.SelectedIndex == 0 || a.Tipo == cmbTipo.Text)
+            .Where(a => cmbParametro.SelectedIndex == 0 || a.Parametro == cmbParametro.Text)
+            .Select(a => a.ParametroDetalle?.Trim())
+            .OfType<string>()
+            .Where(d => d != "")
+            .Distinct(SinMayusculas)
+            .Order(StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        llenandoDetalles = true;
+        cmbDetalle.Items.Clear();
+        cmbDetalle.Items.Add(Todos);
+        cmbDetalle.Items.AddRange(detalles.ToArray<object>());
+        cmbDetalle.SelectedIndex = Math.Max(0, detalles.FindIndex(d => SinMayusculas.Equals(d, elegido)) + 1);
+        llenandoDetalles = false;
     }
 
     private static void Desplegable(ComboBox combo, int ancho, params object[] opciones)
@@ -256,6 +287,7 @@ public class FormAnalisisGrafica : Form
             .Where(a => a.FechaAnalisis >= periodo && a.FechaAnalisis < hasta)
             .Where(a => cmbTipo.SelectedIndex == 0 || a.Tipo == cmbTipo.Text)
             .Where(a => cmbParametro.SelectedIndex == 0 || a.Parametro == cmbParametro.Text)
+            .Where(a => cmbDetalle.SelectedIndex == 0 || SinMayusculas.Equals(a.ParametroDetalle?.Trim(), cmbDetalle.Text))
             .ToList();
     }
 
@@ -279,8 +311,8 @@ public class FormAnalisisGrafica : Form
             .OrderBy(b => b.Apagada).ThenByDescending(b => b.Valor).ThenBy(b => b.Nombre)
             .ToList();
         zonaGrafica.AutoScrollPosition = new Point(0, 0);
-        grafica.Mostrar(grupos, cmbTipo.SelectedIndex > 0 || cmbParametro.SelectedIndex > 0
-            ? "No hay análisis con ese tipo y parámetro en este periodo."
+        grafica.Mostrar(grupos, cmbTipo.SelectedIndex > 0 || cmbParametro.SelectedIndex > 0 || cmbDetalle.SelectedIndex > 0
+            ? "No hay análisis con esos filtros en este periodo."
             : "No hay análisis en este periodo.");
         AjustarGrafica();
 
@@ -332,6 +364,7 @@ public class FormAnalisisGrafica : Form
             Mensajes.ErrorBaseDatos(this, "No se pudieron volver a cargar los análisis.", ex);
             return;
         }
+        LlenarDetalles();
         Mostrar();
     }
 }

@@ -22,7 +22,6 @@ public class ModuloAnalisis : UserControl
     private readonly DataGridView grid = new();
     private readonly Label lblVacio = new();
     private readonly Button btnNuevo = Tema.BotonPrincipal("+  Nuevo análisis", 200);
-    private readonly Button btnDuplicar = Tema.BotonSecundario("Otro parámetro del mismo lote", 290);
     private readonly Button btnAbrir = Tema.BotonSecundario("Abrir", 110);
 
     public ModuloAnalisis()
@@ -159,13 +158,12 @@ public class ModuloAnalisis : UserControl
         var barra = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 4,
+            ColumnCount = 3,
             BackColor = Color.White,
             Margin = new Padding(0, 10, 0, 0),
             Padding = new Padding(15, 0, 10, 0)
         };
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
@@ -179,16 +177,6 @@ public class ModuloAnalisis : UserControl
         btnGrafica.Margin = new Padding(0, 0, 10, 0);
         btnGrafica.Click += (s, e) => AbrirGrafica();
 
-        // Un mismo lote suele llevar varios parámetros: abre uno nuevo con los datos del lote ya puestos
-        btnDuplicar.Height = 34;
-        btnDuplicar.Anchor = AnchorStyles.Right;
-        btnDuplicar.Margin = new Padding(0, 0, 10, 0);
-        btnDuplicar.Click += (s, e) =>
-        {
-            if (Seleccionado() is Analisis a)
-                AbrirFormulario(a with { Id = 0, Parametro = null, ParametroDetalle = null, Resultado = null, Version = null });
-        };
-
         btnAbrir.Height = 34;
         btnAbrir.Anchor = AnchorStyles.Right;
         btnAbrir.Margin = new Padding(0);
@@ -196,8 +184,7 @@ public class ModuloAnalisis : UserControl
 
         barra.Controls.Add(lblContador, 0, 0);
         barra.Controls.Add(btnGrafica, 1, 0);
-        barra.Controls.Add(btnDuplicar, 2, 0);
-        barra.Controls.Add(btnAbrir, 3, 0);
+        barra.Controls.Add(btnAbrir, 2, 0);
         return barra;
     }
 
@@ -232,7 +219,7 @@ public class ModuloAnalisis : UserControl
         // Las columnas de la hoja MICRO & FYQ
         string[] columnas =
         {
-            "TIPO", "DESCRIPCIÓN", "LOTE", "CADUCIDAD", "ANÁLISIS TOTALES",
+            "TIPO", "DESCRIPCIÓN", "LOTE", "CADUCIDAD",
             "PARÁMETRO", "PARÁMETRO - DETALLE", "FECHA ANÁLISIS", "RESULTADO"
         };
         foreach (string nombre in columnas)
@@ -245,13 +232,12 @@ public class ModuloAnalisis : UserControl
         grid.Columns[2].FillWeight = 110;
         grid.Columns[3].MinimumWidth = 110;
         grid.Columns[3].FillWeight = 60;
-        grid.Columns[4].FillWeight = 130;
-        grid.Columns[5].MinimumWidth = 140;
-        grid.Columns[5].FillWeight = 80;
-        grid.Columns[6].FillWeight = 110;
-        grid.Columns[7].MinimumWidth = 130;
-        grid.Columns[7].FillWeight = 70;
-        grid.Columns[8].FillWeight = 150;
+        grid.Columns[4].MinimumWidth = 140;
+        grid.Columns[4].FillWeight = 80;
+        grid.Columns[5].FillWeight = 110;
+        grid.Columns[6].MinimumWidth = 130;
+        grid.Columns[6].FillWeight = 70;
+        grid.Columns[7].FillWeight = 150;
 
         grid.CellDoubleClick += (s, e) =>
         {
@@ -295,7 +281,6 @@ public class ModuloAnalisis : UserControl
                 a.Descripcion,
                 a.Lote ?? "",
                 Caducidad(a.Caducidad),
-                a.AnalisisTotales ?? "",
                 a.Parametro ?? "",
                 a.ParametroDetalle ?? "",
                 a.FechaAnalisis == null ? "Sin fecha" : Componentes.Fecha(a.FechaAnalisis),
@@ -330,7 +315,7 @@ public class ModuloAnalisis : UserControl
             if (fila.Tag is not Analisis a) continue;
 
             bool coincideTexto = texto == ""
-                || new[] { a.Descripcion, a.Lote, a.ParametroDetalle, a.Resultado, a.AnalisisTotales }
+                || new[] { a.Descripcion, a.Lote, a.ParametroDetalle, a.Resultado }
                     .Any(v => v != null && v.Contains(texto, StringComparison.OrdinalIgnoreCase));
             bool coincideTipo = tipo == null || a.Tipo == tipo;
             bool coincideParametro = parametro == null || a.Parametro == parametro;
@@ -359,7 +344,6 @@ public class ModuloAnalisis : UserControl
     {
         bool hay = Seleccionado() != null;
         btnAbrir.Enabled = hay;
-        btnDuplicar.Enabled = hay;
     }
 
     private void LimpiarFiltros()

@@ -25,7 +25,6 @@ public class FormAnalisis : Form
     private readonly TextBox txtDescripcion = new();
     private readonly TextBox txtLote = new();
     private readonly DateTimePicker dtpCaducidad = new();
-    private readonly TextBox txtTotales = new();
     private readonly ComboBox cmbParametro = new();
     private readonly ComboBox cmbDetalle = new();
     private readonly DateTimePicker dtpFecha = new();
@@ -86,11 +85,6 @@ public class FormAnalisis : Form
         dtpCaducidad.Value = this.analisis.Caducidad ?? new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
         dtpCaducidad.Checked = this.analisis.Caducidad != null;
         layout.Controls.Add(Fila(campos.Campo("Lote", txtLote), campos.Campo("Caducidad", dtpCaducidad)));
-
-        txtTotales.Width = Ancho;
-        txtTotales.MaxLength = AnalisisServicio.LargoTotales;
-        txtTotales.Text = this.analisis.AnalisisTotales ?? "";
-        layout.Controls.Add(campos.Campo("Análisis totales", txtTotales));
 
         // Parámetro de la lista; el detalle se elige de la lista o se escribe
         cmbParametro.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -319,7 +313,6 @@ public class FormAnalisis : Form
                 Descripcion = txtDescripcion.Text,
                 Lote = txtLote.Text,
                 Caducidad = dtpCaducidad.Checked ? dtpCaducidad.Value : null,
-                AnalisisTotales = txtTotales.Text,
                 Parametro = cmbParametro.SelectedItem as string,
                 ParametroDetalle = cmbDetalle.Text,
                 FechaAnalisis = dtpFecha.Checked ? dtpFecha.Value : null,
