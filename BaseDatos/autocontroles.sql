@@ -398,6 +398,59 @@ BEGIN
     WHERE maquina_id = @obr AND nombre IN (N'Materias primas', N'Filtros Awema', N'Filtro atemperadora - chocolate', N'Filtro atemperadora - relleno');
 END
 GO
+-- Obrador L4 (su hoja no tiene protocolo de alérgenos)
+IF NOT EXISTS (SELECT 1 FROM AUTO_MAQUINA WHERE nombre = N'Obrador L4')
+BEGIN
+    INSERT INTO AUTO_MAQUINA (nombre, registro, nombres, columnas, nota, mecanicos) VALUES (N'Obrador L4', N'RG.CTR.PRO.02',
+        N'Nombre', N'Inicio;Después del descanso;Final',
+        N'Inicio y Después del descanso: siempre. Final: cuando después de nuestro turno se pare la máquina. Teórica: la del parte de trabajo. Real: la que indica la máquina.', 0);
+    DECLARE @obr INT = SCOPE_IDENTITY();
+
+    INSERT INTO AUTO_PUNTO (maquina_id, apartado, grupo, nombre, tipo, una_vez, orden)
+    SELECT @obr, 1, p.grupo, p.nombre, p.tipo, p.una_vez, p.orden
+    FROM (VALUES
+        (N'MC0 Cuerpos extraños', N'Materias primas', N'OK', 0, 10),
+        (N'MC12 Integridad / roturas / faltas', N'Estado moldes', N'OK', 1, 20),
+        (N'MC12 Integridad / roturas / faltas', N'Estado placas / cubetas', N'OK', 1, 30),
+        (N'MC12 Integridad / roturas / faltas', N'Estado de cubos', N'OK', 1, 40),
+        (N'MC12 Integridad / roturas / faltas', N'Estado útiles manuales', N'OK', 1, 50),
+        (N'MC12 Integridad / roturas / faltas', N'Presencia precinto', N'OK', 1, 60),
+        (N'MC12 Integridad / roturas / faltas', N'Integridad resistencias túnel calientamoldes', N'OK', 1, 70),
+        (N'Estado de limpieza', N'Awema', N'OK', 1, 80),
+        (N'Estado de limpieza', N'Depósito chocolate', N'OK', 1, 90),
+        (N'Estado de limpieza', N'Línea', N'OK', 1, 100),
+        (N'MC6 Cuerpos extraños', N'Filtros Awema', N'OK', 0, 110),
+        (N'MC6 Cuerpos extraños', N'Filtro atemperadora - chocolate', N'OK', 0, 120),
+        (N'Parámetro de control', N'Nombre programa - Awema', N'TR', 0, 130),
+        (N'Parámetro de control', N'Choco Awema - temperatura °C', N'TR', 0, 140),
+        (N'Parámetro de control', N'Choco atemperadora - temperatura °C', N'TR', 0, 150),
+        (N'Parámetro de control', N'Frío - temperatura °C', N'TR3', 0, 160),
+        (N'Parámetro de control', N'Calientamoldes - temperatura °C', N'TR', 0, 170),
+        (N'Parámetro de control', N'Velocidad línea moldes/minuto', N'TR', 0, 180),
+        (N'Parámetro de control', N'Vibración correcta', N'OK', 0, 190),
+        (N'MC3 Formulación / trazabilidad', N'Cantidad choco - %', N'TR', 0, 200),
+        (N'MC3 Formulación / trazabilidad', N'Cantidad relleno - %', N'TR', 0, 210),
+        (N'MC3 Formulación / trazabilidad', N'Materias primas y lotes asignados', N'OK', 0, 220),
+        (N'Control del producto', N'Boquillas centradas', N'OK', 1, 230),
+        (N'Control del producto', N'Peso uniforme', N'OK', 1, 240),
+        (N'Control del producto', N'Sin rebaba', N'OK', 1, 250),
+        (N'Control del producto', N'Color y brillo', N'OK', 1, 260),
+        (N'Control del producto', N'Sabor estándar', N'OK', 1, 270),
+        (N'Control del producto', N'Textura estándar', N'OK', 1, 280),
+        (N'Intervención de mecánicos', N'Periodo (hora - hora)', N'TXT', 0, 290),
+        (N'Intervención de mecánicos', N'Producto protegido', N'OK', 0, 300),
+        (N'Intervención de mecánicos', N'Productos químicos', N'OK', 0, 310),
+        (N'Intervención de mecánicos', N'Herramientas', N'OK', 0, 320),
+        (N'Intervención de mecánicos', N'Piezas / elementos', N'OK', 0, 330),
+        (N'Intervención de mecánicos', N'Limpieza', N'OK', 0, 340)
+    ) AS p(grupo, nombre, tipo, una_vez, orden);
+
+    -- En la hoja salen en gris en "Después del descanso" (la 2ª columna): no se rellenan ahí
+    UPDATE AUTO_PUNTO SET sin_columnas = N'2'
+    WHERE maquina_id = @obr AND nombre IN (N'Materias primas', N'Filtros Awema', N'Filtro atemperadora - chocolate');
+END
+GO
+
 -- Permisos: "Autocontroles" (configurarlos en el escritorio) y "Tablet" (rellenarlos en la web, en las máquinas).
 -- La primera vez, "Autocontroles" se le pone a quien ya tiene Calidad; se quita en Gestión de Usuarios.
 IF NOT EXISTS (SELECT 1 FROM ROL WHERE nombre = N'Autocontroles')
