@@ -182,6 +182,27 @@ app.MapGet("/acciones/salir", async (HttpContext http, string? volver) =>
     return Results.Redirect("/acciones/entrar" + (volver == "/acciones" ? "" : "?volver=" + Uri.EscapeDataString(volver)));
 });
 
+// Fotos de una casilla de frágiles
+app.MapGet("/fragiles/foto/{id:int}", (int id, HttpContext http) =>
+{
+    if (!TrabajadorActual.HaEntrado(http.User) || !TrabajadorActual.VeControl(http.User, ControlMensual.Fragiles.NombreModulo))
+        return Results.Unauthorized();
+
+    var foto = new MantenimientoServicio(ControlMensual.Fragiles).ObtenerFoto(id);
+    if (foto == null)
+        return Results.NotFound("Esta foto ya no existe.");
+
+    string tipo = Path.GetExtension(foto.NombreArchivo).ToLowerInvariant() switch
+    {
+        ".png" => "image/png",
+        ".gif" => "image/gif",
+        ".bmp" => "image/bmp",
+        _ => "image/jpeg"
+    };
+    http.Response.Headers.CacheControl = "private, max-age=3600";
+    return Results.File(foto.Contenido, tipo);
+});
+
 // Fotos de la ficha, para verlas desde "Mis acciones". Solo las de fichas en las que tiene alguna acción.
 app.MapGet("/acciones/foto/{id:int}", (int id, HttpContext http) =>
 {

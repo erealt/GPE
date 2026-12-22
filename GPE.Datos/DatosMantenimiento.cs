@@ -25,7 +25,8 @@ public record MantResultado(
     string MarcadoPor,
     int? NoConformidadId = null,
     string? NumeroIncidencia = null,
-    string? Observacion = null);
+    string? Observacion = null,
+    int Fotos = 0);
 
 // Fila "Fecha:" de la hoja: el día de la inspección de ese mes
 public record MantInspeccion(DateTime Mes, DateTime Fecha, string CreadoPor);

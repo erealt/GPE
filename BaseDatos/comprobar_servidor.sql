@@ -22,6 +22,7 @@ FROM (VALUES
     -- Este se puede pasar siempre: pone los nombres que se hayan ido añadiendo
     (18, 'personas_nombre_completo',      CASE WHEN EXISTS (SELECT 1 FROM CALIDAD_LISTA WHERE lista = N'PERSONA' AND valor = N'Esteban' AND descripcion IS NOT NULL) THEN 1 ELSE 0 END),
     (19, 'pantallas_usuario',             CASE WHEN OBJECT_ID('USUARIO_PANTALLA_OCULTA') IS NOT NULL THEN 1 ELSE 0 END),
-    (20, 'numerar_acciones_mejora',       CASE WHEN NOT EXISTS (SELECT 1 FROM NO_CONFORMIDAD WHERE tipo_registro = 'MEJORA' AND numero IS NULL) THEN 1 ELSE 0 END)
+    (20, 'numerar_acciones_mejora',       CASE WHEN NOT EXISTS (SELECT 1 FROM NO_CONFORMIDAD WHERE tipo_registro = 'MEJORA' AND numero IS NULL) THEN 1 ELSE 0 END),
+    (21, 'fragiles_fotos',                CASE WHEN OBJECT_ID('FRAG_FOTO') IS NOT NULL THEN 1 ELSE 0 END)
 ) v(orden, script, hecho)
 ORDER BY v.orden;

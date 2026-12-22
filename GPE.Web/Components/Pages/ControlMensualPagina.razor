@@ -135,6 +135,14 @@ else
                     <textarea class="mant-observacion" rows="2" maxlength="@MantenimientoServicio.LargoObservacion"
                               placeholder="Observaciones (opcional)" disabled="@guardando"
                               value="@actual.Observacion" @onchange="e => GuardarObservacion(r, e.Value as string)"></textarea>
+                    <button class="secundario ancho mant-fotos" @onclick="() => fotosDe = fotosDe == r.Id ? null : r.Id">
+                        📷 @(actual.Fotos == 0 ? "Añadir foto" : $"Fotos ({actual.Fotos})")
+                    </button>
+                    @if (fotosDe == r.Id)
+                    {
+                        <FotosCasilla @key="(r.Id, mes)" Servicio="servicio" RequisitoId="r.Id" Mes="mes"
+                                      Usuario="usuario!" OnCambiado="() => Cargar()" />
+                    }
                 }
                 @if (actual?.NoConformidadId != null)
                 {
@@ -194,6 +202,7 @@ else
         zonaId = id;
         elemento = null;
     }
+    private int? fotosDe;            // fila con las fotos desplegadas
     private string? elemento;        // filtro de frágiles; null o "" = todos
     private Dictionary<int, MantResultado> resultados = new();   // del mes, por requisito
     private MantInspeccion? inspeccion;
@@ -293,6 +302,11 @@ else
         var actual = resultados.GetValueOrDefault(r.Id);
         filaError.Remove(r.Id);
         string? nuevo = actual?.Estado == estado ? null : estado;
+        if (nuevo == null && actual?.Fotos > 0)
+        {
+            filaError[r.Id] = MantenimientoServicio.MensajeConFotos;
+            return;
+        }
         if (nuevo == null && actual?.NoConformidadId != null)
         {
             filaError[r.Id] = "Tiene una incidencia registrada: se puede cambiar a correcto, pero no dejarla en blanco.";

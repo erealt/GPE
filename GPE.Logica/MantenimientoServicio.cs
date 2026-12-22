@@ -24,7 +24,7 @@ public class MantenimientoServicio
 
     public PlantillaMantenimiento ObtenerPlantilla() => repositorio.ObtenerPlantilla();
 
-    public MantenimientoAnio ObtenerAnio(int anio) => repositorio.ObtenerAnio(anio);
+    public MantenimientoAnio ObtenerAnio(int anio) => repositorio.ObtenerAnio(anio, Control.ConObservaciones);
 
     public static DateTime PrimerDia(DateTime dia) => new(dia.Year, dia.Month, 1);
 
@@ -64,6 +64,9 @@ public class MantenimientoServicio
             throw new ReglaNegocioException("Marca no válida: tiene que ser correcto o incorrecto.");
         if (estado != null && casillas.Any(c => PrimerDia(c.Mes) > PrimerDia(DateTime.Today)))
             throw new ReglaNegocioException("No se puede marcar un mes que todavía no ha llegado.");
+        if (estado == null && Control.ConObservaciones
+            && casillas.Any(c => repositorio.ObtenerFotos(c.RequisitoId, PrimerDia(c.Mes)).Count > 0))
+            throw new ReglaNegocioException(MensajeConFotos);
         if (casillas.Count > 0)
             repositorio.Marcar(casillas.Select(c => (c.RequisitoId, PrimerDia(c.Mes))).ToList(), estado, usuarioId, FechaPropuesta);
     }
@@ -98,6 +101,24 @@ public class MantenimientoServicio
             throw new ReglaNegocioException($"La observación no puede pasar de {LargoObservacion} caracteres.");
         if (!repositorio.GuardarObservacion(requisitoId, PrimerDia(mes), texto))
             throw new ReglaNegocioException("Marca primero correcto o incorrecto; después se puede escribir la observación.");
+    }
+
+    // Fotos de una casilla marcada (frágiles), esté correcta o incorrecta
+
+    public const string MensajeConFotos = "Tiene fotos: quítalas antes de dejarla en blanco.";
+
+    public List<AdjuntoInfo> ObtenerFotos(int requisitoId, DateTime mes) => repositorio.ObtenerFotos(requisitoId, PrimerDia(mes));
+
+    public ArchivoNuevo? ObtenerFoto(int fotoId) => repositorio.ObtenerFoto(fotoId);
+
+    public void GuardarFotos(int requisitoId, DateTime mes, IReadOnlyList<ArchivoNuevo> nuevas, IReadOnlyList<int> quitadas)
+    {
+        int usuarioId = Usuario();
+        foreach (var foto in nuevas)
+            if (NoConformidadServicio.ErrorFoto(foto.NombreArchivo, foto.Contenido.LongLength) is string error)
+                throw new ReglaNegocioException(error);
+        if (!repositorio.GuardarFotos(requisitoId, PrimerDia(mes), nuevas, quitadas, usuarioId))
+            throw new ReglaNegocioException("Marca primero correcto o incorrecto; después se pueden añadir fotos.");
     }
 
     public void Vincular(int requisitoId, DateTime mes, int noConformidadId)

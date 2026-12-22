@@ -3,7 +3,7 @@ using GPE.Logica;
 
 namespace GPE.Escritorio;
 
-// Panel de una casilla de frágiles: correcto o incorrecto y la observación (columna OBSERVACIONES de la hoja),
+// Panel de una casilla de frágiles: correcto o incorrecto, sus fotos y la observación (columna OBSERVACIONES de la hoja),
 // como el panel de la casilla de la rutina con su comentario. No guarda nada: el módulo lee lo elegido.
 public class PanelCasillaMensual : PanelEmergente
 {
@@ -11,10 +11,11 @@ public class PanelCasillaMensual : PanelEmergente
     public string? Estado { get; private set; }
     public bool Quitar { get; private set; }
     public bool PideIncidencia { get; private set; }
+    public bool PideFotos { get; private set; }
     public bool CambioObservacion { get; private set; }
     public string? Observacion { get; private set; }
 
-    public PanelCasillaMensual(string titulo, string? estadoActual, string? observacion, string? incidencia)
+    public PanelCasillaMensual(string titulo, string? estadoActual, string? observacion, int fotos, string? incidencia)
     {
         var pila = Rejilla();
         AnadirAncho(pila, Titulo(titulo));
@@ -63,6 +64,14 @@ public class PanelCasillaMensual : PanelEmergente
         guardar.Margin = new Padding(0, 4, 0, 0);
         guardar.Click += (s, e) => Close();
         AnadirAncho(pila, guardar);
+
+        // Como la observación, solo en una casilla marcada
+        var btnFotos = Tema.BotonSecundario(fotos == 0 ? "Añadir fotos" : $"Fotos ({fotos})", AnchoDoble);
+        btnFotos.Height = 44;
+        btnFotos.Margin = new Padding(0, 4, 0, 0);
+        btnFotos.Enabled = estadoActual != null;
+        btnFotos.Click += (s, e) => { PideFotos = true; Close(); };
+        AnadirAncho(pila, btnFotos);
 
         if (incidencia != null)
         {

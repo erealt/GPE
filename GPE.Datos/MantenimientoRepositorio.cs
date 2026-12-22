@@ -40,16 +40,18 @@ public class MantenimientoRepositorio
         return new PlantillaMantenimiento(zonas, requisitos);
     }
 
-    public MantenimientoAnio ObtenerAnio(int anio)
+    public MantenimientoAnio ObtenerAnio(int anio, bool conFotos = false)
     {
         var desde = new DateTime(anio, 1, 1);
         var hasta = desde.AddYears(1);
         var resultados = new List<MantResultado>();
         var inspecciones = new List<MantInspeccion>();
 
+        string fotos = conFotos ? $"(SELECT COUNT(*) FROM {p}_FOTO f WHERE f.resultado_id = r.id)" : "0";
+
         using var conexion = Conexion.Abrir();
         using (var comando = new SqlCommand($@"
-            SELECT r.requisito_id, r.mes, r.estado, u.nombre, r.no_conformidad_id, nc.numero, r.observacion
+            SELECT r.requisito_id, r.mes, r.estado, u.nombre, r.no_conformidad_id, nc.numero, r.observacion, {fotos}
             FROM {p}_RESULTADO r
             JOIN USUARIO u ON u.id = r.creado_por
             LEFT JOIN NO_CONFORMIDAD nc ON nc.id = r.no_conformidad_id
@@ -61,7 +63,7 @@ public class MantenimientoRepositorio
             while (lector.Read())
                 resultados.Add(new MantResultado(lector.GetInt32(0), lector.GetDateTime(1), lector.GetString(2),
                     lector.GetString(3), lector.IsDBNull(4) ? null : lector.GetInt32(4),
-                    lector.IsDBNull(5) ? null : lector.GetString(5), lector.IsDBNull(6) ? null : lector.GetString(6)));
+                    lector.IsDBNull(5) ? null : lector.GetString(5), lector.IsDBNull(6) ? null : lector.GetString(6), lector.GetInt32(7)));
         }
 
         using (var comando = new SqlCommand($@"
@@ -175,5 +177,80 @@ public class MantenimientoRepositorio
         comando.Parameters.AddWithValue("@requisito", requisitoId);
         comando.Parameters.AddWithValue("@mes", mes.Date);
         return comando.ExecuteNonQuery() > 0;
+    }
+
+    // Fotos de una casilla ({p}_FOTO, solo frágiles)
+
+    public List<AdjuntoInfo> ObtenerFotos(int requisitoId, DateTime mes)
+    {
+        var fotos = new List<AdjuntoInfo>();
+        using var conexion = Conexion.Abrir();
+        using var comando = new SqlCommand($@"
+            SELECT f.id, f.nombre_archivo, f.tamano_bytes, f.subido_en, u.nombre
+            FROM {p}_FOTO f
+            JOIN {p}_RESULTADO r ON r.id = f.resultado_id
+            JOIN USUARIO u ON u.id = f.usuario_id
+            WHERE r.requisito_id = @requisito AND r.mes = @mes
+            ORDER BY f.subido_en, f.id;", conexion);
+        comando.Parameters.AddWithValue("@requisito", requisitoId);
+        comando.Parameters.AddWithValue("@mes", mes.Date);
+        using var lector = comando.ExecuteReader();
+        while (lector.Read())
+            fotos.Add(new AdjuntoInfo(lector.GetInt32(0), lector.GetString(1), lector.GetInt32(2),
+                lector.GetDateTime(3), lector.GetString(4)));
+        return fotos;
+    }
+
+    // null si la foto ya no está
+    public ArchivoNuevo? ObtenerFoto(int fotoId)
+    {
+        using var conexion = Conexion.Abrir();
+        using var comando = new SqlCommand($"SELECT nombre_archivo, contenido FROM {p}_FOTO WHERE id = @id;", conexion);
+        comando.Parameters.AddWithValue("@id", fotoId);
+        using var lector = comando.ExecuteReader();
+        return lector.Read() ? new ArchivoNuevo(lector.GetString(0), (byte[])lector[1]) : null;
+    }
+
+    // Añade y quita fotos de una casilla, todo o nada. false si la casilla ya no está marcada.
+    public bool GuardarFotos(int requisitoId, DateTime mes, IReadOnlyList<ArchivoNuevo> nuevas,
+        IReadOnlyList<int> quitadas, int usuarioId)
+    {
+        using var conexion = Conexion.Abrir();
+        using var transaccion = conexion.BeginTransaction();
+
+        int resultadoId;
+        using (var comando = new SqlCommand(
+            $"SELECT id FROM {p}_RESULTADO WITH (UPDLOCK, HOLDLOCK) WHERE requisito_id = @requisito AND mes = @mes;",
+            conexion, transaccion))
+        {
+            comando.Parameters.AddWithValue("@requisito", requisitoId);
+            comando.Parameters.AddWithValue("@mes", mes.Date);
+            if (comando.ExecuteScalar() is not int id) return false;
+            resultadoId = id;
+        }
+
+        foreach (int fotoId in quitadas)
+        {
+            using var borrar = new SqlCommand(
+                $"DELETE FROM {p}_FOTO WHERE id = @id AND resultado_id = @resultado;", conexion, transaccion);
+            borrar.Parameters.AddWithValue("@id", fotoId);
+            borrar.Parameters.AddWithValue("@resultado", resultadoId);
+            borrar.ExecuteNonQuery();
+        }
+
+        foreach (var foto in nuevas)
+        {
+            using var insertar = new SqlCommand($@"
+                INSERT INTO {p}_FOTO (resultado_id, nombre_archivo, tamano_bytes, contenido, usuario_id)
+                VALUES (@resultado, @nombre, @tamano, @contenido, @usuario);", conexion, transaccion);
+            insertar.Parameters.AddWithValue("@resultado", resultadoId);
+            insertar.Parameters.AddWithValue("@nombre", foto.NombreArchivo);
+            insertar.Parameters.AddWithValue("@tamano", foto.Contenido.Length);
+            insertar.Parameters.Add("@contenido", System.Data.SqlDbType.VarBinary, -1).Value = foto.Contenido;
+            insertar.Parameters.AddWithValue("@usuario", usuarioId);
+            insertar.ExecuteNonQuery();
+        }
+        transaccion.Commit();
+        return true;
     }
 }

@@ -237,7 +237,7 @@ public class ModuloMantenimiento : UserControl
     {
         var leyenda = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 7, 12, 0) };
         string como = "Pulsa una casilla y elige; se guarda en el momento."
-            + (control.ConObservaciones ? " Esquina morada: tiene observaciones." : "");
+            + (control.ConObservaciones ? " Esquina morada: tiene observaciones. Cuadrado gris: tiene fotos." : "");
         foreach (string estado in MantenimientoServicio.Estados)
         {
             var (fondo, texto) = Tema.ColorEstadoCasilla(estado);
@@ -505,6 +505,12 @@ public class ModuloMantenimiento : UserControl
             using var esquina = new SolidBrush(Tema.Acento);
             g.FillPolygon(esquina, new[] { new Point(r.Right - 10, r.Top), new Point(r.Right - 1, r.Top), new Point(r.Right - 1, r.Top + 9) });
         }
+        // Cuadrado gris si tiene fotos
+        if (resultado?.Fotos > 0)
+        {
+            using var foto = new SolidBrush(Tema.Suave);
+            g.FillRectangle(foto, r.Left + 4, r.Bottom - 11, 8, 6);
+        }
         // Punto azul si se abrió una incidencia desde la casilla, como en la rutina
         if (resultado?.NoConformidadId != null)
         {
@@ -566,6 +572,8 @@ public class ModuloMantenimiento : UserControl
                 texto += $"\nIncidencia {resultado.NumeroIncidencia ?? "abierta"} (pulsa la casilla para verla)";
             if (resultado.Observacion != null)
                 texto += $"\nObservaciones: {resultado.Observacion}";
+            if (resultado.Fotos > 0)
+                texto += $"\nFotos: {resultado.Fotos}";
             return texto;
         }
         return HaLlegado(mes) ? $"{titulo}: sin marcar" : $"{titulo}: todavía no ha llegado";
@@ -624,7 +632,7 @@ public class ModuloMantenimiento : UserControl
         string? incidencia = resultado?.NoConformidadId != null ? $"Ver incidencia {resultado.NumeroIncidencia}"
             : resultado?.Estado == EstadoCasilla.NoCorrecto ? "Abrir incidencia…" : null;
         var panel = new PanelCasillaMensual($"{Etiqueta(requisito)} · {mes.ToString("MMMM yyyy", Componentes.Es)}",
-            resultado?.Estado, resultado?.Observacion, incidencia);
+            resultado?.Estado, resultado?.Observacion, resultado?.Fotos ?? 0, incidencia);
         var celda = grid.GetCellDisplayRectangle(columna, fila, false);
         panel.Abrir(this, grid.PointToScreen(new Point(celda.Left, celda.Bottom)), () =>
         {
@@ -635,13 +643,26 @@ public class ModuloMantenimiento : UserControl
             }
             if (panel.Estado != null && !Marcar(new[] { (requisito.Id, mes) }, panel.Estado)) return;
             if (panel.CambioObservacion) GuardarObservacion(requisito, mes, panel.Observacion);
-            if (panel.PideIncidencia)
+            if (panel.PideFotos)
+            {
+                // Se abre cuando el panel ya se ha cerrado del todo
+                BeginInvoke(() => VerFotos(requisito, mes));
+            }
+            else if (panel.PideIncidencia)
             {
                 // Se abre cuando el panel ya se ha cerrado del todo
                 if (resultado?.NoConformidadId is int ncId) BeginInvoke(() => VerIncidencia(ncId));
                 else BeginInvoke(() => AbrirIncidencia(requisito, mes));
             }
         });
+    }
+
+    private void VerFotos(MantRequisito requisito, DateTime mes)
+    {
+        using (var ventana = new FormFotosCasilla(servicio, requisito.Id, mes,
+            $"{Etiqueta(requisito)} · {mes.ToString("MMMM yyyy", Componentes.Es)}"))
+            ventana.ShowDialog(this);
+        Cargar(recargarPlantilla: false);
     }
 
     private void GuardarObservacion(MantRequisito requisito, DateTime mes, string? texto)
@@ -709,6 +730,18 @@ public class ModuloMantenimiento : UserControl
                 return false;
             }
             cambian = cambian.Where(c => resultados.GetValueOrDefault(c)?.NoConformidadId == null).ToList();
+            if (cambian.Count == 0) return false;
+        }
+
+        // Tampoco las que tienen fotos: se perderían
+        if (estado == null && cambian.Any(c => resultados.GetValueOrDefault(c)?.Fotos > 0))
+        {
+            if (cambian.Count == 1)
+            {
+                Mensajes.Aviso(this, "Casilla con fotos", MantenimientoServicio.MensajeConFotos);
+                return false;
+            }
+            cambian = cambian.Where(c => (resultados.GetValueOrDefault(c)?.Fotos ?? 0) == 0).ToList();
             if (cambian.Count == 0) return false;
         }
 

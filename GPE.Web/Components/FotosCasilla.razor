@@ -1,0 +1,84 @@
+@* Fotos de una casilla de frágiles en la web: se guardan al momento, como las de una devolución.
+   "Hacer foto" abre la cámara del móvil; "Elegir" la galería. *@
+
+@foreach (var f in fotos)
+{
+    <div class="foto-subida">
+        <a href="fragiles/foto/@f.Id" target="_blank">📷 @f.NombreArchivo</a>
+        @if (quitando == f.Id)
+        {
+            <span class="confirmar-quitar">
+                <button class="secundario" disabled="@ocupado" @onclick="() => quitando = null">No</button>
+                <button class="principal" disabled="@ocupado" @onclick="() => Guardar(new(), new() { f.Id })">Quitar</button>
+            </span>
+        }
+        else
+        {
+            <button class="quitar" title="Quitar" disabled="@ocupado" @onclick="() => quitando = f.Id">✕</button>
+        }
+    </div>
+}
+
+<BotonesFoto Tipo="@TipoAdjunto.Foto" LadoMaximo="1920" Ocupado="ocupado" OnElegidos="nuevas => Guardar(nuevas, new())" />
+@if (error != null)
+{
+    <p class="error-campo">@error</p>
+}
+@if (ocupado)
+{
+    <p class="suave pequeno">Guardando...</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public MantenimientoServicio Servicio { get; set; } = default!;
+    [Parameter, EditorRequired] public int RequisitoId { get; set; }
+    [Parameter, EditorRequired] public DateTime Mes { get; set; }
+    [Parameter, EditorRequired] public Usuario Usuario { get; set; } = default!;
+    [Parameter] public EventCallback OnCambiado { get; set; }
+
+    private List<AdjuntoInfo> fotos = new();
+    private int? quitando;
+    private bool ocupado;
+    private string? error;
+
+    protected override void OnInitialized() => Cargar();
+
+    private void Cargar()
+    {
+        try
+        {
+            fotos = Servicio.ObtenerFotos(RequisitoId, Mes);
+        }
+        catch (DbException ex)
+        {
+            error = "No se han podido cargar las fotos. " + ex.Message;
+        }
+    }
+
+    private async Task Guardar(List<ArchivoNuevo> nuevas, List<int> quitadas)
+    {
+        error = null;
+        ocupado = true;
+        await Task.Yield();
+        try
+        {
+            using (Sesion.Como(Usuario))
+                Servicio.GuardarFotos(RequisitoId, Mes, nuevas, quitadas);
+            quitando = null;
+            Cargar();
+            await OnCambiado.InvokeAsync();
+        }
+        catch (ReglaNegocioException ex)
+        {
+            error = ex.Message;
+        }
+        catch (DbException ex)
+        {
+            error = "No se ha guardado. Comprueba la conexión y prueba otra vez. " + ex.Message;
+        }
+        finally
+        {
+            ocupado = false;
+        }
+    }
+}

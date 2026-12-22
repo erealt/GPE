@@ -685,6 +685,9 @@ label.boton-foto.secundario { color: var(--texto); border-color: var(--borde); }
 .prioridades .estado { height: 44px; border: 2px solid var(--borde); background: white; color: var(--texto); font-size: 15px; }
 .prioridades .estado.marcado.prioridad { border-color: var(--prioridad); background: var(--prioridad); color: var(--prioridad-texto); }
 .mant-observacion { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; resize: vertical; font: inherit; }
+.mant-fotos { margin-top: 8px; }
+.mant-requisito .foto-subida { margin: 8px 0 0; }
+.mant-requisito .botones-foto { margin-top: 8px; }
 .mant-elemento select { display: block; width: 100%; margin-top: 4px; }
 .mant-cuenta { white-space: nowrap; margin-left: 6px; font-size: 12px; font-weight: 600; opacity: .7; }
 .mant-lista { display: flex; flex-direction: column; gap: 10px; }

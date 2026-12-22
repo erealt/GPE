@@ -5,7 +5,7 @@ namespace GPE.Logica;
 //   Prefijo: el de sus tablas (MANT_ZONA, FRAG_ZONA...).
 //   Clave: va en la clave del borrador de incidencia de la web ("1|mant|2026-12|5"); Ruta: la página de la web.
 //   ColumnaFilas / ColumnaGrupo: cabeceras de la hoja; ColumnaGrupo es null si las filas no van agrupadas.
-//   ConObservaciones: cada casilla puede llevar un texto (columna OBSERVACIONES de frágiles).
+//   ConObservaciones: cada casilla puede llevar un texto (columna OBSERVACIONES de frágiles) y fotos (FRAG_FOTO).
 public sealed record ControlMensual(
     string Prefijo,
     string Codigo,

@@ -25,6 +25,8 @@
     [Parameter, EditorRequired] public string Tipo { get; set; } = TipoAdjunto.Foto;
     [Parameter] public bool Ocupado { get; set; }
     [Parameter] public EventCallback<List<ArchivoNuevo>> OnElegidos { get; set; }
+    // Si se pasa, las fotos se reducen en el móvil a este lado máximo (en JPG) antes de mandarlas
+    [Parameter] public int LadoMaximo { get; set; }
 
     private bool leyendo;
     private string? error;
@@ -41,6 +43,11 @@
         {
             foreach (var archivo in e.GetMultipleFiles(20))
             {
+                if (LadoMaximo > 0 && await Reducir(archivo) is ArchivoNuevo reducida)
+                {
+                    leidos.Add(reducida);
+                    continue;
+                }
                 if (DevolucionServicio.ErrorArchivo(Tipo, archivo.Name, archivo.Size) is string mal)
                 {
                     error = mal;
@@ -63,5 +70,23 @@
 
         if (leidos.Count > 0)
             await OnElegidos.InvokeAsync(leidos);
+    }
+
+    // null si el móvil no puede reducirla: entonces va tal cual
+    private async Task<ArchivoNuevo?> Reducir(IBrowserFile archivo)
+    {
+        try
+        {
+            var reducida = await archivo.RequestImageFileAsync("image/jpeg", LadoMaximo, LadoMaximo);
+            using var memoria = new MemoryStream();
+            await reducida.OpenReadStream(DevolucionServicio.TamanoMaximoAdjunto).CopyToAsync(memoria);
+            return memoria.Length > 0
+                ? new ArchivoNuevo(Path.ChangeExtension(archivo.Name, ".jpg"), memoria.ToArray())
+                : null;
+        }
+        catch (Exception ex) when (ex is Microsoft.JSInterop.JSException or IOException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 }

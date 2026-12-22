@@ -6,6 +6,7 @@ namespace GPE.Escritorio;
 
 // Fotos de la ficha de calidad. A diferencia de las devoluciones, no se guardan al momento:
 // se guardan con "Guardar" junto con el resto de la ficha (y así también vale para un registro nuevo).
+// También las usa una casilla de frágiles (FormFotosCasilla), que las lee de su tabla.
 // "Añadir fotos" abre Google Fotos para elegirlas (GoogleFotos.cs) si está configurado; si no, la carpeta de
 // la cámara de OneDrive. "Del ordenador" elige archivos del disco, empezando en esa carpeta de OneDrive.
 public class ControlFotosNc : UserControl
@@ -24,6 +25,8 @@ public class ControlFotosNc : UserControl
     private readonly Button btnVer = Tema.BotonSecundario("Ver", 90);
     private readonly Button btnQuitar = Tema.BotonSecundario("Quitar", 90);
     private bool soloLectura;
+    private readonly Func<int, byte[]> leerContenido;
+    private readonly string alGuardar;
 
     public event EventHandler? Cambiado;
 
@@ -47,8 +50,11 @@ public class ControlFotosNc : UserControl
         }
     }
 
-    public ControlFotosNc()
+    // contenido: de dónde se lee una foto guardada (por defecto, las de la ficha de calidad)
+    public ControlFotosNc(Func<int, byte[]>? contenido = null, string alGuardar = "la ficha")
     {
+        leerContenido = contenido ?? servicio.ObtenerContenidoFoto;
+        this.alGuardar = alGuardar;
         Height = 250;
         Dock = DockStyle.Top;
         BackColor = Color.White;
@@ -85,9 +91,9 @@ public class ControlFotosNc : UserControl
         lblAyuda.ForeColor = Tema.Suave;
         lblAyuda.Font = Tema.FuentePequena;
         lblAyuda.Text = conGoogleFotos
-            ? "\"Añadir fotos\" abre Google Fotos para elegirlas. También se pueden arrastrar aquí. Se guardan al guardar la ficha."
+            ? "\"Añadir fotos\" abre Google Fotos para elegirlas. También se pueden arrastrar aquí. Se guardan al guardar " + alGuardar + "."
             : "Las fotos del móvil llegan solas a OneDrive. Pulsa \"Añadir fotos\" o arrástralas aquí. " +
-              "Se guardan al guardar la ficha.";
+              "Se guardan al guardar " + alGuardar + ".";
 
         var botones = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 50, Padding = new Padding(0, 10, 0, 0) };
         btnOrdenador.Visible = conGoogleFotos;
@@ -115,14 +121,16 @@ public class ControlFotosNc : UserControl
     }
 
     // Las fotos ya guardadas del registro (nada si es nuevo)
-    public void Cargar(int noConformidadId)
+    public void Cargar(int noConformidadId) =>
+        Cargar(noConformidadId == 0 ? () => new() : () => servicio.ObtenerFotos(noConformidadId));
+
+    public void Cargar(Func<List<AdjuntoInfo>> guardadas)
     {
         lista.Items.Clear();
         quitadas.Clear();
-        if (noConformidadId == 0) return;
         try
         {
-            foreach (var foto in servicio.ObtenerFotos(noConformidadId))
+            foreach (var foto in guardadas())
                 Poner(new Foto(foto.Id, foto.NombreArchivo, foto.TamanoBytes, foto.Usuario,
                     foto.SubidoEn.ToString("dd/MM/yyyy HH:mm", Componentes.Es), null));
         }
@@ -218,7 +226,7 @@ public class ControlFotosNc : UserControl
         var infos = fotos.Select((f, i) => new AdjuntoInfo(f.Ruta == null ? f.Id : -(i + 1), f.Nombre, f.Tamano,
             DateTime.Now, f.Usuario)).ToList();
         byte[] Contenido(int id) => id > 0
-            ? servicio.ObtenerContenidoFoto(id)
+            ? leerContenido(id)
             : File.ReadAllBytes(fotos[-id - 1].Ruta!);
 
         try
@@ -235,7 +243,7 @@ public class ControlFotosNc : UserControl
     private void Quitar()
     {
         if (Seleccionada() is not Foto foto) return;
-        if (!Mensajes.Confirmar(this, "Quitar foto", $"¿Quitar \"{foto.Nombre}\"? Se quitará al guardar la ficha."))
+        if (!Mensajes.Confirmar(this, "Quitar foto", $"¿Quitar \"{foto.Nombre}\"? Se quitará al guardar {alGuardar}."))
             return;
 
         if (foto.Id > 0) quitadas.Add(foto.Id);
