@@ -279,6 +279,8 @@ BEGIN
     SELECT @obr, 1, p.grupo, p.nombre, p.tipo, p.una_vez, p.orden
     FROM (VALUES
         (N'MC10 Protocolo alérgenos', N'¿Aplicamos protocolo de alérgenos?', N'SN', 1, 10),
+        (N'MC10 Protocolo alérgenos', N'Cacahuete (huevos relleno cacahuete)', N'SN', 1, 11),
+        (N'MC10 Protocolo alérgenos', N'Gluten (figuras relleno galleta)', N'SN', 1, 12),
         (N'MC0 Cuerpos extraños', N'Materias primas', N'OK', 0, 20),
         (N'MC12 Integridad / roturas / faltas', N'Estado moldes', N'OK', 1, 30),
         (N'MC12 Integridad / roturas / faltas', N'Estado placas / cubetas', N'OK', 1, 40),
@@ -331,7 +333,71 @@ BEGIN
     WHERE maquina_id = @obr AND nombre IN (N'Materias primas', N'Filtro Solich', N'Filtros Awema', N'Filtros relleno');
 END
 GO
+-- Obrador L2
+IF NOT EXISTS (SELECT 1 FROM AUTO_MAQUINA WHERE nombre = N'Obrador L2')
+BEGIN
+    INSERT INTO AUTO_MAQUINA (nombre, registro, nombres, columnas, nota, mecanicos) VALUES (N'Obrador L2', N'RG.CTR.PRO.02',
+        N'Nombre', N'Inicio;Después del descanso;Final',
+        N'Inicio y Después del descanso: siempre. Final: cuando después de nuestro turno se pare la máquina. Teórica: la del parte de trabajo. Real: la que indica la máquina.', 0);
+    DECLARE @obr INT = SCOPE_IDENTITY();
 
+    INSERT INTO AUTO_PUNTO (maquina_id, apartado, grupo, nombre, tipo, una_vez, orden)
+    SELECT @obr, 1, p.grupo, p.nombre, p.tipo, p.una_vez, p.orden
+    FROM (VALUES
+        (N'MC10 Protocolo alérgenos', N'¿Aplicamos protocolo de alérgenos?', N'SN', 1, 10),
+        (N'MC10 Protocolo alérgenos', N'Huevo: en bombones de turrón', N'SN', 1, 11),
+        (N'MC10 Protocolo alérgenos', N'Cacahuete: en Minicups', N'SN', 1, 12),
+        (N'MC10 Protocolo alérgenos',N'Gluten: en figuras relleno galleta',N'SN',1,13),
+        (N'MC0 Cuerpos extraños', N'Materias primas', N'OK', 0, 20),
+        (N'MC12 Integridad / roturas / faltas', N'Estado moldes', N'OK', 1, 30),
+        (N'MC12 Integridad / roturas / faltas', N'Estado placas / cubetas', N'OK', 1, 40),
+        (N'MC12 Integridad / roturas / faltas', N'Estado de cubos', N'OK', 1, 50),
+        (N'MC12 Integridad / roturas / faltas', N'Estado útiles manuales', N'OK', 1, 60),
+        (N'MC12 Integridad / roturas / faltas', N'Herramientas (Armario Awema)', N'OK', 1, 70),
+        (N'MC12 Integridad / roturas / faltas', N'Presencia precinto', N'OK', 1, 80),
+        (N'Estado de limpieza', N'Awema', N'OK', 1, 90),
+        (N'Estado de limpieza', N'Depósito ATP relleno', N'OK', 1, 100),
+        (N'Estado de limpieza', N'Depósito fondant', N'OK', 1, 110),
+        (N'Estado de limpieza', N'Depósito ATP chocolate', N'OK', 1, 120),
+        (N'Estado de limpieza', N'Línea', N'OK', 1, 130),
+        (N'MC6 Cuerpos extraños', N'Filtros Awema', N'OK', 0, 140),
+        (N'MC6 Cuerpos extraños', N'Filtro atemperadora - chocolate', N'OK', 0, 150),
+        (N'MC6 Cuerpos extraños', N'Filtro atemperadora - relleno', N'OK', 0, 160),
+        (N'Parámetro de control', N'Nombre programa - Awema', N'TR', 0, 170),
+        (N'Parámetro de control', N'Choco Delver - temperatura °C', N'TR', 0, 180),
+        (N'Parámetro de control', N'Choco Awema - temperatura °C', N'TR', 0, 190),
+        (N'Parámetro de control', N'Relleno atemperadora - temperatura °C', N'TR', 0, 200),
+        (N'Parámetro de control', N'Relleno Awema - temperatura °C', N'TR', 0, 210),
+        (N'Parámetro de control', N'Frío - temperatura °C', N'TR3', 0, 220),
+        (N'Parámetro de control', N'Calientamoldes - temperatura °C', N'TR', 0, 230),
+        (N'Parámetro de control', N'Velocidad línea moldes/minuto', N'TR', 0, 240),
+        (N'Parámetro de control', N'Vibración correcta', N'OK', 0, 250),
+        (N'MC3 Formulación / trazabilidad', N'Cantidad choco - %', N'TR', 0, 260),
+        (N'MC3 Formulación / trazabilidad', N'Cantidad relleno - %', N'TR', 0, 270),
+        (N'MC3 Formulación / trazabilidad', N'Materias primas y lotes asignados', N'OK', 0, 280),
+        (N'Control del producto', N'Boquillas centradas', N'OK', 1, 290),
+        (N'Control del producto', N'Peso uniforme', N'OK', 1, 300),
+        (N'Control del producto', N'Distribución capas', N'OK', 1, 310),
+        (N'Control del producto', N'Sin rebaba', N'OK', 1, 320),
+        (N'Control del producto', N'Color y brillo', N'OK', 1, 340),
+        (N'Control del producto', N'Sabor estándar', N'OK', 1, 350),
+        (N'Control del producto', N'Textura estándar', N'OK', 1, 360),
+        (N'Intervención de mecánicos', N'Periodo (hora - hora)', N'TXT', 0, 370),
+        (N'Intervención de mecánicos', N'Producto protegido', N'OK', 0, 380),
+        (N'Intervención de mecánicos', N'Productos químicos', N'OK', 0,390 ),
+        (N'Intervención de mecánicos', N'Herramientas', N'OK', 0, 400),
+        (N'Intervención de mecánicos', N'Piezas / elementos', N'OK', 0, 410),
+        (N'Intervención de mecánicos', N'Limpieza', N'OK', 0, 420)
+    ) AS p(grupo, nombre, tipo, una_vez, orden);
+
+    UPDATE AUTO_PUNTO SET aviso_si = N'SI', aviso = N'Cumplimentar el registro de medidas especiales. Huevo: en bombones de turrón. Cacahuete: en Minicups. Gluten: en figuras relleno galleta.'
+    WHERE maquina_id = @obr AND nombre = N'¿Aplicamos protocolo de alérgenos?';
+
+    -- En la hoja salen en gris en "Después del descanso" (la 2ª columna): no se rellenan ahí
+    UPDATE AUTO_PUNTO SET sin_columnas = N'2'
+    WHERE maquina_id = @obr AND nombre IN (N'Materias primas', N'Filtros Awema', N'Filtro atemperadora - chocolate', N'Filtro atemperadora - relleno');
+END
+GO
 -- Permisos: "Autocontroles" (configurarlos en el escritorio) y "Tablet" (rellenarlos en la web, en las máquinas).
 -- La primera vez, "Autocontroles" se le pone a quien ya tiene Calidad; se quita en Gestión de Usuarios.
 IF NOT EXISTS (SELECT 1 FROM ROL WHERE nombre = N'Autocontroles')
