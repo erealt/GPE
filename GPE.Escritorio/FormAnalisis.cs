@@ -242,6 +242,9 @@ public partial class FormAnalisis : Form
         var palabras = escrito.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var visibles = textos.Where(t => palabras.All(p => comparar.IndexOf(t, p, opciones) >= 0)).ToArray();
 
+        // Sin resultados se cierra antes de vaciarla: vaciarla abierta deja elegido el primero, que ya no existe, y falla
+        if (visibles.Length == 0) cmbProducto.DroppedDown = false;
+
         cmbProducto.BeginUpdate();
         cmbProducto.Items.Clear();
         cmbProducto.Items.AddRange(visibles);
