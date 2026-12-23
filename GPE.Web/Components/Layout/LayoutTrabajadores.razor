@@ -22,12 +22,16 @@
                 <div class="menu-usuario">
                     <span class="suave">@TrabajadorActual.Nombre(context.User)</span>
                     @* Recarga entera: salir no es una página de Blazor *@
-                    <button class="secundario" @onclick='() => Navegacion.NavigateTo("acciones/salir" + (Seccion is "control" or "agua" or "mantenimiento" or "fragiles" or "pendientes" or "almacen" or "autocontroles" ? "?volver=%2F" + Seccion : ""), forceLoad: true)'>Salir</button>
+                    <button class="secundario" @onclick='() => Navegacion.NavigateTo("acciones/salir" + (Seccion is "control" or "agua" or "mantenimiento" or "fragiles" or "pendientes" or "almacen" or "autocontroles" or "tareas" ? "?volver=%2F" + Seccion : ""), forceLoad: true)'>Salir</button>
                 </div>
 
                 @if (TrabajadorActual.VeAcciones(context.User))
                 {
                     <a class="@Activo("acciones")" href="acciones" @onclick="CerrarEnMovil">Mis acciones</a>
+                }
+                @if (TrabajadorActual.VeTareas(context.User))
+                {
+                    <a class="@Activo("tareas")" href="tareas" @onclick="CerrarEnMovil">Tareas</a>
                 }
                 @if (TrabajadorActual.VeAutocontroles(context.User))
                 {
@@ -86,7 +90,7 @@
 @code {
     private bool menuAlternado;
 
-    // "acciones", "control", "agua", "mantenimiento", "fragiles", "pendientes", "almacen" o "deca" según la página (la de entrar con ?volver=/control cuenta como control)
+    // "acciones", "control", "agua", "mantenimiento", "fragiles", "pendientes", "almacen", "tareas" o "deca" según la página (la de entrar con ?volver=/control cuenta como control)
     private string Seccion
     {
         get
@@ -106,6 +110,8 @@
                 return "autocontroles";
             if (ruta.StartsWith("almacen") || ruta.Contains("volver=%2Falmacen", StringComparison.OrdinalIgnoreCase))
                 return "almacen";
+            if (ruta.StartsWith("tareas") || ruta.Contains("volver=%2Ftareas", StringComparison.OrdinalIgnoreCase))
+                return "tareas";
             if (ruta.StartsWith("acciones"))
                 return "acciones";
             return "deca";
@@ -123,6 +129,7 @@
         "pendientes" => "Acciones pendientes",
         "acciones" => "Mis acciones",
         "almacen" => "Almacén",
+        "tareas" => "Tareas",
         "autocontroles" => "Autocontroles",
         _ => "DeCA"
     };
@@ -131,7 +138,7 @@
     private string Ancho => Seccion switch
     {
         "control" => "ancha",
-        "acciones" or "pendientes" or "almacen" or "autocontroles" => "estrecha",
+        "acciones" or "pendientes" or "almacen" or "autocontroles" or "tareas" => "estrecha",
         _ => ""
     };
 

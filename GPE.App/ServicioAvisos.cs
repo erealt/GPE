@@ -20,9 +20,11 @@ public class ServicioAvisos : Service
     private const string CanalServicio = "servicio";
     private const string CanalAcciones = "acciones";
     private const string CanalHechas = "hechas";
+    private const string CanalTareas = "tareas";
     private const string EtiquetaHechas = "hecha";   // las de acciones hechas van con esta etiqueta y el id del aviso
     private const int IdFija = 1;
     private const int IdAcciones = 1000;   // la notificación de cada acción es IdAcciones + su id
+    private const int IdTareas = 1000000;   // y la de cada tarea de mecánicos, IdTareas + su id
     private static readonly TimeSpan CadaCuanto = TimeSpan.FromSeconds(30);
     private static readonly long[] Vibracion = { 0, 500, 250, 500 };
     public static readonly Android.Graphics.Color ColorGpe = Android.Graphics.Color.ParseColor("#5900F6");
@@ -53,7 +55,7 @@ public class ServicioAvisos : Service
             .SetSmallIcon(Resource.Drawable.ic_aviso)
             .SetColor(ColorGpe)
             .SetContentTitle("GPE")
-            .SetContentText("Atento a los avisos de acciones")
+            .SetContentText("Atento a los avisos")
             .SetOngoing(true)
             .SetContentIntent(AbrirApp(null, 0))
             .Build()!;
@@ -129,6 +131,12 @@ public class ServicioAvisos : Service
             (id, titulo, texto) => Notificar(gestor, CanalHechas, EtiquetaHechas, id, "Acción hecha · " + titulo, texto,
                                              AbrirApp(null, -id)),
             id => gestor.Cancel(EtiquetaHechas, id));
+
+        // Mecánicos: tareas nuevas (o devueltas). Se quitan al marcarlas hechas.
+        Avisar(gestor, usuario, Lista(json.RootElement, "tareas"), "tareas",
+            (id, titulo, texto) => Notificar(gestor, CanalTareas, null, IdTareas + id, "Tarea · " + titulo, texto,
+                                             AbrirApp("/tareas", IdTareas + id)),
+            id => gestor.Cancel(IdTareas + id));
         return true;
     }
 
@@ -220,6 +228,15 @@ public class ServicioAvisos : Service
         hechas.EnableVibration(true);
         hechas.SetVibrationPattern(Vibracion);
         gestor.CreateNotificationChannel(hechas);
+
+        var tareas = new NotificationChannel(CanalTareas, "Tareas", NotificationImportance.High)
+        {
+            Description = "Para los mecánicos: cuando tienen una tarea nueva",
+            LockscreenVisibility = NotificationVisibility.Public
+        };
+        tareas.EnableVibration(true);
+        tareas.SetVibrationPattern(Vibracion);
+        gestor.CreateNotificationChannel(tareas);
     }
 }
 

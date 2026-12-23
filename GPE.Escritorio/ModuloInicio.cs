@@ -13,7 +13,7 @@ public class ModuloInicio : UserControl
     {
         ("Calidad", new[] { "No conformidades", "Acciones pendientes", "Rutina de calidad", "Incidencias de la rutina", "Análisis", "Simulador de alérgenos" }),
         ("Autocontroles", new[] { "Autocontrol", "Detector de metales" }),
-        ("Controles", new[] { "Control de agua", "Frágiles", "Mantenimiento" }),
+        ("Controles", new[] { "Control de agua", "Frágiles", "Mantenimiento", "Tareas mecánicos" }),
         ("Proveedores", new[] { "Proveedores", "Productos", "Servicios" }),
         ("Logística y gestión", new[] { "Devoluciones", "DeCA", "Gestión de Usuarios" })
     };
@@ -223,6 +223,20 @@ public class ModuloInicio : UserControl
         try
         {
             return new MantenimientoServicio(control).ResumenMes();
+        }
+        catch (DbException)
+        {
+            return null;
+        }
+    }
+
+    public static string? ResumenTareasMecanicos()
+    {
+        try
+        {
+            var lista = new TareaMecanicoServicio().ObtenerTodas();
+            int revisar = lista.Count(t => t.PorRevisar);
+            return $"{lista.Count(t => t.Pendiente)} pendientes" + (revisar > 0 ? $"  ·  ⚠ {revisar} por revisar" : "");
         }
         catch (DbException)
         {

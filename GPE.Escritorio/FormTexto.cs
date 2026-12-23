@@ -39,9 +39,10 @@ public class FormTexto : Form
     }
 
     // null = se ha cancelado
-    public static string? Pedir(IWin32Window dueno, string titulo, string etiqueta, string valor = "")
+    public static string? Pedir(IWin32Window dueno, string titulo, string etiqueta, string valor = "", int largo = 100)
     {
         using var pantalla = new FormTexto(titulo, etiqueta, valor);
+        pantalla.caja.MaxLength = largo;
         return pantalla.ShowDialog(dueno) == DialogResult.OK ? pantalla.caja.Text.Trim() : null;
     }
 }

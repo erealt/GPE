@@ -149,7 +149,32 @@ public class FormPrincipal : Form
             secciones.Add(SeccionNovedadesTenDB());
             secciones.Add(SeccionMantenimiento());
         }
+        if (Sesion.VeTareasMecanicos) secciones.Add(SeccionTareasMecanicos());
         return SinLasVistas(secciones);
+    }
+
+    // Las que los mecánicos han marcado hechas y nadie ha revisado todavía. La clave lleva la hora en que se
+    // marcó: si se devuelve y la vuelven a hacer, avisa otra vez.
+    private SeccionNotificaciones SeccionTareasMecanicos()
+    {
+        var items = new List<Notificacion>();
+        try
+        {
+            foreach (var t in new TareaMecanicoServicio().ObtenerPorRevisar())
+                items.Add(new Notificacion($"tarea-{t.Id}-{t.HechaEn:yyyyMMddHHmmss}",
+                    $"{t.HechaPor} ha hecho una tarea: revísala",
+                    t.Maquina == null ? t.Tarea : $"{t.Maquina} · {t.Tarea}",
+                    Abre(() =>
+                    {
+                        var modulo = modulos.First(m => m.Nombre == "Tareas mecánicos");
+                        Mostrar(modulo);
+                        ((ModuloTareasMecanicos)modulo.Contenido!).Abrir(t.Id);
+                    })));
+        }
+        catch (DbException)
+        {
+        }
+        return new SeccionNotificaciones("Tareas de mecánicos por revisar", "🔧", items);
     }
 
     // Los apartados sin "visto" propio: se quitan las que el usuario ya dio por vistas y se les pone el enlace
@@ -471,6 +496,12 @@ public class FormPrincipal : Form
                 () => new PanelDetectorMetales()));
         }
 
+        if (Sesion.VeTareasMecanicos)
+            lista.Add(new Modulo("Tareas mecánicos",
+                "Poner tareas a los mecánicos y revisar las que marcan hechas.",
+                ModuloInicio.ResumenTareasMecanicos,
+                () => new ModuloTareasMecanicos()));
+
         if (Sesion.VeDeca)
             lista.Add(new Modulo("DeCA",
                 "Documento de control del transporte, con su PDF y su código QR.",
@@ -609,6 +640,7 @@ public class FormPrincipal : Form
         ["Análisis"] = "Calidad",
         ["Mantenimiento"] = "Controles",
         ["Frágiles"] = "Controles",
+        ["Tareas mecánicos"] = "Controles",
         ["Autocontrol"] = "Autocontroles",
         ["Detector de metales"] = "Autocontroles",
         ["Control de agua"] = "Controles",

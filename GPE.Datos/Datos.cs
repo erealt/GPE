@@ -123,6 +123,7 @@ public static class Sesion
     public static bool VeCalidad => TieneRol(Rol.Calidad);
     public static bool VeAutocontroles => TieneRol(Rol.Autocontroles);
     public static bool VeDeca => TieneRol(Rol.Transporte);
+    public static bool VeTareasMecanicos => TieneRol(Rol.TareasMecanicos);
     // No va por rol: Administración la tienen más personas
     public static bool VeUsuarios => UsuarioActual?.EsAdmin == true;
 
@@ -131,8 +132,8 @@ public static class Sesion
     public static bool EsAntonioRaul =>
         UsuarioActual?.Nombre.Trim().Equals("Antonio Raúl", StringComparison.OrdinalIgnoreCase) == true;
 
-    // Los que solo tienen el rol Trabajador no entran en el escritorio: lo suyo está en la web
-    public static bool SoloWeb => Roles.Count > 0 && Roles.All(r => r is Rol.Trabajador or Rol.Tablet);
+    // Los que solo tienen el rol Trabajador (o Tablet, o Mecánico) no entran en el escritorio: lo suyo está en la web
+    public static bool SoloWeb => Roles.Count > 0 && Roles.All(r => r is Rol.Trabajador or Rol.Tablet or Rol.Mecanico);
 }
 
 // Nombres de la tabla ROL. Cada rol hace sus pasos; el resto solo consulta.
@@ -146,6 +147,8 @@ public static class Rol
     public const string Trabajador = "Trabajador";           // solo la web: sus acciones de NC (/acciones)
     public const string Autocontroles = "Autocontroles";     // escritorio: configurar los autocontroles
     public const string Tablet = "Tablet";                   // solo la web: rellenar autocontroles en las máquinas
+    public const string Mecanico = "Mecánico";               // solo la web: las tareas de los mecánicos (/tareas)
+    public const string TareasMecanicos = "Tareas mecánicos";   // escritorio: poner y revisar tareas a los mecánicos
 
     public static readonly string[] ConDevoluciones = { Administracion, Devoluciones, Almacen };
 }

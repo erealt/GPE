@@ -2,7 +2,7 @@
 @layout LayoutTrabajadores
 @inject NavigationManager Navegacion
 
-<PageTitle>Entrar · @(Volver == "/control" ? "Control diario" : Volver == "/agua" ? "Control de agua" : Volver == "/mantenimiento" ? "Mantenimiento" : Volver == "/fragiles" ? "Frágiles" : Volver == "/pendientes" ? "Acciones pendientes" : Volver == "/almacen" ? "Almacén" : TrabajadorActual.EsAutocontrol(Volver) ? "Autocontroles" : "Mis acciones")</PageTitle>
+<PageTitle>Entrar · @(Volver == "/control" ? "Control diario" : Volver == "/agua" ? "Control de agua" : Volver == "/mantenimiento" ? "Mantenimiento" : Volver == "/fragiles" ? "Frágiles" : Volver == "/pendientes" ? "Acciones pendientes" : Volver == "/almacen" ? "Almacén" : Volver == "/tareas" ? "Tareas" : TrabajadorActual.EsAutocontrol(Volver) ? "Autocontroles" : "Mis acciones")</PageTitle>
 
 @* Formulario normal (no de Blazor): lo recibe /acciones/iniciar-sesion en Program.cs, que pone la cookie.
    Sirve para "Mis acciones", el control diario (?volver=/control) y el de agua (?volver=/agua). *@
@@ -16,6 +16,7 @@
           : Volver == "/fragiles" ? "Para la revisión mensual de los materiales frágiles."
           : Volver == "/pendientes" ? "Para ver las acciones pendientes de todos los responsables."
           : Volver == "/almacen" ? "Para la llegada y revisión de la mercancía de las devoluciones."
+          : Volver == "/tareas" ? "Para ver las tareas de los mecánicos."
           : "Para ver las acciones de calidad que tienes asignadas.")
     </p>
 
@@ -61,7 +62,7 @@
     [SupplyParameterFromQuery] private string? Volver { get; set; }
 
     // Las de Calidad y la del almacén: después de entrar se vuelve a ellas
-    private bool OtraPagina => Volver is "/control" or "/agua" or "/mantenimiento" or "/fragiles" or "/pendientes" or "/almacen" || TrabajadorActual.EsAutocontrol(Volver);
+    private bool OtraPagina => Volver is "/control" or "/agua" or "/mantenimiento" or "/fragiles" or "/pendientes" or "/almacen" or "/tareas" || TrabajadorActual.EsAutocontrol(Volver);
 
     // Si ya ha entrado, directamente a donde iba
     protected override async Task OnInitializedAsync()

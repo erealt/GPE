@@ -7,7 +7,7 @@ namespace GPE.Web;
 // Entran con su usuario del escritorio (tabla USUARIO) y sus roles deciden qué ven:
 // Trabajador, sus acciones; Calidad, el control diario, el de agua, el mantenimiento, los frágiles y las acciones pendientes de todos; Administración, todo (también
 // el DeCA); Almacén, la llegada y revisión de la mercancía. Transporte o sin rol no tienen nada
-// en la web y no pueden entrar. Tablet, solo rellenar los autocontroles.
+// en la web y no pueden entrar. Tablet, solo rellenar los autocontroles. Mecánico, sus tareas.
 public static class TrabajadorActual
 {
     public static bool HaEntrado(ClaimsPrincipal usuario) => usuario.Identity?.IsAuthenticated == true;
@@ -41,9 +41,13 @@ public static class TrabajadorActual
     public static bool VeAlmacen(ClaimsPrincipal usuario) =>
         usuario.IsInRole(Rol.Almacen) || usuario.IsInRole(Rol.Administracion);
 
+    // Las tareas de los mecánicos (se marcan hechas aquí)
+    public static bool VeTareas(ClaimsPrincipal usuario) =>
+        usuario.IsInRole(Rol.Mecanico) || usuario.IsInRole(Rol.Administracion);
+
     // Si no puede ver ninguna página, no se le deja entrar
     public static bool VeAlgo(ClaimsPrincipal usuario) =>
-        VeAcciones(usuario) || VeControl(usuario) || VeAlmacen(usuario) || VeAutocontroles(usuario);
+        VeAcciones(usuario) || VeControl(usuario) || VeAlmacen(usuario) || VeAutocontroles(usuario) || VeTareas(usuario);
 
     // El DeCA se abre sin entrar; en el menú solo le sale a Administración
     public static bool VeDeca(ClaimsPrincipal usuario) => usuario.IsInRole(Rol.Administracion);
@@ -55,13 +59,14 @@ public static class TrabajadorActual
     // Su página de inicio: la primera que puede ver
     public static string Inicio(ClaimsPrincipal usuario) =>
         VeAcciones(usuario) ? "/acciones" : VeControl(usuario) ? "/control"
-        : VeAlmacen(usuario) ? "/almacen" : "/autocontroles";
+        : VeAlmacen(usuario) ? "/almacen" : VeTareas(usuario) ? "/tareas" : "/autocontroles";
 
     // Si puede ver la página a la que iba después de entrar
     public static bool PuedeVer(ClaimsPrincipal usuario, string pagina) => pagina switch
     {
         "/control" or "/agua" or "/mantenimiento" or "/fragiles" or "/pendientes" => VeControl(usuario),
         "/almacen" => VeAlmacen(usuario),
+        "/tareas" => VeTareas(usuario),
         _ when EsAutocontrol(pagina) => VeAutocontroles(usuario),
         _ => VeAcciones(usuario)
     };

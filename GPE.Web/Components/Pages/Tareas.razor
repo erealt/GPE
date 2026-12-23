@@ -1,0 +1,215 @@
+@page "/tareas"
+@layout LayoutTrabajadores
+@inject NavigationManager Navegacion
+
+<PageTitle>Tareas</PageTitle>
+
+@* Las tareas de los mecánicos: se ponen en el escritorio y aquí se ven y se marcan hechas. Entran con un
+   usuario común, así que al marcarla cada uno pone su nombre. Todo se ve en la lista, sin abrir nada. *@
+
+<div class="cabecera">
+    <div>
+        <h1>Tareas</h1>
+    </div>
+</div>
+
+<div class="revisiones">
+    <button class="revision @(verHechas ? "" : "elegida")" @onclick="() => Ver(false)">
+        Pendientes@(tareas != null && !verHechas ? $" ({tareas.Count})" : "")
+    </button>
+    <button class="revision @(verHechas ? "elegida" : "")" @onclick="() => Ver(true)">Hechas</button>
+</div>
+
+@if (hecha != null)
+{
+    <div class="aviso bien">Apuntada como hecha: @hecha</div>
+}
+@if (error != null)
+{
+    <div class="aviso error">@error</div>
+}
+
+@if (tareas == null)
+{
+    @if (error == null)
+    {
+        <p class="suave">Cargando...</p>
+    }
+}
+else if (tareas.Count == 0)
+{
+    <div class="tarjeta vacio">@(verHechas ? "No se ha hecho ninguna tarea en el último mes." : "No hay ninguna tarea pendiente.")</div>
+}
+else
+{
+    @foreach (var t in tareas)
+    {
+        <div class="tarjeta accion-trabajador @(verHechas ? "accion-hecha" : "")" @key="t.Id">
+            <div class="accion-cabecera">
+                <span class="numero">@(t.Maquina ?? "Sin máquina")</span>
+                @if (verHechas)
+                {
+                    <span class="etiqueta @(t.Revisada ? "verde" : "ambar")">@(t.Revisada ? "Revisada" : "Sin revisar")</span>
+                }
+                else if (t.FueraDePlazo)
+                {
+                    <span class="etiqueta roja">Fuera de plazo</span>
+                }
+            </div>
+
+            <p class="accion-texto accion-tuya">@t.Tarea</p>
+            @if (t.Descripcion != null)
+            {
+                <p class="accion-texto">@t.Descripcion</p>
+            }
+
+            @if (verHechas)
+            {
+                <p class="pequeno suave">
+                    La hizo @t.HechaPor el @t.HechaEn!.Value.ToString("dd/MM/yyyy")@(t.Comentario != null ? ": " + t.Comentario : "")
+                </p>
+            }
+            else
+            {
+                @if (t.MotivoDevolucion != null)
+                {
+                    <div class="aviso atencion">Todavía no está bien: @t.MotivoDevolucion</div>
+                }
+                @if (t.FechaLimite != null)
+                {
+                    <p class="pequeno @(t.FueraDePlazo ? "fuera-plazo" : "suave")">
+                        Fecha límite: @t.FechaLimite.Value.ToString("dd/MM/yyyy")
+                    </p>
+                }
+
+                @if (abierta == t.Id)
+                {
+                    <div class="etiqueta-dato">QUIÉN LA HA HECHO</div>
+                    @if (mecanicos.Count > 0)
+                    {
+                        <div class="revisiones">
+                            @foreach (var nombre in mecanicos)
+                            {
+                                <button class="revision @(mecanico == nombre ? "elegida" : "")" @onclick="() => mecanico = nombre">@nombre</button>
+                            }
+                        </div>
+                    }
+                    <div class="campo">
+                        <input placeholder="Tu nombre" maxlength="@TareaMecanicoServicio.LargoNombre" @bind="mecanico" @bind:event="oninput" />
+                    </div>
+                    <div class="campo">
+                        <label>
+                            Comentario (opcional)
+                            <textarea rows="2" maxlength="@TareaMecanicoServicio.LargoComentario" @bind="comentario"></textarea>
+                        </label>
+                    </div>
+                    <div class="acciones">
+                        <button class="secundario" @onclick="() => abierta = null" disabled="@guardando">Cancelar</button>
+                        <button class="principal" @onclick="() => MarcarHecha(t)" disabled="@(guardando || string.IsNullOrWhiteSpace(mecanico))">
+                            @(guardando ? "Guardando..." : "Confirmar")
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <button class="principal ancho" @onclick="() => Abrir(t.Id)">Hecho</button>
+                }
+            }
+        </div>
+    }
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> EstadoSesion { get; set; } = default!;
+
+    private readonly TareaMecanicoServicio servicio = new();
+
+    private Usuario? usuario;        // el cambio queda a su nombre en el historial
+    private List<TareaMecanico>? tareas;
+    private List<string> mecanicos = new();
+    private bool verHechas;
+    private int? abierta;            // la que se está marcando
+    private string mecanico = "";
+    private string comentario = "";
+    private string? error;
+    private string? hecha;
+    private bool guardando;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var sesion = (await EstadoSesion).User;
+        if (!TrabajadorActual.HaEntrado(sesion))
+        {
+            Navegacion.NavigateTo("acciones/entrar?volver=%2Ftareas");
+            return;
+        }
+        if (!TrabajadorActual.VeTareas(sesion))
+        {
+            Navegacion.NavigateTo(TrabajadorActual.Inicio(sesion).TrimStart('/'));
+            return;
+        }
+        usuario = TrabajadorActual.Usuario(sesion);
+        Cargar();
+    }
+
+    private void Cargar()
+    {
+        try
+        {
+            tareas = verHechas ? servicio.ObtenerHechas() : servicio.ObtenerPendientes();
+            mecanicos = servicio.ObtenerMecanicos().Take(8).ToList();
+        }
+        catch (DbException ex)
+        {
+            error = "No se han podido cargar las tareas. Comprueba la conexión y recarga la página. " + ex.Message;
+        }
+    }
+
+    private void Ver(bool verLasHechas)
+    {
+        verHechas = verLasHechas;
+        tareas = null;
+        abierta = null;
+        hecha = null;
+        error = null;
+        Cargar();
+    }
+
+    private void Abrir(int id)
+    {
+        abierta = id;
+        mecanico = "";
+        comentario = "";
+        hecha = null;
+        error = null;
+    }
+
+    private async Task MarcarHecha(TareaMecanico tarea)
+    {
+        guardando = true;
+        error = null;
+        await Task.Yield();   // para que se vea "Guardando..." mientras tanto
+        try
+        {
+            using (Sesion.Como(usuario!))
+                servicio.MarcarHecha(tarea, mecanico, comentario);
+            hecha = tarea.Tarea;
+            abierta = null;
+        }
+        catch (ReglaNegocioException ex)
+        {
+            error = ex.Message;
+            abierta = null;
+        }
+        catch (DbException ex)
+        {
+            // Se deja abierta con lo escrito para que pueda volver a intentarlo
+            error = "No se ha podido guardar. Prueba otra vez. " + ex.Message;
+        }
+        finally
+        {
+            guardando = false;
+        }
+        Cargar();
+    }
+}

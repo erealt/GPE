@@ -31,6 +31,8 @@ public class UsuarioServicio
         Rol.Trabajador => "sus acciones, solo en la web o el móvil",
         Rol.Autocontroles => "crear y cambiar los autocontroles de las máquinas, en el programa",
         Rol.Tablet => "rellenar los autocontroles, solo en la web (para las tablets de las máquinas)",
+        Rol.Mecanico => "sus tareas, solo en la web o el móvil",
+        Rol.TareasMecanicos => "poner y revisar las tareas de los mecánicos, en el programa",
         _ => null
     };
 
