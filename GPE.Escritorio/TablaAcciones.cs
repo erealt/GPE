@@ -79,6 +79,7 @@ public class TablaAcciones : TableLayoutPanel
     private void ConfigurarGrid()
     {
         Componentes.EstiloTabla(grid);
+        grid.DefaultCellStyle.Padding = new Padding(6, 6, 6, 12);   // sitio para el hueco entre filas
         grid.Dock = DockStyle.Top;
         grid.ScrollBars = ScrollBars.None;
         grid.SelectionMode = DataGridViewSelectionMode.CellSelect;

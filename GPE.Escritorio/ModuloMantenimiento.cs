@@ -322,7 +322,7 @@ public class ModuloMantenimiento : UserControl
 
     private Control ConfigurarGrid()
     {
-        Componentes.EstiloTabla(grid, altoFila: 34);
+        Componentes.EstiloTabla(grid, altoFila: 34, tarjetas: false);
         grid.Dock = DockStyle.Fill;
         grid.CellBorderStyle = DataGridViewCellBorderStyle.None;   // las líneas las pinta PintarCasilla, todas iguales
         grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;

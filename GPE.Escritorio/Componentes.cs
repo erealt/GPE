@@ -26,8 +26,9 @@ public static class Componentes
         };
     }
 
-    // Dibuja fuera de pantalla y pinta de una vez: sin esto, las tablas y las páginas con scroll van a trompicones
-    // al mover la rueda. La propiedad DoubleBuffered es protegida, de ahí la reflexión.
+    // Dibuja fuera de pantalla y pinta de una vez: sin esto, las páginas con scroll van a trompicones. En las tablas
+    // no se pone: dejaba rayas oscuras entre las celdas.
+    // La propiedad DoubleBuffered es protegida, de ahí la reflexión.
     public static void DobleBuffer(Control control)
     {
         if (SystemInformation.TerminalServerSession) return;
@@ -221,10 +222,10 @@ public static class Componentes
         return rejilla;
     }
 
-    // Aspecto común de las tablas: sin bordes, cabecera lila y una línea entre filas.
-    public static void EstiloTabla(DataGridView grid, int altoFila = 40)
+    // Aspecto común de las tablas: cabecera lila suave y cada fila separada como una tarjeta. Con tarjetas: false
+    // (rutina y mantenimiento, que son cuadrículas) queda la cabecera lila y una línea entre filas.
+    public static void EstiloTabla(DataGridView grid, int altoFila = 40, bool tarjetas = true)
     {
-        DobleBuffer(grid);
         grid.BackgroundColor = Color.White;
         grid.BorderStyle = BorderStyle.None;
         grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
@@ -252,6 +253,32 @@ public static class Componentes
         grid.DefaultCellStyle.SelectionBackColor = Color.White;
         grid.DefaultCellStyle.SelectionForeColor = Tema.Texto;
         grid.DefaultCellStyle.Padding = new Padding(6, 0, 6, 0);
+
+        if (tarjetas) TablaTarjetas(grid);
+    }
+
+    private static void TablaTarjetas(DataGridView grid)
+    {
+        const int Alto = 46, Separacion = 6;
+
+        var cabecera = grid.ColumnHeadersDefaultCellStyle;
+        cabecera.BackColor = cabecera.SelectionBackColor = Tema.AcentoSuave;
+        cabecera.ForeColor = cabecera.SelectionForeColor = Tema.Acento;
+        grid.ColumnHeadersHeight = 52;
+        grid.RowTemplate.Height = Alto;
+        grid.AlternatingRowsDefaultCellStyle.BackColor = Color.White;
+        grid.CellBorderStyle = DataGridViewCellBorderStyle.None;
+
+        grid.RowsAdded += (s, e) =>
+        {
+            for (int i = e.RowIndex; i < e.RowIndex + e.RowCount; i++)
+                grid.Rows[i].Height = Alto;
+        };
+        grid.RowPostPaint += (s, e) =>
+        {
+            using var hueco = new SolidBrush(Tema.Fondo);
+            e.Graphics.FillRectangle(hueco, e.RowBounds.Left, e.RowBounds.Bottom - Separacion, e.RowBounds.Width, Separacion);
+        };
     }
 
     // Cabecera gris, para las tablas de la rutina de calidad

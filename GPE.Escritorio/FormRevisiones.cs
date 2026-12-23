@@ -45,7 +45,7 @@ public class FormRevisiones : Form
         grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         grid.ColumnHeadersHeight = 40;
         grid.ColumnHeadersDefaultCellStyle.Padding = new Padding(10, 0, 0, 0);
-        grid.DefaultCellStyle.Padding = new Padding(10, 6, 10, 6);
+        grid.DefaultCellStyle.Padding = new Padding(10, 6, 10, 12);
         // Las modificaciones largas se leen enteras
         grid.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
         grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;

@@ -18,14 +18,9 @@ public static class EstiloProveedores
     private static readonly Font FuenteTituloTarjeta = new("Segoe UI", 13, FontStyle.Bold);
     public static readonly Font FuenteCifra = new("Segoe UI", 20, FontStyle.Bold);
 
-    // Cabecera en color, filas alternas y la fila bajo el ratón resaltada (va después de Componentes.EstiloTabla)
+    // La fila bajo el ratón y la elegida, resaltadas (va después de Componentes.EstiloTabla)
     public static void TablaMarcada(DataGridView grid)
     {
-        grid.ColumnHeadersDefaultCellStyle.BackColor = CabeceraTabla;
-        grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = CabeceraTabla;
-        grid.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
-        grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = Color.White;
-        grid.AlternatingRowsDefaultCellStyle.BackColor = FilaAlterna;
         grid.DefaultCellStyle.SelectionBackColor = FilaElegida;
         grid.AlternatingRowsDefaultCellStyle.SelectionBackColor = FilaElegida;
 

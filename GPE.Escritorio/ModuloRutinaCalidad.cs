@@ -551,7 +551,7 @@ public class ModuloRutinaCalidad : UserControl
 
     private Control ConfigurarGridObservaciones()
     {
-        Componentes.EstiloTabla(gridObservaciones, altoFila: 48);
+        Componentes.EstiloTabla(gridObservaciones, altoFila: 48, tarjetas: false);
         Componentes.CabeceraGris(gridObservaciones);
         gridObservaciones.Dock = DockStyle.Top;
         gridObservaciones.ScrollBars = ScrollBars.None;   // crece con las filas; desplaza la página
@@ -783,7 +783,7 @@ public class ModuloRutinaCalidad : UserControl
 
     private Control ConfigurarGrid()
     {
-        Componentes.EstiloTabla(grid, altoFila: 32);
+        Componentes.EstiloTabla(grid, altoFila: 32, tarjetas: false);
         Componentes.CabeceraGris(grid);
         grid.Dock = DockStyle.Fill;
         grid.CellBorderStyle = DataGridViewCellBorderStyle.Single;

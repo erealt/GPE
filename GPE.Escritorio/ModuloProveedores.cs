@@ -285,6 +285,7 @@ public class ModuloProveedores : UserControl
         grid.Columns[ColumnaNumero].DefaultCellStyle.ForeColor = Tema.Acento;
         grid.Columns[ColumnaNumero].DefaultCellStyle.Font = Tema.FuenteNegrita;
 
+        grid.Columns[1].DefaultCellStyle.Font = Tema.FuenteNegrita;   // el nombre
         return grid;
     }
 

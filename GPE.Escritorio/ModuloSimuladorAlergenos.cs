@@ -151,6 +151,7 @@ public class ModuloSimuladorAlergenos : UserControl
         gridMaterias.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         // El texto largo baja de línea y la fila crece, en vez de cortarse con puntos
         gridMaterias.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+        gridMaterias.DefaultCellStyle.Padding = new Padding(6, 4, 6, 10);   // sitio para el hueco entre filas
         gridMaterias.RowTemplate.MinimumHeight = LogicalToDeviceUnits(32);
         gridMaterias.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
         foreach (var (nombre, ancho) in new[] { ("CÓDIGO", 110), ("MATERIA PRIMA", 280), ("CONTIENE (SEGÚN SU FICHA)", 250), ("PUEDE CONTENER", 250) })
