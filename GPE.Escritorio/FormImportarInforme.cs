@@ -8,7 +8,8 @@ namespace GPE.Escritorio;
 // Revisar un informe microbiológico leído del PDF antes de guardarlo: una fila por ensayo, todas con el PDF.
 public class FormImportarInforme : Form
 {
-    private const int Ancho = 760;
+    private const int AnchoDatos = 460, AnchoResultados = 300, AnchoFecha = 140;
+    private const int Ancho = AnchoDatos + 20 + AnchoResultados + 24;
 
     private readonly AnalisisServicio servicio = new();
     private readonly CamposFormulario campos = new();
@@ -23,7 +24,7 @@ public class FormImportarInforme : Form
     private readonly TextBox txtLote = new();
     private readonly DateTimePicker dtpCaducidad = new();
     private readonly DateTimePicker dtpFecha = new();
-    private readonly DataGridView grid = new();
+    private readonly List<(CheckBox Marca, TextBox Resultado)> ensayos = new();
 
     // Id de la primera fila guardada (null si no se ha guardado)
     public int? Guardado { get; private set; }
@@ -51,31 +52,90 @@ public class FormImportarInforme : Form
         BackColor = Tema.Fondo;
         Font = Tema.Fuente;
 
-        var layout = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, Padding = new Padding(30, 16, 30, 10) };
+        var columnas = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 16, 0, 12) };
+        columnas.Controls.Add(ColumnaDatos(errorProductos), 0, 0);
+        columnas.Controls.Add(ColumnaResultados(), 1, 0);
 
-        layout.Controls.Add(Nota($"{Path.GetFileName(archivo)}\nInforme {informe.NumeroEnsayo}  ·  " +
-            $"recogida {informe.FechaRecogida:dd/MM/yyyy}  ·  recepción {informe.FechaRecepcion:dd/MM/yyyy}", Tema.Suave));
+        var btnGuardar = Tema.BotonPrincipal("Guardar", 190);
+        btnGuardar.Click += (s, e) => Guardar();
+        var btnCancelar = Tema.BotonSecundario("Cancelar", 130);
+        btnCancelar.DialogResult = DialogResult.Cancel;
+        CancelButton = btnCancelar;
+
+        var layout = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, Padding = new Padding(24, 20, 24, 16) };
+        layout.Controls.Add(Cabecera());
+        layout.Controls.Add(columnas);
+        layout.Controls.Add(Componentes.Acciones(btnGuardar, btnCancelar));
+        Controls.Add(layout);
+    }
+
+    // De qué informe es, y el PDF a mano
+    private Control Cabecera()
+    {
+        var textos = Pila();
+        textos.Controls.Add(new Label
+        {
+            Text = informe.Muestra,
+            AutoSize = true,
+            MaximumSize = new Size(Ancho - 170, 0),
+            Font = Tema.FuenteTituloTarjeta,
+            UseMnemonic = false,
+            Margin = new Padding(0, 0, 0, 4)
+        });
+        textos.Controls.Add(Nota($"Informe {informe.NumeroEnsayo}   ·   recogida {informe.FechaRecogida:dd/MM/yyyy}" +
+            $"   ·   recepción {informe.FechaRecepcion:dd/MM/yyyy}", Tema.Suave, Ancho - 170));
         // Los que calidad marca en el nombre del archivo
         if (Path.GetFileName(archivo).Contains("NO VALID", StringComparison.OrdinalIgnoreCase))
-            layout.Controls.Add(Nota("El nombre del archivo dice NO VÁLIDO: desmarca los ensayos que no valgan.", Tema.Error));
+            textos.Controls.Add(Nota("El nombre del archivo dice NO VÁLIDO: desmarca los ensayos que no valgan.", Tema.Error, Ancho - 170));
 
-        txtDescripcion.Width = Ancho;
+        var btnVer = Tema.BotonSecundario("Ver PDF", 110);
+        btnVer.Anchor = AnchorStyles.Right;
+        btnVer.Click += (s, e) => AbrirPdf(this, Path.GetFileName(archivo), pdf);
+
+        var cabecera = new TableLayoutPanel
+        {
+            AutoSize = true,
+            ColumnCount = 2,
+            BackColor = Color.White,
+            Dock = DockStyle.Fill,
+            Padding = new Padding(18, 14, 18, 10),
+            Margin = new Padding(0)
+        };
+        cabecera.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        cabecera.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        cabecera.Controls.Add(textos, 0, 0);
+        cabecera.Controls.Add(btnVer, 1, 0);
+        // Raya lila a la izquierda
+        cabecera.Paint += (s, e) =>
+        {
+            using var lila = new SolidBrush(Tema.Lila);
+            e.Graphics.FillRectangle(lila, 0, 0, 5, cabecera.Height);
+        };
+        return cabecera;
+    }
+
+    private Control ColumnaDatos(string? errorProductos)
+    {
+        var columna = Pila();
+        columna.Margin = new Padding(0, 0, 20, 0);
+
+        txtDescripcion.Width = AnchoDatos;
         txtDescripcion.MaxLength = AnalisisServicio.LargoDescripcion;
         txtDescripcion.Text = informe.Muestra;
-        layout.Controls.Add(campos.Campo("Descripción", txtDescripcion));
+        columna.Controls.Add(campos.Campo("Descripción", txtDescripcion));
 
-        cmbProducto.Width = Ancho;
+        cmbProducto.Width = AnchoDatos;
         cmbProducto.MaxDropDownItems = 20;
         cmbProducto.Items.AddRange(productos.Where(p => !p.Baja && !string.IsNullOrWhiteSpace(p.Codigo))
             .OrderBy(p => p.Codigo, StringComparer.CurrentCultureIgnoreCase).Select(p => (object)new Opcion(p)).ToArray());
         cmbProducto.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
         cmbProducto.AutoCompleteSource = AutoCompleteSource.ListItems;
-        layout.Controls.Add(campos.Campo("Producto (se puede dejar en blanco)", cmbProducto));
+        columna.Controls.Add(campos.Campo("Producto (se puede dejar en blanco)", cmbProducto));
         string? notaProducto = errorProductos ?? NotaLotes();
-        if (notaProducto != null) layout.Controls.Add(Nota(notaProducto, errorProductos != null ? Tema.Error : Tema.Suave));
+        if (notaProducto != null) columna.Controls.Add(Nota(notaProducto, errorProductos != null ? Tema.Error : Tema.Suave));
 
         cmbTipo.DropDownStyle = ComboBoxStyle.DropDownList;
-        cmbTipo.Width = 160;
+        cmbTipo.Width = AnchoFecha;
         cmbTipo.Items.AddRange(ListasAnalisis.Tipos);
         cmbTipo.SelectedItem = "PRODUCTO";
         cmbProducto.SelectedIndexChanged += (s, e) =>
@@ -85,7 +145,7 @@ public class FormImportarInforme : Form
         PonerProducto();
 
         dtpFecha.Format = DateTimePickerFormat.Short;
-        dtpFecha.Width = 160;
+        dtpFecha.Width = AnchoFecha;
         dtpFecha.MaxDate = DateTime.Today;
         dtpFecha.ShowCheckBox = true;
         DateTime? fecha = informe.FechaRecepcion ?? informe.FechaRecogida;
@@ -93,30 +153,19 @@ public class FormImportarInforme : Form
         dtpFecha.Checked = fecha <= DateTime.Today;
 
         dtpCaducidad.Format = DateTimePickerFormat.Short;
-        dtpCaducidad.Width = 160;
+        dtpCaducidad.Width = AnchoFecha;
         dtpCaducidad.ShowCheckBox = true;
         if (informe.Caducidad is DateTime caducidad) dtpCaducidad.Value = caducidad;
         dtpCaducidad.Checked = informe.Caducidad != null;
-        layout.Controls.Add(Fila(campos.Campo("Tipo", cmbTipo), campos.Campo("Fecha análisis", dtpFecha),
+        columna.Controls.Add(Fila(campos.Campo("Tipo", cmbTipo), campos.Campo("Fecha análisis", dtpFecha),
             campos.Campo("Caducidad", dtpCaducidad)));
 
-        txtLote.Width = Ancho;
+        txtLote.Width = AnchoDatos;
         txtLote.MaxLength = AnalisisServicio.LargoLote;
         txtLote.Text = informe.Lote;
-        layout.Controls.Add(campos.Campo("Lote", txtLote));
+        columna.Controls.Add(campos.Campo("Lote", txtLote));
 
-        layout.Controls.Add(campos.Campo("Ensayos que se guardan", Tabla()));
-
-        var btnGuardar = Tema.BotonPrincipal("Guardar", 130);
-        btnGuardar.Click += (s, e) => Guardar();
-        var btnCancelar = Tema.BotonSecundario("Cancelar", 130);
-        btnCancelar.DialogResult = DialogResult.Cancel;
-        CancelButton = btnCancelar;
-        var btnVer = Tema.BotonSecundario("Ver PDF", 110);
-        btnVer.Click += (s, e) => AbrirPdf(this, Path.GetFileName(archivo), pdf);
-        layout.Controls.Add(Componentes.Acciones(btnGuardar, btnCancelar, btnVer));
-
-        Controls.Add(layout);
+        return columna;
     }
 
     // Se copia el PDF a la carpeta temporal y se abre con el programa de Windows
@@ -154,35 +203,66 @@ public class FormImportarInforme : Form
         var encontrados = informe.CodigosDeLote
             .Select(c => productos.FirstOrDefault(p => string.Equals(p.Codigo?.Trim(), c, StringComparison.OrdinalIgnoreCase)))
             .OfType<ProductoAnalizable>()
-            .Select(p => $"{p.Codigo} {p.Descripcion}")
+            .Select(p => $"{p.Codigo}  {(p.Descripcion.Length > 44 ? p.Descripcion[..44].TrimEnd() + "…" : p.Descripcion)}")
             .ToList();
         if (encontrados.Count == 0) return "Los lotes no dicen de qué producto es: elígelo o déjalo en blanco.";
-        return "Según los lotes: " + string.Join("; ", encontrados);
+        return "Según los lotes:\n" + string.Join("\n", encontrados);
     }
 
-    private Control Tabla()
+    // Una tarjeta por ensayo: se marca si se guarda y el resultado se puede corregir
+    private Control ColumnaResultados()
     {
-        Componentes.EstiloTabla(grid, altoFila: 32);
-        grid.Width = Ancho;
-        grid.SelectionMode = DataGridViewSelectionMode.CellSelect;
-        grid.EditMode = DataGridViewEditMode.EditOnEnter;
-        grid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "", FillWeight = 10 });
-        grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "PARÁMETRO - DETALLE", FillWeight = 50, MaxInputLength = AnalisisServicio.LargoDetalle });
-        grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "RESULTADO", FillWeight = 50, MaxInputLength = AnalisisServicio.LargoResultado });
+        var columna = Pila();
+        columna.BackColor = Color.FromArgb(236, 238, 236);
+        columna.Padding = new Padding(12, 12, 12, 4);
+        columna.Controls.Add(new Label
+        {
+            Text = "Resultados",
+            AutoSize = true,
+            Font = Tema.FuenteNegrita,
+            Margin = new Padding(0, 0, 0, 10)
+        });
 
         foreach (var ensayo in informe.Ensayos)
         {
-            int i = grid.Rows.Add(true, ensayo.Detalle, ensayo.NoCumple ? ensayo.Resultado + " · NO CUMPLE" : ensayo.Resultado);
-            if (ensayo.NoCumple) grid.Rows[i].DefaultCellStyle.ForeColor = Tema.Error;
+            var marca = new CheckBox
+            {
+                Text = ensayo.Detalle,
+                Checked = true,
+                AutoSize = true,
+                MaximumSize = new Size(AnchoResultados - 20, 0),
+                Font = Tema.FuenteEtiqueta,
+                UseMnemonic = false,
+                Margin = new Padding(0, 0, 0, 2)
+            };
+            var resultado = new TextBox
+            {
+                Text = ensayo.NoCumple ? ensayo.Resultado + " · NO CUMPLE" : ensayo.Resultado,
+                MaxLength = AnalisisServicio.LargoResultado,
+                BorderStyle = BorderStyle.None,
+                Width = AnchoResultados - 40,
+                ForeColor = ensayo.NoCumple ? Tema.Error : Tema.Texto,
+                Margin = new Padding(18, 0, 0, 0)
+            };
+            var tarjeta = Pila();
+            tarjeta.BackColor = ensayo.NoCumple ? Tema.FondoError : Color.White;
+            resultado.BackColor = tarjeta.BackColor;
+            tarjeta.MinimumSize = new Size(AnchoResultados, 0);
+            tarjeta.Padding = new Padding(10, 6, 6, 6);
+            tarjeta.Margin = new Padding(0, 0, 0, 6);
+            tarjeta.Controls.Add(marca);
+            tarjeta.Controls.Add(resultado);
+            marca.CheckedChanged += (s, e) => resultado.Enabled = marca.Checked;
+
+            columna.Controls.Add(tarjeta);
+            ensayos.Add((marca, resultado));
         }
-        grid.Height = grid.ColumnHeadersHeight + 32 * grid.Rows.Count + 4;
-        return grid;
+        return columna;
     }
 
     private void Guardar()
     {
         campos.LimpiarErrores();
-        grid.EndEdit();
 
         var producto = (cmbProducto.SelectedItem as Opcion)?.Producto;
         if (producto == null && cmbProducto.Text.Trim() != "")
@@ -198,11 +278,11 @@ public class FormImportarInforme : Form
             return;
         }
 
-        var filas = grid.Rows.Cast<DataGridViewRow>()
-            .Where(f => f.Cells[0].Value is true)
+        var filas = ensayos
+            .Where(f => f.Marca.Checked)
             .Select(f => new Analisis(0, (string)cmbTipo.SelectedItem!, txtDescripcion.Text, txtLote.Text,
                 dtpCaducidad.Checked ? dtpCaducidad.Value : null, null, "MICROBIOLÓGICO",
-                f.Cells[1].Value as string, dtpFecha.Checked ? dtpFecha.Value : null, f.Cells[2].Value as string,
+                f.Marca.Text, dtpFecha.Checked ? dtpFecha.Value : null, f.Resultado.Text,
                 // Id 0: de TenDB, se guarda solo el código
                 ProveedorProductoId: producto is { Id: > 0 } ? producto.Id : null,
                 ProductoCodigo: producto is { Id: 0 } ? producto.Codigo : null))
@@ -225,16 +305,19 @@ public class FormImportarInforme : Form
         DialogResult = DialogResult.OK;
     }
 
-    private static Label Nota(string texto, Color color) => new()
+    private static Label Nota(string texto, Color color, int ancho = AnchoDatos) => new()
     {
         Text = texto,
         AutoSize = true,
-        MaximumSize = new Size(Ancho, 0),
+        MaximumSize = new Size(ancho, 0),
         Font = Tema.FuentePequena,
         ForeColor = color,
         UseMnemonic = false,
         Margin = new Padding(0, 0, 0, 8)
     };
+
+    private static FlowLayoutPanel Pila() =>
+        new() { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0) };
 
     private static FlowLayoutPanel Fila(params Control[] controles)
     {
