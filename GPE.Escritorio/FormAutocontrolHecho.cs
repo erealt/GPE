@@ -37,7 +37,7 @@ public class FormAutocontrolHecho : Form
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         layout.Controls.Add(CrearCabecera(maquina, hecho, parte), 0, 0);
-        layout.Controls.Add(ConfigurarGrid(servicio, maquina, parte), 0, 2);
+        layout.Controls.Add(ConfigurarGrid(servicio, maquina, parte, hecho.Fecha), 0, 2);
         layout.Controls.Add(CrearFiltro(), 0, 1);
         layout.Controls.Add(CrearPie(maquina, parte), 0, 3);
 
@@ -134,10 +134,11 @@ public class FormAutocontrolHecho : Form
             titulo.Key.Visible = titulo.Any(c => c.Fila.Visible);
     }
 
-    private Control ConfigurarGrid(AutocontrolServicio servicio, AutoMaquina maquina, AutoParte parte)
+    private Control ConfigurarGrid(AutocontrolServicio servicio, AutoMaquina maquina, AutoParte parte, DateTime fecha)
     {
         var lotes = servicio.Lotes(parte.Id);
         var puntos = servicio.Puntos(maquina.Id, parte.Id);
+        var detectores = servicio.Detectores();
 
         // Las columnas: "una vez por turno" primero; luego los momentos fijos o los productos que se apuntaron
         var columnas = new List<(string Titulo, AutoLote? Lote, bool UnaVez)>();
@@ -227,6 +228,13 @@ public class FormAutocontrolHecho : Form
                         bool avisa = valor == punto.AvisoSi;
                         Pintar(celda, valor == "SI" ? "Sí" : "No",
                             avisa ? Tema.AvisoFondo : Color.White, avisa ? Tema.Aviso : Tema.Texto);
+                        // La del detector de metales es un enlace a lo que se apuntó en él ese día
+                        if (avisa && AutocontrolServicio.DetectorDe(maquina, punto, detectores) is { } detector)
+                        {
+                            celda.Value = $"{celda.Value} · Ver detector ›";
+                            celda.Style.Font = new Font(Tema.Fuente, FontStyle.Underline);
+                            celda.Tag = (detector, columnas[i].Lote!.Id);
+                        }
                         break;
                     case "TR" or "TR3" when valor.Split('|') is [var teorico, var real]:
                         celda.Value = $"Teórico {teorico}  ·  Real {real}";
@@ -236,7 +244,37 @@ public class FormAutocontrolHecho : Form
             }
             casillas.Add((fila, apartado, grupo!, nok, toca && !marcada ? 1 : 0));
         }
+
+        (Detector Detector, int Lote)? DetectorEn(int columna, int fila) =>
+            columna >= 0 && fila >= 0 ? grid[columna, fila].Tag as (Detector, int)? : null;
+        grid.CellMouseEnter += (s, e) => grid.Cursor = DetectorEn(e.ColumnIndex, e.RowIndex) != null ? Cursors.Hand : Cursors.Default;
+        grid.CellClick += (s, e) =>
+        {
+            if (DetectorEn(e.ColumnIndex, e.RowIndex) is { } d) VerDetector(fecha, d.Detector, d.Lote);
+        };
         return grid;
+    }
+
+    private void VerDetector(DateTime fecha, Detector detector, int lote)
+    {
+        using var ventana = new Form
+        {
+            Text = $"Detector de metales · {detector.Nombre} · {fecha:dd/MM/yyyy}", Size = new Size(1150, 340),
+            StartPosition = FormStartPosition.CenterParent, BackColor = Tema.Fondo, Font = Tema.Fuente, KeyPreview = true
+        };
+        Componentes.AjustarAPantalla(ventana);
+        ventana.KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) ventana.Close(); };
+        var panel = new PanelDetectorMetales(fecha, detector.Id, lote);
+        ventana.Controls.Add(panel);
+        // El alto, según las verificaciones que salgan (sin pasarse de la pantalla), y otra vez centrada
+        ventana.Shown += (s, e) =>
+        {
+            int antes = ventana.Height;
+            int maximo = Screen.FromControl(ventana).WorkingArea.Height - (ventana.Height - ventana.ClientSize.Height) - 40;
+            ventana.ClientSize = new Size(ventana.ClientSize.Width, Math.Min(panel.AltoNecesario, maximo));
+            ventana.Top = Math.Max(Screen.FromControl(ventana).WorkingArea.Top, ventana.Top - (ventana.Height - antes) / 2);
+        };
+        ventana.ShowDialog(this);
     }
 
     private static void Pintar(DataGridViewCell celda, string texto, Color fondo, Color color)

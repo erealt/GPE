@@ -2,7 +2,6 @@
 @page "/autocontroles/detector/{Id:int}"
 @layout LayoutTrabajadores
 @inject NavigationManager Navegacion
-@inject IJSRuntime JS
 
 <PageTitle>Detector de metales</PageTitle>
 
@@ -46,81 +45,7 @@ else
         </div>
     </div>
 
-    <section class="auto-grupo auto-final">
-        <h3><span>Motivo</span></h3>
-        <div class="auto-motivos">
-            @foreach (var m in AutocontrolServicio.MotivosDetector)
-            {
-                <button class="@(motivos.Contains(m) ? "elegido" : "")" @onclick="() => Alternar(m)">@m</button>
-            }
-        </div>
-    </section>
-
-    <section class="auto-grupo">
-        <h3><span>Detección</span></h3>
-        @for (int i = 0; i < 3; i++)
-        {
-            int n = i;
-            <div class="auto-fila @(deteccion[n] == false ? "mal" : "")">
-                <span class="auto-texto">@Testigos[n]</span>
-                <div class="auto-botones">
-                    <button class="@(deteccion[n] == true ? "bien" : "")" @onclick="() => deteccion[n] = true">✓ OK</button>
-                    <button class="@(deteccion[n] == false ? "mal" : "")" @onclick="() => deteccion[n] = false">✗ NOK</button>
-                </div>
-            </div>
-        }
-    </section>
-
-    <section class="auto-grupo">
-        <h3><span>Observaciones</span></h3>
-        @if (deteccion.Contains(false))
-        {
-            <p class="aviso atencion auto-nota">Hay un testigo en NOK: escribe qué ha pasado.</p>
-        }
-        <textarea class="auto-incidencias" rows="3" aria-label="Observaciones" maxlength="1000" @bind="observaciones"
-                  placeholder="Anota las detecciones positivas y, si hay algún elemento metálico, qué es"></textarea>
-        <div class="auto-fila escrita">
-            <span class="auto-texto">Hora</span>
-            <input type="time" aria-label="Hora" value="@(hora ?? DateTime.Now.ToString("HH:mm"))" @onchange="e => hora = e.Value as string" />
-        </div>
-        <div class="auto-fila escrita">
-            <span class="auto-texto">Programa del detector</span>
-            <input type="text" aria-label="Programa del detector" maxlength="@AutocontrolServicio.LargoNombre" @bind="programa" />
-        </div>
-        <div class="auto-fila escrita">
-            <span class="auto-texto">Nombre y firma</span>
-            <input type="text" aria-label="Nombre y firma" maxlength="@AutocontrolServicio.LargoNombre" @bind="nombre" />
-        </div>
-    </section>
-
-    <button class="principal ancho auto-siguiente" @onclick="Guardar">Guardar verificación</button>
-    @if (guardada)
-    {
-        <p class="aviso atencion auto-arriba">Verificación guardada.</p>
-    }
-
-    <h2 class="auto-titulo">@(fecha == DateTime.Today ? "Hechas hoy" : "Hechas el " + fecha.ToString("dd/MM/yyyy")) (@hechas.Count)</h2>
-    @foreach (var v in hechas.AsEnumerable().Reverse())
-    {
-        <section class="auto-grupo" @key="v.Id">
-            <h3>
-                <span>@v.Hora.ToString(@"hh\:mm") · @v.Nombre</span>
-                <button class="secundario" @onclick="() => Borrar(v)">Borrar</button>
-            </h3>
-            <div class="auto-fila @(v is { Ferrico: true, NoFerrico: true, Inox: true } ? "" : "mal")">
-                <span class="auto-texto">
-                    @string.Join(", ", v.Motivos)
-                    <small class="auto-una">
-                        Férrico @Resultado(v.Ferrico) · No férrico @Resultado(v.NoFerrico) · Inox @Resultado(v.Inox) · Programa @v.Programa
-                    </small>
-                    @if (v.Observaciones != null)
-                    {
-                        <small class="auto-una">@v.Observaciones</small>
-                    }
-                </span>
-            </div>
-        </section>
-    }
+    <RegistroDetector @key="detector.Id" Detector="detector" Fecha="fecha" Usuario="usuario!" />
 }
 
 @code {
@@ -133,22 +58,8 @@ else
 
     private List<Detector> detectores = new();
     private Detector? detector;
-    private List<VerificacionDetector> hechas = new();
     private DateTime fecha = DateTime.Today;
-
-    // La verificación que se está rellenando
-    private readonly HashSet<string> motivos = new();
-    private readonly bool?[] deteccion = new bool?[3];
-    private string? hora, observaciones, nombre;   // hora null = la de ahora
-    private string? programa = "Metal";
-
-    private bool guardada;
     private string? error;
-
-    private string[] Testigos =>
-        [$"Férrico {detector!.Ferrico:0.0} mm", $"No férrico {detector.NoFerrico:0.0} mm", $"Inox {detector.Inox:0.0} mm"];
-
-    private static string Resultado(bool bien) => bien ? "OK" : "NOK";
 
     protected override async Task OnParametersSetAsync()
     {
@@ -159,76 +70,22 @@ else
             Navegacion.NavigateTo("acciones/entrar?volver=%2Fautocontroles%2Fdetector" + (Id is int n ? $"%2F{n}" : ""), forceLoad: true);
             return;
         }
-        Intentar(() =>
+        error = null;
+        try
         {
             detectores = servicio.Detectores();
             detector = detectores.FirstOrDefault(d => d.Id == Id);
-            if (detector != null) Cargar();
-            else if (Id != null) error = "Ese detector no existe.";
-        });
-    }
-
-    private void Cargar() => hechas = servicio.Verificaciones(fecha, detector!.Id);
-
-    private void Alternar(string motivo)
-    {
-        if (!motivos.Remove(motivo)) motivos.Add(motivo);
-        guardada = false;
+            if (detector == null && Id != null) error = "Ese detector no existe.";
+        }
+        catch (DbException ex)
+        {
+            error = "No se ha podido. Comprueba la conexión y prueba otra vez. " + ex.Message;
+        }
     }
 
     private void CambiarFecha(ChangeEventArgs e)
     {
         if (!DateTime.TryParse(e.Value as string, out var nueva) || nueva.Date > DateTime.Today) return;
         fecha = nueva.Date;
-        guardada = false;
-        Intentar(Cargar);
-    }
-
-    private void Guardar()
-    {
-        guardada = false;
-        Intentar(() =>
-        {
-            if (deteccion.Contains(null))
-                throw new ReglaNegocioException("Marca OK o NOK en los tres testigos.");
-            var momento = DateTime.Now.TimeOfDay;
-            if (hora != null && !TimeSpan.TryParse(hora, out momento))
-                throw new ReglaNegocioException("Escribe la hora.");
-            using (Sesion.Como(usuario!))
-                servicio.AnadirVerificacion(new VerificacionDetector(0, detector!.Id, fecha, new TimeSpan(momento.Hours, momento.Minutes, 0),
-                    [.. motivos], deteccion[0]!.Value, deteccion[1]!.Value, deteccion[2]!.Value, observaciones, programa, nombre ?? ""));
-
-            // En blanco para la siguiente; el nombre y el programa se quedan
-            motivos.Clear();
-            Array.Clear(deteccion);
-            hora = observaciones = null;
-            guardada = true;
-            Cargar();
-        });
-    }
-
-    private async Task Borrar(VerificacionDetector v)
-    {
-        if (!await JS.InvokeAsync<bool>("confirm", $"¿Borrar la verificación de las {v.Hora:hh\\:mm}?")) return;
-        guardada = false;
-        Intentar(() =>
-        {
-            using (Sesion.Como(usuario!))
-                servicio.BorrarVerificacion(v.Id);
-            Cargar();
-        });
-    }
-
-    private void Intentar(Action accion)
-    {
-        error = null;
-        try
-        {
-            accion();
-        }
-        catch (Exception ex) when (ex is ReglaNegocioException or DbException)
-        {
-            error = ex is DbException ? "No se ha podido. Comprueba la conexión y prueba otra vez. " + ex.Message : ex.Message;
-        }
     }
 }

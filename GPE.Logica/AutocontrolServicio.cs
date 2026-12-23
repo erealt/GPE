@@ -111,6 +111,13 @@ public class AutocontrolServicio
          "Cambio de programa", "Avería del detector", "Verificación calidad"];
 
     public List<Detector> Detectores() => repositorio.Detectores();
+
+    // El detector que se verifica desde una casilla: la del PCC2 (subgrupo "... Detector de metales") de una máquina
+    // que se llama como un detector dado de alta, "Embolsadora (EMB 1)" con el detector "Embolsadora". null si no lo es
+    public static Detector? DetectorDe(AutoMaquina maquina, AutoPunto punto, List<Detector> detectores) =>
+        punto.AvisoSi != null && punto.Grupo.Contains("detector de metales", StringComparison.OrdinalIgnoreCase)
+            ? detectores.FirstOrDefault(d => maquina.Nombre.StartsWith(d.Nombre, StringComparison.OrdinalIgnoreCase))
+            : null;
     public List<VerificacionDetector> Verificaciones(DateTime fecha, int detectorId = 0) =>
         repositorio.Verificaciones(fecha, detectorId);
 

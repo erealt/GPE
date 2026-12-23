@@ -53,7 +53,8 @@ public record Detector(int Id, string Nombre, decimal Ferrico, decimal NoFerrico
 
 // Una fila del registro del detector. Ferrico, NoFerrico, Inox: true = OK
 public record VerificacionDetector(int Id, int DetectorId, DateTime Fecha, TimeSpan Hora, string[] Motivos,
-    bool Ferrico, bool NoFerrico, bool Inox, string? Observaciones, string? Programa, string Nombre);
+    bool Ferrico, bool NoFerrico, bool Inox, string? Observaciones, string? Programa, string Nombre,
+    int? LoteId = null);   // el producto del autocontrol desde el que se apuntó
 
 // Autocontroles de las máquinas
 public class AutocontrolRepositorio
@@ -279,21 +280,22 @@ public class AutocontrolRepositorio
     // Las de un día, por hora. detectorId 0 = todos los detectores
     public List<VerificacionDetector> Verificaciones(DateTime fecha, int detectorId) => Leer(@"
         SELECT v.id, v.detector_id, v.fecha, v.hora, v.motivos, v.ferrico, v.no_ferrico, v.inox,
-               v.observaciones, v.programa, v.nombre
+               v.observaciones, v.programa, v.nombre, v.lote_id
         FROM DETECTOR_VERIFICACION v JOIN DETECTOR d ON d.id = v.detector_id
         WHERE v.fecha = @fecha AND (@detector = 0 OR v.detector_id = @detector)
         ORDER BY d.orden, v.hora, v.id;",
         l => new VerificacionDetector(l.GetInt32(0), l.GetInt32(1), l.GetDateTime(2), l.GetTimeSpan(3), Lista(l.GetString(4)),
-            l.GetBoolean(5), l.GetBoolean(6), l.GetBoolean(7), Texto(l, 8), Texto(l, 9), l.GetString(10)),
+            l.GetBoolean(5), l.GetBoolean(6), l.GetBoolean(7), Texto(l, 8), Texto(l, 9), l.GetString(10),
+            l.IsDBNull(11) ? null : l.GetInt32(11)),
         ("@fecha", fecha.Date), ("@detector", detectorId));
 
     public void AnadirVerificacion(VerificacionDetector v, int usuarioId) => Ejecutar(@"
         INSERT INTO DETECTOR_VERIFICACION (detector_id, fecha, hora, motivos, ferrico, no_ferrico, inox,
-                                           observaciones, programa, nombre, creado_por)
-        VALUES (@detector, @fecha, @hora, @motivos, @ferrico, @noFerrico, @inox, @observaciones, @programa, @nombre, @usuario);",
+                                           observaciones, programa, nombre, creado_por, lote_id)
+        VALUES (@detector, @fecha, @hora, @motivos, @ferrico, @noFerrico, @inox, @observaciones, @programa, @nombre, @usuario, @lote);",
         ("@detector", v.DetectorId), ("@fecha", v.Fecha.Date), ("@hora", v.Hora), ("@motivos", Unida(v.Motivos)),
         ("@ferrico", v.Ferrico), ("@noFerrico", v.NoFerrico), ("@inox", v.Inox), ("@observaciones", v.Observaciones),
-        ("@programa", v.Programa), ("@nombre", v.Nombre), ("@usuario", usuarioId));
+        ("@programa", v.Programa), ("@nombre", v.Nombre), ("@usuario", usuarioId), ("@lote", v.LoteId));
 
     public void BorrarVerificacion(int id) =>
         Ejecutar("DELETE FROM DETECTOR_VERIFICACION WHERE id = @id;", ("@id", id));

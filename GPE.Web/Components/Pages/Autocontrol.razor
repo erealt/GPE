@@ -225,7 +225,16 @@ else
                                             @onclick="() => Marcar(p, valor == mal ? null : mal)">@(mal == "NO" ? "No" : "✗ NOK")</button>
                                 </div>
                             }
-                            @if (p.Aviso != null && (p.AvisoSi == null || valor == p.AvisoSi))
+                            @if (DetectorDe(p) is { } detector && valor == p.AvisoSi)
+                            {
+                                @* En lugar del aviso, el registro del detector de esta máquina *@
+                                <div class="auto-registro">
+                                    <h4>Registro del detector de metales · @detector.Nombre</h4>
+                                    <RegistroDetector @key="(detector.Id, fecha)" Detector="detector" Fecha="fecha" Usuario="usuario!"
+                                                      LoteId="LoteDe(p)" />
+                                </div>
+                            }
+                            else if (p.Aviso != null && (p.AvisoSi == null || valor == p.AvisoSi))
                             {
                                 <p class="aviso atencion auto-nota">@p.Aviso</p>
                             }
@@ -298,6 +307,7 @@ else
     private AutoMaquina? maquina;
     private List<AutoPunto> puntos = new();
     private List<string> productos = new();
+    private List<Detector> detectores = new();
 
     private DateTime fecha = DateTime.Today;
     private string turno = DateTime.Now.Hour < 14 ? "Mañana" : DateTime.Now.Hour < 22 ? "Tarde" : "Noche";
@@ -330,6 +340,7 @@ else
         {
             maquinas = servicio.Maquinas();
             productos = servicio.Productos();
+            detectores = servicio.Detectores();
             maquina = maquinas.FirstOrDefault(m => m.Id == Id);
             if (maquina == null) return;
             apartado = 1;
@@ -359,6 +370,12 @@ else
     private IEnumerable<AutoPunto> DelApartado(int n) =>
         (maquina!.Apartados.Length <= 1 ? puntos : puntos.Where(p => p.Apartado == n))
             .Where(p => p.UnaVez || !PorMomentos || p.SaleEn(Array.IndexOf(maquina.Columnas, columna) + 1));
+
+    // El producto (o momento) en el que está guardada la casilla
+    private int? LoteDe(AutoPunto p) =>
+        p.UnaVez ? lotes.FirstOrDefault(l => l.Producto == AutocontrolServicio.UnaVezPorTurno)?.Id : loteId;
+
+    private Detector? DetectorDe(AutoPunto p) => AutocontrolServicio.DetectorDe(maquina!, p, detectores);
 
     private string? Valor(AutoPunto p) => (p.UnaVez ? unaVez : resultados).GetValueOrDefault(p.Id);
 

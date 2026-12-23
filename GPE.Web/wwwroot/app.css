@@ -805,6 +805,8 @@ label.boton-foto.secundario { color: var(--texto); border-color: var(--borde); }
 .auto-botones button.neutro { background: var(--texto); border-color: var(--texto); color: white; }
 .auto-nota { flex-basis: 100%; margin: 0; }
 .auto-grupo > .auto-nota { margin: 10px 14px 0; }
+.auto-registro { flex: 1 1 100%; min-width: 0; padding: 12px; border: 2px solid var(--acento); border-radius: 12px; background: var(--acento-suave); }
+.auto-registro h4 { margin: 0 0 10px; font-size: 16px; }
 .auto-final { margin-top: 20px; }
 .auto-incidencias { display: block; width: calc(100% - 28px); margin: 12px 14px; }
 .auto-siguiente { height: 52px; font-size: 16px; }
