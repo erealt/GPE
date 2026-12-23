@@ -168,7 +168,7 @@ public class ModuloAnalisis : UserControl
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-        var btnImportar = Tema.BotonSecundario("Importar informe", 180);
+        var btnImportar = Tema.BotonSecundario("Subir analisis", 180);
         btnImportar.Height = 34;
         btnImportar.Anchor = AnchorStyles.Right;
         btnImportar.Margin = new Padding(0, 0, 10, 0);
