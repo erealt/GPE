@@ -3,24 +3,19 @@ using GPE.Logica;
 using System.Data.Common;
 
 namespace GPE.Escritorio;
-
-// Ventanita de un análisis (una fila de la hoja MICRO & FYQ): nuevo o corregir uno apuntado (y borrarlo).
-// Al crear uno nuevo se usa la ventana de FormAnalisis.Varios.cs: varios productos a la vez.
 public partial class FormAnalisis : Form
 {
     private const int Ancho = 760;
 
     private readonly AnalisisServicio servicio = new();
-    private readonly Analisis analisis;   // Id 0 si es nuevo
+    private readonly Analisis analisis;   
     private readonly CamposFormulario campos = new();
 
     private readonly ComboBox cmbTipo = new();
-    // El producto (por código o nombre) y de qué proveedor
     private readonly ComboBox cmbProducto = new();
     private readonly ComboBox cmbProveedor = new();
     private string? codigoSinMostrar;
     private readonly Dictionary<string, List<ProductoAnalizable>> productos = new(StringComparer.CurrentCultureIgnoreCase);
-    // Lo que se puede escribir en Producto ("código · nombre" o "nombre · código") -> su texto en la lista
     private readonly Dictionary<string, string> formas = new(StringComparer.CurrentCultureIgnoreCase);
     private readonly TextBox txtDescripcion = new();
     private readonly TextBox txtLote = new();
@@ -32,10 +27,8 @@ public partial class FormAnalisis : Form
     private readonly List<string> textosProducto = new();
     private string[] descripciones = Array.Empty<string>();
 
-    // El análisis tal como se ha guardado (null si se ha borrado o cancelado)
     public Analisis? Guardado { get; private set; }
 
-    // apuntados: los que ya hay; sus descripciones se autocompletan y sus detalles nuevos entran en la lista
     public FormAnalisis(Analisis? analisis, IReadOnlyCollection<Analisis> apuntados)
     {
         bool nuevo = analisis == null || analisis.Id == 0;
@@ -52,7 +45,6 @@ public partial class FormAnalisis : Form
         Font = Tema.Fuente;
 
         string? errorProductos = CargarProductos();
-        // Si no se han podido leer los productos, se apunta como siempre, de uno en uno
         bool varios = nuevo && cmbProducto.Enabled;
 
         cmbTipo.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -60,7 +52,7 @@ public partial class FormAnalisis : Form
         cmbTipo.SelectedItem = ListasAnalisis.Tipos.FirstOrDefault(t => t == this.analisis.Tipo);
         dtpFecha.Format = DateTimePickerFormat.Short;
         dtpFecha.MaxDate = DateTime.Today;
-        dtpFecha.ShowCheckBox = true;   // sin marcar = todavía sin fecha
+        dtpFecha.ShowCheckBox = true;   
         dtpFecha.Value = this.analisis.FechaAnalisis is DateTime f && f <= DateTime.Today ? f : DateTime.Today;
         dtpFecha.Checked = this.analisis.FechaAnalisis != null;
 
@@ -71,7 +63,7 @@ public partial class FormAnalisis : Form
         descripciones = apuntados.Select(a => a.Descripcion).Distinct().ToArray();
         txtDescripcion.AutoCompleteCustomSource.AddRange(descripciones);
 
-        // Lote y caducidad (si solo se sabe el mes, el día 1)
+        // Lote y caducidad
         txtLote.MaxLength = AnalisisServicio.LargoLote;
         txtLote.Text = this.analisis.Lote ?? "";
         dtpCaducidad.Format = DateTimePickerFormat.Short;
@@ -89,7 +81,7 @@ public partial class FormAnalisis : Form
         cmbDetalle.DropDownStyle = ComboBoxStyle.DropDown;
         cmbDetalle.MaxLength = AnalisisServicio.LargoDetalle;
         cmbDetalle.MaxDropDownItems = 20;
-        // Los fijos y, detrás, los que se han escrito a mano en otros análisis
+        
         var escritos = apuntados.Select(a => a.ParametroDetalle?.Trim()).OfType<string>().Where(d => d != "")
             .Order(StringComparer.CurrentCultureIgnoreCase);
         cmbDetalle.Items.AddRange(ListasAnalisis.Detalles.Concat(escritos)
@@ -108,7 +100,7 @@ public partial class FormAnalisis : Form
         else MontarUno(nuevo, errorProductos);
     }
 
-    // La ventana de un solo análisis: para corregir uno apuntado
+    // La ventana de un solo análisis
     private void MontarUno(bool nuevo, string? errorProductos)
     {
         var layout = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, Padding = new Padding(30, 20, 30, 10) };
@@ -147,6 +139,12 @@ public partial class FormAnalisis : Form
         CancelButton = btnCancelar;
 
         var botones = new List<Button> { btnGuardar, btnCancelar };
+        if (analisis.InformeId is int informe)
+        {
+            var btnInforme = Tema.BotonSecundario("Ver informe PDF", 170);
+            btnInforme.Click += (s, e) => VerInforme(informe);
+            botones.Add(btnInforme);
+        }
         if (!nuevo)
         {
             var btnBorrar = Tema.BotonSecundario("Borrar", 110);
@@ -167,9 +165,10 @@ public partial class FormAnalisis : Form
         cmbProducto.MaxDropDownItems = 20;
 
         List<ProductoAnalizable> todos;
+        string? error;
         try
         {
-            todos = servicio.ObtenerProductosAnalizables();
+            todos = servicio.ObtenerProductosConTenDB(out error);
         }
         catch (DbException ex)
         {
@@ -178,21 +177,7 @@ public partial class FormAnalisis : Form
             return "No se pudieron leer los productos: " + ex.Message;
         }
 
-        // Los de TenDB que no están en ningún proveedor (Id 0: el análisis no queda enlazado a ninguno)
-        var codigos = todos.Select(x => x.Codigo?.Trim()).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        string? error = null;
-        try
-        {
-            todos.AddRange(new ProveedorServicio().ProductosTerminadosTenDB()
-                .Where(t => !codigos.Contains(t.Codigo))
-                .Select(t => new ProductoAnalizable(0, t.Codigo, t.Descripcion, t.Origen, false, "PRODUCTO FINAL")));
-        }
-        catch (Exception ex) when (ex is DbException or InvalidOperationException)
-        {
-            error = "No se pudo leer TenDB: faltan los de fabricación propia.";
-        }
-
-        // Una línea por código, aunque lo sirvan varios proveedores. Los de baja solo si es el que ya tiene puesto.
+        // Una línea por código, aunque lo sirvan varios proveedores. 
         foreach (var grupo in todos.Where(x => !x.Baja || x.Id == analisis.ProveedorProductoId)
                      .GroupBy(x => string.IsNullOrWhiteSpace(x.Codigo) ? x.Descripcion : x.Codigo, StringComparer.CurrentCultureIgnoreCase))
         {
@@ -221,7 +206,7 @@ public partial class FormAnalisis : Form
             : x.Id == 0 && (analisis.ProductoCodigo != null
                 ? string.Equals(x.Codigo, analisis.ProductoCodigo, StringComparison.OrdinalIgnoreCase)
                 : string.Equals(x.Descripcion, analisis.Descripcion, StringComparison.CurrentCultureIgnoreCase))));
-        // El código que no sale en la lista (bloqueado, o sin leer TenDB) no se pierde al guardar
+        // El código que no sale en la lista no se pierde al guardar
         codigoSinMostrar = actual.Key == null ? analisis.ProductoCodigo : null;
         if (actual.Key != null)
         {
@@ -230,9 +215,6 @@ public partial class FormAnalisis : Form
         }
         cmbProducto.TextChanged += (s, e) => CambiarProducto();
     }
-
-    // Al escribir, la lista deja solo los que tienen todas las palabras, en cualquier orden y sin mirar tildes.
-    // No se usa el autocompletar de Windows: abre una segunda lista encima de la del desplegable.
     private void FiltrarProductos(List<string> textos)
     {
         string escrito = cmbProducto.Text;
@@ -318,7 +300,7 @@ public partial class FormAnalisis : Form
             bool sinElegir = productoId == null;
             productoCodigo = productoId == 0 ? ProductoElegido()?.FirstOrDefault()?.Codigo
                 : cmbProducto.Text.Trim() == "" ? codigoSinMostrar : null;
-            if (productoId == 0) productoId = null;   // de TenDB
+            if (productoId == 0) productoId = null;   
             if (cmbProducto.Text.Trim() != "" && sinElegir)
             {
                 Control mal = ProductoElegido() == null ? cmbProducto : cmbProveedor;
@@ -338,7 +320,7 @@ public partial class FormAnalisis : Form
             DialogResult = DialogResult.OK;
     }
 
-    // false si no se ha podido guardar (ya se ha avisado)
+    // false si no se ha podido guardar 
     private bool GuardarUno(string tipo, string descripcion, int? productoId, string? productoCodigo)
     {
         try
@@ -368,6 +350,19 @@ public partial class FormAnalisis : Form
             return false;
         }
         return true;
+    }
+
+    private void VerInforme(int informeId)
+    {
+        try
+        {
+            if (servicio.ObtenerInforme(informeId) is var (nombre, contenido))
+                FormImportarInforme.AbrirPdf(this, nombre, contenido);
+        }
+        catch (DbException ex)
+        {
+            Mensajes.ErrorBaseDatos(this, "No se pudo leer el informe.", ex);
+        }
     }
 
     private void Borrar()

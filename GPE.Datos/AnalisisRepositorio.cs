@@ -8,7 +8,7 @@ public class AnalisisRepositorio
     private const string Seleccion = @"
             SELECT a.id, a.tipo, a.descripcion, a.lote, a.caducidad, a.analisis_totales, a.parametro,
                    a.parametro_detalle, a.fecha_analisis, a.resultado, u.nombre, a.version, a.proveedor_producto_id,
-                   a.producto_codigo
+                   a.producto_codigo, a.informe_id
             FROM ANALISIS a
             JOIN USUARIO u ON u.id = a.creado_por";
 
@@ -54,7 +54,8 @@ public class AnalisisRepositorio
                 CreadoPor: lector.GetString(10),
                 Version: (byte[])lector[11],
                 ProveedorProductoId: lector.IsDBNull(12) ? null : lector.GetInt32(12),
-                ProductoCodigo: Texto(13)));
+                ProductoCodigo: Texto(13),
+                InformeId: lector.IsDBNull(14) ? null : lector.GetInt32(14)));
         return lista;
     }
 
@@ -90,21 +91,78 @@ public class AnalisisRepositorio
         return (int)comando.ExecuteScalar();
     }
 
+    private const string Alta = @"
+            INSERT INTO ANALISIS (tipo, descripcion, lote, caducidad, analisis_totales, parametro, parametro_detalle,
+                fecha_analisis, resultado, proveedor_producto_id, producto_codigo, informe_id, creado_por)
+            VALUES (@tipo, @descripcion, @lote, @caducidad, @totales, @parametro, @detalle, @fecha, @resultado,
+                @producto, @codigo, @informe, @usuario);
+            SELECT CAST(SCOPE_IDENTITY() AS INT);";
+
     // Uno nuevo; devuelve su id
     public int Insertar(Analisis analisis, int usuarioId)
     {
-        const string sql = @"
-            INSERT INTO ANALISIS (tipo, descripcion, lote, caducidad, analisis_totales, parametro, parametro_detalle,
-                fecha_analisis, resultado, proveedor_producto_id, producto_codigo, creado_por)
-            VALUES (@tipo, @descripcion, @lote, @caducidad, @totales, @parametro, @detalle, @fecha, @resultado,
-                @producto, @codigo, @usuario);
-            SELECT CAST(SCOPE_IDENTITY() AS INT);";
-
         using var conexion = Conexion.Abrir();
-        using var comando = new SqlCommand(sql, conexion);
+        return Insertar(conexion, null, analisis, usuarioId);
+    }
+
+    private static int Insertar(SqlConnection conexion, SqlTransaction? transaccion, Analisis analisis, int usuarioId)
+    {
+        using var comando = new SqlCommand(Alta, conexion, transaccion);
         Parametros(comando, analisis);
+        comando.Parameters.AddWithValue("@informe", (object?)analisis.InformeId ?? DBNull.Value);
         comando.Parameters.AddWithValue("@usuario", usuarioId);
         return (int)comando.ExecuteScalar();
+    }
+
+    // ¿Hay análisis de ese informe? (si se borraron todos, se puede volver a importar)
+    public bool InformeImportado(string numeroEnsayo)
+    {
+        using var conexion = Conexion.Abrir();
+        using var comando = new SqlCommand(@"
+            SELECT COUNT(*) FROM ANALISIS a
+            JOIN ANALISIS_INFORME i ON i.id = a.informe_id
+            WHERE i.numero_ensayo = @numero;", conexion);
+        comando.Parameters.AddWithValue("@numero", numeroEnsayo);
+        return (int)comando.ExecuteScalar() > 0;
+    }
+
+    // El PDF y sus filas, todo o nada. Devuelve el id de la primera fila.
+    public int InsertarInforme(string numeroEnsayo, string nombreArchivo, byte[] contenido,
+        IReadOnlyList<Analisis> filas, int usuarioId)
+    {
+        using var conexion = Conexion.Abrir();
+        using var transaccion = conexion.BeginTransaction();
+
+        int informe;
+        using (var comando = new SqlCommand(@"
+            INSERT INTO ANALISIS_INFORME (numero_ensayo, nombre_archivo, tamano_bytes, contenido, usuario_id)
+            VALUES (@numero, @nombre, @tamano, @contenido, @usuario);
+            SELECT CAST(SCOPE_IDENTITY() AS INT);", conexion, transaccion))
+        {
+            comando.Parameters.AddWithValue("@numero", numeroEnsayo);
+            comando.Parameters.AddWithValue("@nombre", nombreArchivo);
+            comando.Parameters.AddWithValue("@tamano", contenido.Length);
+            comando.Parameters.Add("@contenido", System.Data.SqlDbType.VarBinary, -1).Value = contenido;
+            comando.Parameters.AddWithValue("@usuario", usuarioId);
+            informe = (int)comando.ExecuteScalar();
+        }
+
+        // Del último al primero: la lista enseña arriba lo último apuntado y así salen como en el informe
+        int primera = 0;
+        foreach (var fila in filas.Reverse())
+            primera = Insertar(conexion, transaccion, fila with { InformeId = informe }, usuarioId);
+        transaccion.Commit();
+        return primera;
+    }
+
+    public (string Nombre, byte[] Contenido)? ObtenerInforme(int informeId)
+    {
+        using var conexion = Conexion.Abrir();
+        using var comando = new SqlCommand(
+            "SELECT nombre_archivo, contenido FROM ANALISIS_INFORME WHERE id = @id;", conexion);
+        comando.Parameters.AddWithValue("@id", informeId);
+        using var lector = comando.ExecuteReader();
+        return lector.Read() ? (lector.GetString(0), (byte[])lector[1]) : null;
     }
 
     // false si otro lo ha cambiado o borrado desde que se leyó (no se guarda nada)
@@ -134,8 +192,6 @@ public class AnalisisRepositorio
         comando.Parameters.Add("@version", System.Data.SqlDbType.Timestamp).Value = (object?)analisis.Version ?? DBNull.Value;
         return comando.ExecuteNonQuery() > 0;
     }
-    
-
     private static void Parametros(SqlCommand comando, Analisis a)
     {
         comando.Parameters.AddWithValue("@tipo", a.Tipo);

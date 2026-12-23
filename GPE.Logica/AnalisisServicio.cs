@@ -16,6 +16,26 @@ public class AnalisisServicio
 
     public List<ProductoAnalizable> ObtenerProductosAnalizables() => repositorio.ObtenerProductosAnalizables();
 
+    // Los de los proveedores y, detrás, los de TenDB que no están en ninguno (Id 0: el análisis no queda
+    // enlazado a un proveedor). error: null, o por qué faltan estos últimos.
+    public List<ProductoAnalizable> ObtenerProductosConTenDB(out string? error)
+    {
+        var todos = repositorio.ObtenerProductosAnalizables();
+        var codigos = todos.Select(x => x.Codigo?.Trim()).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        error = null;
+        try
+        {
+            todos.AddRange(new ProveedorServicio().ProductosTerminadosTenDB()
+                .Where(t => !codigos.Contains(t.Codigo))
+                .Select(t => new ProductoAnalizable(0, t.Codigo, t.Descripcion, t.Origen, false, "PRODUCTO FINAL")));
+        }
+        catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException)
+        {
+            error = "No se pudo leer TenDB: faltan los de fabricación propia.";
+        }
+        return todos;
+    }
+
     // "12 análisis", para la tarjeta del inicio
     public string Resumen()
     {
@@ -52,6 +72,35 @@ public class AnalisisServicio
         "Para no borrar sus cambios, los tuyos no se han guardado.\n\n" +
         "Apunta lo que hayas escrito y vuelve a abrirlo para ver lo último.";
 
+    public bool InformeImportado(string numeroEnsayo) => repositorio.InformeImportado(numeroEnsayo);
+
+    public (string Nombre, byte[] Contenido)? ObtenerInforme(int informeId) => repositorio.ObtenerInforme(informeId);
+
+    // Un informe del laboratorio: el PDF y una fila por ensayo. Devuelve el id de la primera.
+    public int GuardarInforme(string numeroEnsayo, string nombreArchivo, byte[] contenido, IReadOnlyCollection<Analisis> filas)
+    {
+        if (Sesion.UsuarioActual is not Usuario usuario)
+            throw new ReglaNegocioException("No hay ningún usuario elegido.");
+        if (filas.Count == 0)
+            throw new ReglaNegocioException("Marca al menos un ensayo.");
+        if (repositorio.InformeImportado(numeroEnsayo))
+            throw new ReglaNegocioException($"El informe {numeroEnsayo} ya está importado.");
+
+        var limpias = filas.Select(Normalizar).ToList();
+        limpias.ForEach(Comprobar);
+        return repositorio.InsertarInforme(numeroEnsayo, nombreArchivo, contenido, limpias, usuario.Id);
+    }
+
+    private static void Comprobar(Analisis analisis)
+    {
+        if (!ListasAnalisis.Tipos.Contains(analisis.Tipo))
+            throw new ReglaNegocioException("Elige el tipo: PRODUCTO, MMPP o ENVUELTA.");
+        if (analisis.Descripcion == "")
+            throw new ReglaNegocioException("Escribe la descripción.");
+        if (analisis.FechaAnalisis > DateTime.Today)
+            throw new ReglaNegocioException("La fecha del análisis no puede ser de un día que todavía no ha llegado.");
+    }
+
     // Nuevo (Id 0) o corregido. Devuelve el análisis tal como se ha guardado (con su id).
     public Analisis Guardar(Analisis analisis)
     {
@@ -59,12 +108,7 @@ public class AnalisisServicio
             throw new ReglaNegocioException("No hay ningún usuario elegido.");
 
         analisis = Normalizar(analisis);
-        if (!ListasAnalisis.Tipos.Contains(analisis.Tipo))
-            throw new ReglaNegocioException("Elige el tipo: PRODUCTO, MMPP o ENVUELTA.");
-        if (analisis.Descripcion == "")
-            throw new ReglaNegocioException("Escribe la descripción.");
-        if (analisis.FechaAnalisis > DateTime.Today)
-            throw new ReglaNegocioException("La fecha del análisis no puede ser de un día que todavía no ha llegado.");
+        Comprobar(analisis);
 
         if (analisis.Id == 0)
             return analisis with { Id = repositorio.Insertar(analisis, usuario.Id) };

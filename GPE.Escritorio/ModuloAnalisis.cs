@@ -158,7 +158,7 @@ public class ModuloAnalisis : UserControl
         var barra = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 3,
+            ColumnCount = 4,
             BackColor = Color.White,
             Margin = new Padding(0, 10, 0, 0),
             Padding = new Padding(15, 0, 10, 0)
@@ -166,6 +166,13 @@ public class ModuloAnalisis : UserControl
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        var btnImportar = Tema.BotonSecundario("Importar informe", 180);
+        btnImportar.Height = 34;
+        btnImportar.Anchor = AnchorStyles.Right;
+        btnImportar.Margin = new Padding(0, 0, 10, 0);
+        btnImportar.Click += (s, e) => ImportarInforme();
 
         lblContador.Dock = DockStyle.Fill;
         lblContador.ForeColor = Tema.Suave;
@@ -183,8 +190,9 @@ public class ModuloAnalisis : UserControl
         btnAbrir.Click += (s, e) => { if (Seleccionado() is Analisis a) AbrirFormulario(a); };
 
         barra.Controls.Add(lblContador, 0, 0);
-        barra.Controls.Add(btnGrafica, 1, 0);
-        barra.Controls.Add(btnAbrir, 2, 0);
+        barra.Controls.Add(btnImportar, 1, 0);
+        barra.Controls.Add(btnGrafica, 2, 0);
+        barra.Controls.Add(btnAbrir, 3, 0);
         return barra;
     }
 
@@ -379,6 +387,44 @@ public class ModuloAnalisis : UserControl
         using (var ventana = new FormAnalisisGrafica(todos))
             ventana.ShowDialog(FindForm());
         CargarDatos();
+    }
+
+    // Se elige un PDF del laboratorio y se revisa antes de guardar
+    private void ImportarInforme()
+    {
+        using var elegir = new OpenFileDialog
+        {
+            Title = "Informe microbiológico del laboratorio",
+            Filter = "Informes en PDF (*.pdf)|*.pdf"
+        };
+        if (elegir.ShowDialog(FindForm()) != DialogResult.OK) return;
+
+        byte[] pdf;
+        InformeAnalisis informe;
+        List<ProductoAnalizable> productos;
+        string? errorProductos;
+        try
+        {
+            pdf = File.ReadAllBytes(elegir.FileName);
+            informe = LectorInformeAls.Leer(pdf);
+            if (servicio.InformeImportado(informe.NumeroEnsayo))
+                throw new ReglaNegocioException("Ese informe ya está importado.");
+            productos = servicio.ObtenerProductosConTenDB(out errorProductos);
+        }
+        catch (Exception ex) when (ex is ReglaNegocioException or IOException or UnauthorizedAccessException)
+        {
+            Mensajes.Informacion(FindForm()!, "No se ha importado", ex.Message);
+            return;
+        }
+        catch (DbException ex)
+        {
+            Mensajes.ErrorBaseDatos(FindForm()!, "No se pudo importar el informe.", ex);
+            return;
+        }
+
+        using var ventana = new FormImportarInforme(informe, elegir.FileName, pdf, productos, errorProductos);
+        if (ventana.ShowDialog(FindForm()) == DialogResult.OK)
+            CargarDatos(ventana.Guardado);
     }
 
     // null = nuevo; Id 0 = nuevo con datos ya puestos
