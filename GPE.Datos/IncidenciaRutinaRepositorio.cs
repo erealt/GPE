@@ -9,23 +9,28 @@ public class IncidenciaRutinaRepositorio
     // soloAbiertas: quita las que ya tienen la incidencia cerrada (fecha fin puesta)
     public List<IncidenciaRutina> Obtener(bool soloAbiertas)
     {
-        // Las de la rutina salen por el día de la casilla; las demás, por la fecha en que se detectaron
+        // Las de la rutina salen por el día de la casilla; las demás, por la fecha en que se detectaron.
+        // Creada por: quien abrió la incidencia; si la casilla no tiene, quien hizo esa revisión.
         string sql = $@"
             SELECT res.id, r.fecha, res.revision, s.nombre, p.nombre, res.comentario,
                    n.id, n.numero, n.problema, n.operario, n.fecha_fin,
-                   CAST(NULL AS NVARCHAR(10)) AS tipo, s.orden AS orden_seccion, p.orden AS orden_punto
+                   CAST(NULL AS NVARCHAR(10)) AS tipo, s.orden AS orden_seccion, p.orden AS orden_punto,
+                   u.nombre AS creada_por
             FROM RUTINA_RESULTADO res
             JOIN RUTINA r ON r.id = res.rutina_id
             JOIN RUTINA_SECCION s ON s.id = res.seccion_id
             JOIN RUTINA_PUNTO p ON p.id = res.punto_id
             LEFT JOIN NO_CONFORMIDAD n ON n.id = res.no_conformidad_id
+            LEFT JOIN RUTINA_REVISION v ON v.rutina_id = res.rutina_id AND v.numero = res.revision
+            LEFT JOIN USUARIO u ON u.id = ISNULL(n.creado_por, v.creado_por)
             WHERE res.estado = N'{EstadoCasilla.NoCorrecto}'
               {(soloAbiertas ? "AND (n.id IS NULL OR n.fecha_fin IS NULL)" : "")}
             UNION ALL
             SELECT 0, n.fecha_detectado, 0, n.seccion, NULL, NULL,
                    n.id, n.numero, n.problema, n.operario, n.fecha_fin,
-                   n.tipo_registro, NULL, NULL
+                   n.tipo_registro, NULL, NULL, u.nombre
             FROM NO_CONFORMIDAD n
+            JOIN USUARIO u ON u.id = n.creado_por
             WHERE n.tipo_registro IN (N'{TipoRegistro.NoConformidad}', N'{TipoRegistro.Incidencia}')
               AND NOT EXISTS (SELECT 1 FROM RUTINA_RESULTADO res
                               WHERE res.no_conformidad_id = n.id AND res.estado = N'{EstadoCasilla.NoCorrecto}')
@@ -48,7 +53,8 @@ public class IncidenciaRutinaRepositorio
                 Problema: lector.IsDBNull(8) ? null : lector.GetString(8),
                 Operario: lector.IsDBNull(9) ? null : lector.GetString(9),
                 Cerrada: !lector.IsDBNull(10),
-                Tipo: lector.IsDBNull(11) ? null : lector.GetString(11)));
+                Tipo: lector.IsDBNull(11) ? null : lector.GetString(11),
+                CreadaPor: lector.IsDBNull(14) ? null : lector.GetString(14)));
         return lista;
     }
 }
@@ -67,4 +73,5 @@ public record IncidenciaRutina(
     string? Problema,
     string? Operario,
     bool Cerrada,
-    string? Tipo);
+    string? Tipo,
+    string? CreadaPor);

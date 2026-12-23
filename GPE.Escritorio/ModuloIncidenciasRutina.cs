@@ -13,7 +13,7 @@ public class ModuloIncidenciasRutina : UserControl
     private const int ColumnaIncidencia = 2;
     private const int ColumnaMaquina = 3;
     private const int ColumnaOperario = 4;
-    private const int ColumnaEstado = 5;
+    private const int ColumnaEstado = 6;
 
     private const string Todas = "Todas";
 
@@ -101,7 +101,7 @@ public class ModuloIncidenciasRutina : UserControl
         };
 
         txtBuscar.Width = 260;
-        txtBuscar.PlaceholderText = "Nº, problema, máquina, operario...";
+        txtBuscar.PlaceholderText = "Nº, problema, máquina, persona...";
 
         cmbMaquina.Width = 220;
         cmbMaquina.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -228,6 +228,7 @@ public class ModuloIncidenciasRutina : UserControl
         (string Nombre, int Ancho)[] columnas =
         {
             ("Nº", 90), ("DE DÓNDE", 150), ("INCIDENCIA", 0), ("MÁQUINA / SECCIÓN", 190), ("OPERARIO CAUSANTE", 240),
+            ("CREADA POR", 140),
             ("ESTADO", 130)
         };
         foreach (var (nombre, ancho) in columnas)
@@ -315,7 +316,7 @@ public class ModuloIncidenciasRutina : UserControl
         return incidencias.Where(i =>
                 i.Fecha.Date == dtpDia.Value.Date
                 && (texto == "" || Contiene(i.Numero) || Contiene(i.Problema) || Contiene(i.Maquina) || Contiene(i.Punto)
-                    || Contiene(i.Operario) || Contiene(NombresOperario.Varios(i.Operario)))
+                    || Contiene(i.CreadaPor) || Contiene(i.Operario) ||Contiene(NombresOperario.Varios(i.Operario)))
                 && (maquina == Todas || i.Maquina.Equals(maquina, StringComparison.OrdinalIgnoreCase)))
             .ToList();
     }
@@ -334,6 +335,7 @@ public class ModuloIncidenciasRutina : UserControl
             texto,
             i.Maquina == "" ? "—" : i.Maquina,
             NombresOperario.Varios(i.Operario) ?? "—",
+            i.CreadaPor ?? "—",
             estado);
 
         fila.Cells[ColumnaIncidencia].ToolTipText = i.Tipo != null
